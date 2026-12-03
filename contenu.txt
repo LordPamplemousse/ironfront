@@ -1,0 +1,2 @@
+# Extensions (une ligne par extension) :
+# id|Nom|obligatoire (1/0)|description|morceaux des noms d archives separes par ;

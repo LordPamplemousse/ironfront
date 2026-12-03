@@ -1,0 +1,20 @@
+version v110
+note Lanceur : le jeu s'installe et se met à jour tout seul (seules les archives changées sont retéléchargées).
+note Extensions futures : à cocher dans le lanceur, chargées automatiquement par le jeu.
+note Plus de saccades au zoom (v109).
+note Renforts placés au clic, camions d'obus et de munitions, stocks limités des avant-postes (v108).
+fichier Ostfront41-44-1-Programme-Steam.zip 39681057
+fichier Ostfront41-44-2-Donnees-Steam.zip 44849810
+fichier Ostfront41-44-3-Sons-et-soldats.zip 27525106
+fichier Ostfront41-44-4-Cartes.zip 31055962
+fichier Ostfront41-44-Decor-baltes-1941-1942.zip 42684875
+fichier Ostfront41-44-Decor-baltes-1943-1944.zip 43674486
+fichier Ostfront41-44-Decor-bielorussie-1941-1942.zip 53958545
+fichier Ostfront41-44-Decor-bielorussie-1943-1944.zip 54907668
+fichier Ostfront41-44-Decor-crimee.zip 33845929
+fichier Ostfront41-44-Decor-dniepr.zip 48137797
+fichier Ostfront41-44-Decor-koursk.zip 12542185
+fichier Ostfront41-44-Decor-pologne.zip 62489689
+fichier Ostfront41-44-Decor-rjev.zip 45132335
+fichier Ostfront41-44-Decor-stalingrad.zip 28385219
+fichier Ostfront41-44-Decor-ukraine.zip 31964420
