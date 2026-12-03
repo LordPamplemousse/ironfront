@@ -1,10 +1,10 @@
-version v110
-note Lanceur : le jeu s'installe et se met à jour tout seul (seules les archives changées sont retéléchargées).
-note Extensions futures : à cocher dans le lanceur, chargées automatiquement par le jeu.
-note Plus de saccades au zoom (v109).
-note Renforts placés au clic, camions d'obus et de munitions, stocks limités des avant-postes (v108).
+version v111
+note Nouveau tutoriel (menu principal > Tutoriel) : une vraie bataille guidée pas à pas.
+note Capture des secteurs par la force : 1 par soldat, 5 par char, 2 par blindé léger ; le plus fort prend le secteur.
+note Le symbole d'un renfort reste sur la carte jusqu'à son arrivée.
+note Vue large plus fluide (décor simplifié en dézoomant).
 fichier Ostfront41-44-1-Programme-Steam.zip 39681057
-fichier Ostfront41-44-2-Donnees-Steam.zip 44849810
+fichier Ostfront41-44-2-Donnees-Steam.zip 44864357
 fichier Ostfront41-44-3-Sons-et-soldats.zip 27525106
 fichier Ostfront41-44-4-Cartes.zip 31055962
 fichier Ostfront41-44-Decor-baltes-1941-1942.zip 42684875
