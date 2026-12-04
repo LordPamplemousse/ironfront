@@ -1,10 +1,9 @@
-version v116
-note Impacts sur les chars : chaque coup laisse sa marque à l'endroit touché (perforation, cuvette, ricochet, obus explosif), sans jamais dépasser du véhicule ; éclair, étincelles et éclats au moment du coup.
-note Divisions motorisées et blindées : les canons et obusiers arrivent attelés à leur tracteur. N : dételer ; pièce sélectionnée + clic droit sur le tracteur : il vient l'atteler.
-note Destruction des bâtiments refaite : vrais champs de gravats (briques, dalles et fers à béton, poutres calcinées, meubles, tôles), isbas brûlées.
-note Archive mise à jour : Données. (Les nouvelles archives Décor suivent : en attendant, les ruines de départ gardent l'ancien rendu.)
+version v117
+note Unités spéciales retirées : plus d'onglet dans le panneau des renforts, l'IA n'en engage plus.
+note Rappel v116 : impacts sur les chars, tracteurs d'artillerie, destruction des bâtiments refaite.
+note Archive mise à jour : Données. (Les nouvelles archives Décor suivent.)
 fichier Ostfront41-44-1-Programme-Steam.zip 39681057
-fichier Ostfront41-44-2-Donnees-Steam.zip 45078540
+fichier Ostfront41-44-2-Donnees-Steam.zip 45079378
 fichier Ostfront41-44-3-Sons-et-soldats.zip 27525106
 fichier Ostfront41-44-4-Cartes.zip 31055962
 fichier Ostfront41-44-5-Textures.zip 33363440
