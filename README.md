@@ -2,6 +2,8 @@
 
 Jeu de stratégie en temps réel sur le front de l'Est (1941–1944).
 
+![Le lanceur](lanceur.png)
+
 ## Installer
 
 1. Téléchargez **[Ostfront-Launcher.exe](https://github.com/LordPamplemousse/ironfront/raw/main/Ostfront-Launcher.exe)** et placez-le dans un dossier vide (par exemple `Documents\Ostfront`).
