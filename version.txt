@@ -3,12 +3,13 @@ note Ravitaillement en deux sortes : munitions légères (infanterie, mitrailleu
 note Une unité à court de munitions n'a plus de force pour prendre ou tenir un secteur.
 note Clic droit sur le repère au sol d'un renfort pas encore arrivé : annulé, points rendus.
 note Voitures de liaison (GAZ-67, Willys, Kübelwagen, Schwimmwagen) plus grandes. Unités spéciales retirées (v117).
-note Archives mises à jour : Données, Textures et toutes les archives Décor (nouvelles ruines).
+note Épaves : noircies à leur silhouette (plus de rectangle sombre) et vides (plus de soldats assis dans les semi-chenillés détruits).
+note Archives mises à jour : Données, Textures, Décor.
 fichier Ostfront41-44-1-Programme-Steam.zip 39681057
-fichier Ostfront41-44-2-Donnees-Steam.zip 45083475
+fichier Ostfront41-44-2-Donnees-Steam.zip 45084964
 fichier Ostfront41-44-3-Sons-et-soldats.zip 27525106
 fichier Ostfront41-44-4-Cartes.zip 31055962
-fichier Ostfront41-44-5-Textures.zip 33428269
+fichier Ostfront41-44-5-Textures.zip 36600894
 fichier Ostfront41-44-Decor-baltes-1941-1942.zip 40859646
 fichier Ostfront41-44-Decor-baltes-1943-1944.zip 41583312
 fichier Ostfront41-44-Decor-bielorussie-1941.zip 25887688
