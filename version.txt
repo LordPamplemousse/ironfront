@@ -1,9 +1,11 @@
-version v119
-note Un secteur n'est « contesté » que si les deux camps y ont la même force ; sinon il prend la couleur du camp le plus fort.
-note Véhicules environ 2,3 fois plus rapides, camions environ 1,5 fois.
-note Archive mise à jour : Données.
+version v120
+note Noms des lieux dans la langue du pays (polonais, russe, ukrainien, biélorusse, letton selon la région) ; option « Noms des lieux » pour les avoir en français.
+note Menu principal : collage de photographies d'époque et nouvelle musique en boucle (plus de vidéo).
+note Lanceur : carte du front de l'Est en fond (télécharger le nouveau lanceur).
+note v119 : secteur contesté seulement à forces égales ; véhicules bien plus rapides.
+note Archive mise à jour : Données (bien plus légère sans la vidéo).
 fichier Ostfront41-44-1-Programme-Steam.zip 39681057
-fichier Ostfront41-44-2-Donnees-Steam.zip 45082285
+fichier Ostfront41-44-2-Donnees-Steam.zip 18629637
 fichier Ostfront41-44-3-Sons-et-soldats.zip 27525106
 fichier Ostfront41-44-4-Cartes.zip 31055962
 fichier Ostfront41-44-5-Textures.zip 36600894
