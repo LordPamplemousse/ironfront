@@ -1,20 +1,24 @@
-version v111
-note Nouveau tutoriel (menu principal > Tutoriel) : une vraie bataille guidée pas à pas.
-note Capture des secteurs par la force : 1 par soldat, 5 par char, 2 par blindé léger ; le plus fort prend le secteur.
-note Le symbole d'un renfort reste sur la carte jusqu'à son arrivée.
-note Vue large plus fluide (décor simplifié en dézoomant).
+version v112
+note Chars, canons, DCA, mortiers, mitrailleuses lourdes, camions et Katioucha : images livrées avec le jeu, plus aucun dessin trait par trait en partie (8 chars à l'écran : 9 ms → 0,2 ms par image).
+note Nouvelles archives « Véhicules » (73 Mo) ; décor de Pologne et de Biélorussie redécoupé en archives plus petites.
+note Lanceur bien plus fluide (fond et interface préparés une fois).
 fichier Ostfront41-44-1-Programme-Steam.zip 39681057
-fichier Ostfront41-44-2-Donnees-Steam.zip 44864357
+fichier Ostfront41-44-2-Donnees-Steam.zip 44882793
 fichier Ostfront41-44-3-Sons-et-soldats.zip 27525106
 fichier Ostfront41-44-4-Cartes.zip 31055962
+fichier Ostfront41-44-5-Vehicules-1.zip 36184267
+fichier Ostfront41-44-6-Vehicules-2.zip 37341700
 fichier Ostfront41-44-Decor-baltes-1941-1942.zip 42684875
 fichier Ostfront41-44-Decor-baltes-1943-1944.zip 43674486
-fichier Ostfront41-44-Decor-bielorussie-1941-1942.zip 53958545
-fichier Ostfront41-44-Decor-bielorussie-1943-1944.zip 54907668
+fichier Ostfront41-44-Decor-bielorussie-1941.zip 26626458
+fichier Ostfront41-44-Decor-bielorussie-1942.zip 27331577
+fichier Ostfront41-44-Decor-bielorussie-1943.zip 27453579
+fichier Ostfront41-44-Decor-bielorussie-1944.zip 27453579
 fichier Ostfront41-44-Decor-crimee.zip 33845929
 fichier Ostfront41-44-Decor-dniepr.zip 48137797
 fichier Ostfront41-44-Decor-koursk.zip 12542185
-fichier Ostfront41-44-Decor-pologne.zip 62489689
+fichier Ostfront41-44-Decor-pologne-1941-1942.zip 30728289
+fichier Ostfront41-44-Decor-pologne-1943-1944.zip 31760682
 fichier Ostfront41-44-Decor-rjev.zip 45132335
 fichier Ostfront41-44-Decor-stalingrad.zip 28385219
 fichier Ostfront41-44-Decor-ukraine.zip 31964420
