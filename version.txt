@@ -1,13 +1,12 @@
-version v112
-note Chars, canons, DCA, mortiers, mitrailleuses lourdes, camions et Katioucha : images livrées avec le jeu, plus aucun dessin trait par trait en partie (8 chars à l'écran : 9 ms → 0,2 ms par image).
-note Nouvelles archives « Véhicules » (73 Mo) ; décor de Pologne et de Biélorussie redécoupé en archives plus petites.
-note Lanceur bien plus fluide (fond et interface préparés une fois).
+version v113
+note Un fichier texture PNG par modèle : chaque véhicule (88 modèles) et chaque pièce, camion ou Katioucha a sa propre image dans le dossier « textures » du jeu.
+note C'est toujours ce fichier qui est affiché (partie, musée, écran des divisions), à tous les zooms : plus jamais redessiné. Le tir et les impacts sont posés par-dessus.
+note Les archives « Véhicules » sont remplacées par une seule archive « Textures » (35 Mo).
 fichier Ostfront41-44-1-Programme-Steam.zip 39681057
-fichier Ostfront41-44-2-Donnees-Steam.zip 44882793
+fichier Ostfront41-44-2-Donnees-Steam.zip 44890148
 fichier Ostfront41-44-3-Sons-et-soldats.zip 27525106
 fichier Ostfront41-44-4-Cartes.zip 31055962
-fichier Ostfront41-44-5-Vehicules-1.zip 36184267
-fichier Ostfront41-44-6-Vehicules-2.zip 37341700
+fichier Ostfront41-44-5-Textures.zip 34794658
 fichier Ostfront41-44-Decor-baltes-1941-1942.zip 42684875
 fichier Ostfront41-44-Decor-baltes-1943-1944.zip 43674486
 fichier Ostfront41-44-Decor-bielorussie-1941.zip 26626458
