@@ -1,9 +1,9 @@
-version v121
-note Musique du menu corrigée : elle se joue maintenant dans le jeu installé et reprend sans blanc à la fin de la boucle.
-note v120 : noms des lieux dans la langue du pays (option « Noms des lieux » pour le français), nouveau menu, nouveau lanceur.
+version v122
+note Balistique réaliste : obus qui ralentissent en vol (masse, type d'obus, froid), perforation selon la vitesse restante, vent, chute, ricochets et obus brisés selon le type.
+note Infanterie et mitrailleuses : vitesse et chute des balles, hausse de combat, cône de tir, zone battue réelle ; mortiers et artillerie : vraie trajectoire, charges, temps de vol, tables de tir.
 note Archive mise à jour : Données.
 fichier Ostfront41-44-1-Programme-Steam.zip 39681057
-fichier Ostfront41-44-2-Donnees-Steam.zip 18454308
+fichier Ostfront41-44-2-Donnees-Steam.zip 18471619
 fichier Ostfront41-44-3-Sons-et-soldats.zip 27525106
 fichier Ostfront41-44-4-Cartes.zip 31055962
 fichier Ostfront41-44-5-Textures.zip 36600894
