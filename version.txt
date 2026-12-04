@@ -1,23 +1,25 @@
-version v117
-note Unités spéciales retirées : plus d'onglet dans le panneau des renforts, l'IA n'en engage plus.
-note Rappel v116 : impacts sur les chars, tracteurs d'artillerie, destruction des bâtiments refaite.
-note Archive mise à jour : Données. (Les nouvelles archives Décor suivent.)
+version v118
+note Ravitaillement en deux sortes : munitions légères (infanterie, mitrailleuses sur affût, chars) et lourdes (mortiers, canons antichars, artillerie). L'IA achète les deux camions.
+note Une unité à court de munitions n'a plus de force pour prendre ou tenir un secteur.
+note Clic droit sur le repère au sol d'un renfort pas encore arrivé : annulé, points rendus.
+note Voitures de liaison (GAZ-67, Willys, Kübelwagen, Schwimmwagen) plus grandes. Unités spéciales retirées (v117).
+note Archives mises à jour : Données, Textures et toutes les archives Décor (nouvelles ruines).
 fichier Ostfront41-44-1-Programme-Steam.zip 39681057
-fichier Ostfront41-44-2-Donnees-Steam.zip 45079378
+fichier Ostfront41-44-2-Donnees-Steam.zip 45083475
 fichier Ostfront41-44-3-Sons-et-soldats.zip 27525106
 fichier Ostfront41-44-4-Cartes.zip 31055962
-fichier Ostfront41-44-5-Textures.zip 33363440
-fichier Ostfront41-44-Decor-baltes-1941-1942.zip 42684875
-fichier Ostfront41-44-Decor-baltes-1943-1944.zip 43674486
-fichier Ostfront41-44-Decor-bielorussie-1941.zip 26626458
-fichier Ostfront41-44-Decor-bielorussie-1942.zip 27331577
-fichier Ostfront41-44-Decor-bielorussie-1943.zip 27453579
-fichier Ostfront41-44-Decor-bielorussie-1944.zip 27453579
-fichier Ostfront41-44-Decor-crimee.zip 33845929
-fichier Ostfront41-44-Decor-dniepr.zip 48137797
-fichier Ostfront41-44-Decor-koursk.zip 12542185
-fichier Ostfront41-44-Decor-pologne-1941-1942.zip 30728289
-fichier Ostfront41-44-Decor-pologne-1943-1944.zip 31760682
-fichier Ostfront41-44-Decor-rjev.zip 45132335
-fichier Ostfront41-44-Decor-stalingrad.zip 28385219
-fichier Ostfront41-44-Decor-ukraine.zip 31964420
+fichier Ostfront41-44-5-Textures.zip 33428269
+fichier Ostfront41-44-Decor-baltes-1941-1942.zip 40859646
+fichier Ostfront41-44-Decor-baltes-1943-1944.zip 41583312
+fichier Ostfront41-44-Decor-bielorussie-1941.zip 25887688
+fichier Ostfront41-44-Decor-bielorussie-1942.zip 26413008
+fichier Ostfront41-44-Decor-bielorussie-1943.zip 26511991
+fichier Ostfront41-44-Decor-bielorussie-1944.zip 26511991
+fichier Ostfront41-44-Decor-crimee.zip 29552702
+fichier Ostfront41-44-Decor-dniepr.zip 44098764
+fichier Ostfront41-44-Decor-koursk.zip 8775466
+fichier Ostfront41-44-Decor-pologne-1941-1942.zip 28961204
+fichier Ostfront41-44-Decor-pologne-1943-1944.zip 29721076
+fichier Ostfront41-44-Decor-rjev.zip 40622788
+fichier Ostfront41-44-Decor-stalingrad.zip 30141366
+fichier Ostfront41-44-Decor-ukraine.zip 27433424
