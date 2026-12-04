@@ -1,12 +1,9 @@
-version v118
-note Ravitaillement en deux sortes : munitions légères (infanterie, mitrailleuses sur affût, chars) et lourdes (mortiers, canons antichars, artillerie). L'IA achète les deux camions.
-note Une unité à court de munitions n'a plus de force pour prendre ou tenir un secteur.
-note Clic droit sur le repère au sol d'un renfort pas encore arrivé : annulé, points rendus.
-note Voitures de liaison (GAZ-67, Willys, Kübelwagen, Schwimmwagen) plus grandes. Unités spéciales retirées (v117).
-note Épaves : noircies à leur silhouette (plus de rectangle sombre) et vides (plus de soldats assis dans les semi-chenillés détruits).
-note Archives mises à jour : Données, Textures, Décor.
+version v119
+note Un secteur n'est « contesté » que si les deux camps y ont la même force ; sinon il prend la couleur du camp le plus fort.
+note Véhicules environ 2,3 fois plus rapides, camions environ 1,5 fois.
+note Archive mise à jour : Données.
 fichier Ostfront41-44-1-Programme-Steam.zip 39681057
-fichier Ostfront41-44-2-Donnees-Steam.zip 45084964
+fichier Ostfront41-44-2-Donnees-Steam.zip 45082285
 fichier Ostfront41-44-3-Sons-et-soldats.zip 27525106
 fichier Ostfront41-44-4-Cartes.zip 31055962
 fichier Ostfront41-44-5-Textures.zip 36600894
