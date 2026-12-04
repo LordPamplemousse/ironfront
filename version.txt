@@ -1,11 +1,9 @@
-version v120
-note Noms des lieux dans la langue du pays (polonais, russe, ukrainien, biélorusse, letton selon la région) ; option « Noms des lieux » pour les avoir en français.
-note Menu principal : collage de photographies d'époque et nouvelle musique en boucle (plus de vidéo).
-note Lanceur : carte du front de l'Est en fond (télécharger le nouveau lanceur).
-note v119 : secteur contesté seulement à forces égales ; véhicules bien plus rapides.
-note Archive mise à jour : Données (bien plus légère sans la vidéo).
+version v121
+note Musique du menu corrigée : elle se joue maintenant dans le jeu installé et reprend sans blanc à la fin de la boucle.
+note v120 : noms des lieux dans la langue du pays (option « Noms des lieux » pour le français), nouveau menu, nouveau lanceur.
+note Archive mise à jour : Données.
 fichier Ostfront41-44-1-Programme-Steam.zip 39681057
-fichier Ostfront41-44-2-Donnees-Steam.zip 18629637
+fichier Ostfront41-44-2-Donnees-Steam.zip 18454308
 fichier Ostfront41-44-3-Sons-et-soldats.zip 27525106
 fichier Ostfront41-44-4-Cartes.zip 31055962
 fichier Ostfront41-44-5-Textures.zip 36600894
