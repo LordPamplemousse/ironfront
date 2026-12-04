@@ -1,10 +1,10 @@
-version v115
-note Démembrement refait : corps coupés en deux, jambes ou bras arrachés, thorax ouvert, moignons, intestins, casque arraché (tête nue), lambeaux d'uniforme.
-note Les obus projettent 1 à 3 morceaux qui volent en arc avec une traînée de sang : bras, jambes, mains, bottes, casques, bassin, équipement.
-note Sans perte de performance : les restes sont peints une fois dans le sol.
-note Archive mise à jour : Données.
+version v116
+note Impacts sur les chars : chaque coup laisse sa marque à l'endroit touché (perforation, cuvette, ricochet, obus explosif), sans jamais dépasser du véhicule ; éclair, étincelles et éclats au moment du coup.
+note Divisions motorisées et blindées : les canons et obusiers arrivent attelés à leur tracteur. N : dételer ; pièce sélectionnée + clic droit sur le tracteur : il vient l'atteler.
+note Destruction des bâtiments refaite : vrais champs de gravats (briques, dalles et fers à béton, poutres calcinées, meubles, tôles), isbas brûlées.
+note Archive mise à jour : Données. (Les nouvelles archives Décor suivent : en attendant, les ruines de départ gardent l'ancien rendu.)
 fichier Ostfront41-44-1-Programme-Steam.zip 39681057
-fichier Ostfront41-44-2-Donnees-Steam.zip 44909731
+fichier Ostfront41-44-2-Donnees-Steam.zip 45078540
 fichier Ostfront41-44-3-Sons-et-soldats.zip 27525106
 fichier Ostfront41-44-4-Cartes.zip 31055962
 fichier Ostfront41-44-5-Textures.zip 33363440
