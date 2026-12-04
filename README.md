@@ -1,6 +1,16 @@
-# Ostfront 41–44
+# Ostfront 41–44 · Pacific Front 42–45
 
-Jeu de stratégie en temps réel sur le front de l'Est (1941–1944).
+Jeu de stratégie en temps réel sur le front de l'Est (1941–1944) et, avec l'extension Pacifique, dans la guerre du Pacifique (1942–1945 : Guadalcanal, Iwo Jima, Okinawa).
+
+À l'ouverture, le lanceur propose de choisir le front sur une carte du monde de 1942 :
+
+![Choix du front](lanceur-choix.png)
+
+Puis chaque front a son lanceur (ici celui de la guerre du Pacifique, qui installe l'extension Pacifique) :
+
+![Lanceur Pacific War](lanceur-pacifique.png)
+
+Lanceur d'Ostfront :
 
 ![Le lanceur](lanceur.png)
 
