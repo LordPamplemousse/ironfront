@@ -1,12 +1,12 @@
-version v113
-note Un fichier texture PNG par modèle : chaque véhicule (88 modèles) et chaque pièce, camion ou Katioucha a sa propre image dans le dossier « textures » du jeu.
-note C'est toujours ce fichier qui est affiché (partie, musée, écran des divisions), à tous les zooms : plus jamais redessiné. Le tir et les impacts sont posés par-dessus.
-note Les archives « Véhicules » sont remplacées par une seule archive « Textures » (35 Mo).
+version v114
+note Plus aucun insigne sur les véhicules : ni croix allemande, ni étoile, ni numéro peint.
+note Les tirs ne sont plus des ronds : vraies flammes effilées et fourchues (jets sur les côtés pour les canons à frein de bouche), pour les chars, canons, DCA, mitrailleuses, fusils, mortiers, Katioucha et Nebelwerfer.
+note Archives mises à jour : Données et Textures.
 fichier Ostfront41-44-1-Programme-Steam.zip 39681057
-fichier Ostfront41-44-2-Donnees-Steam.zip 44890148
+fichier Ostfront41-44-2-Donnees-Steam.zip 44891713
 fichier Ostfront41-44-3-Sons-et-soldats.zip 27525106
 fichier Ostfront41-44-4-Cartes.zip 31055962
-fichier Ostfront41-44-5-Textures.zip 34794658
+fichier Ostfront41-44-5-Textures.zip 33363440
 fichier Ostfront41-44-Decor-baltes-1941-1942.zip 42684875
 fichier Ostfront41-44-Decor-baltes-1943-1944.zip 43674486
 fichier Ostfront41-44-Decor-bielorussie-1941.zip 26626458
