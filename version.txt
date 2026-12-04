@@ -1,9 +1,10 @@
-version v114
-note Plus aucun insigne sur les véhicules : ni croix allemande, ni étoile, ni numéro peint.
-note Les tirs ne sont plus des ronds : vraies flammes effilées et fourchues (jets sur les côtés pour les canons à frein de bouche), pour les chars, canons, DCA, mitrailleuses, fusils, mortiers, Katioucha et Nebelwerfer.
-note Archives mises à jour : Données et Textures.
+version v115
+note Démembrement refait : corps coupés en deux, jambes ou bras arrachés, thorax ouvert, moignons, intestins, casque arraché (tête nue), lambeaux d'uniforme.
+note Les obus projettent 1 à 3 morceaux qui volent en arc avec une traînée de sang : bras, jambes, mains, bottes, casques, bassin, équipement.
+note Sans perte de performance : les restes sont peints une fois dans le sol.
+note Archive mise à jour : Données.
 fichier Ostfront41-44-1-Programme-Steam.zip 39681057
-fichier Ostfront41-44-2-Donnees-Steam.zip 44891713
+fichier Ostfront41-44-2-Donnees-Steam.zip 44909731
 fichier Ostfront41-44-3-Sons-et-soldats.zip 27525106
 fichier Ostfront41-44-4-Cartes.zip 31055962
 fichier Ostfront41-44-5-Textures.zip 33363440
