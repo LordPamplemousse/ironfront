@@ -1,4 +1,4 @@
-# Ostfront 41–44 · Pacific Front 41–44
+# Iron Front : Ostfront 41–44 · Pacific Front 41–44
 
 Jeu de stratégie en temps réel sur le front de l'Est (1941–1944) et, avec l'extension Pacifique, dans la guerre du Pacifique (Guadalcanal, Iwo Jima, Okinawa).
 
@@ -16,7 +16,7 @@ Lanceur d'Ostfront :
 
 ## Installer
 
-1. Téléchargez **[Ostfront-Launcher.exe](https://github.com/LordPamplemousse/ironfront/raw/main/Ostfront-Launcher.exe)** et placez-le dans un dossier vide (par exemple `Documents\Ostfront`).
+1. Téléchargez **[Iron Front.exe](https://github.com/LordPamplemousse/ironfront/raw/main/Iron%20Front.exe)** (le lanceur, étoile d’argent) et placez-le dans un dossier vide (par exemple `Documents\Ostfront`).
 2. Lancez-le puis cliquez sur **Installer** : il télécharge le jeu (~600 Mo) et le décompresse à côté de lui.
 3. Cliquez sur **JOUER**. Steam doit être ouvert (multijoueur et invitations).
 
