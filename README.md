@@ -14,7 +14,13 @@ Lanceur d'Ostfront :
 
 ![Le lanceur](lanceur.png)
 
-## Dernière version : v123
+## Dernière version : v124
+
+- **Pacific Front et Ostfront sont deux jeux séparés** : le front choisi dans le lanceur ne change plus, et les menus de Pacific Front n'affichent plus rien du front de l'Est.
+- Nouvelle icône pour Pacific Front : le **soleil levant** (fenêtre du jeu et lanceur).
+- La campagne (front de l'Est) n'apparaît que dans Ostfront.
+
+## v123
 
 - **Extension Pacific Front 41–44** : États-Unis contre Japon à Guadalcanal, Iwo Jima et Okinawa (îles entourées d'eau, bateaux jouables, porte-avions, kamikazes et Ohka, nouveaux chars, soldats et avions). Dans le lanceur, choisissez **Pacific Front** puis **Mettre à jour**.
 - Menu du Pacifique avec affiche d'époque et musique ; bulles des soldats en anglais et en japonais.
