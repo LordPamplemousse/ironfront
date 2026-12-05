@@ -1,11 +1,10 @@
-version v123
-note Extension Pacific Front (choisir « Pacific Front » dans le lanceur Iron Front) : États-Unis contre Japon à Guadalcanal, Iwo Jima et Okinawa, îles entourées d'eau, bateaux jouables, porte-avions, kamikazes et Ohka.
-note Nouveaux chars, soldats et avions américains et japonais ; balistique navale (conduite de tir, roulis, voies d'eau, naufrage).
-note Menu du Pacifique : affiche d'époque et musique en boucle ; bulles des soldats en anglais et en japonais.
-note Garde toutes les nouveautés de la v122 (balistique réaliste, noms des lieux, menu).
-note Archives mises à jour : Données ; nouvelle archive : Pacifique.
+version v124
+note Pacific Front et Ostfront sont maintenant deux jeux séparés : le front choisi dans le lanceur ne change plus, et les menus de Pacific Front n'affichent plus rien du front de l'Est.
+note Nouvelle icône pour Pacific Front : le soleil levant (fenêtre du jeu et lanceur).
+note La campagne (front de l'Est) n'apparaît que dans Ostfront.
+note Archive mise à jour : Données.
 fichier Ostfront41-44-1-Programme-Steam.zip 39681057
-fichier Ostfront41-44-2-Donnees-Steam.zip 18640605
+fichier Ostfront41-44-2-Donnees-Steam.zip 18715026
 fichier Ostfront41-44-3-Sons-et-soldats.zip 27525106
 fichier Ostfront41-44-4-Cartes.zip 31055962
 fichier Ostfront41-44-5-Textures.zip 36600894
