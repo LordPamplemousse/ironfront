@@ -14,7 +14,14 @@ Lanceur d'Ostfront :
 
 ![Le lanceur](lanceur.png)
 
-## Dernière version : v124
+## Dernière version : v125
+
+- **Pacific Front vraiment américain et japonais** : chars, véhicules, artillerie, camions et armes des soldats dessinés un par un (Sherman, Stuart, M10, LVT, Ha-Go, Chi-Ha, Ho-Ni... ; Garand, Thompson, BAR, bazooka, Arisaka, Nambu...), plus aucun modèle allemand ou soviétique repeint.
+- Écran de choix de la division américain (étoile blanche) ou japonais (soleil levant), avec scènes tropicales.
+- Cartes des îles : huttes sur pilotis à Guadalcanal, maisons à tuiles rouges à Okinawa, noms de lieux qui ne passent plus en polonais ou en russe.
+- Années du Pacifique : 1941 à 1944.
+
+## v124
 
 - **Pacific Front et Ostfront sont deux jeux séparés** : le front choisi dans le lanceur ne change plus, et les menus de Pacific Front n'affichent plus rien du front de l'Est.
 - Nouvelle icône pour Pacific Front : le **soleil levant** (fenêtre du jeu et lanceur).
