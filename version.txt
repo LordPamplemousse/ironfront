@@ -1,10 +1,11 @@
-version v124
-note Pacific Front et Ostfront sont maintenant deux jeux séparés : le front choisi dans le lanceur ne change plus, et les menus de Pacific Front n'affichent plus rien du front de l'Est.
-note Nouvelle icône pour Pacific Front : le soleil levant (fenêtre du jeu et lanceur).
-note La campagne (front de l'Est) n'apparaît que dans Ostfront.
-note Archive mise à jour : Données.
+version v125
+note Pacific Front est maintenant vraiment américain et japonais : chars, véhicules, artillerie, camions et armes des soldats dessinés un par un (Sherman, Stuart, M10, LVT, Ha-Go, Chi-Ha, Ho-Ni... ; Garand, Thompson, BAR, bazooka, Arisaka, Nambu...), plus aucun modèle allemand ou soviétique repeint.
+note Écran de choix de la division américain (étoile blanche) ou japonais (soleil levant), avec scènes tropicales.
+note Cartes des îles : huttes sur pilotis, maisons okinawaïennes à tuiles rouges, noms de lieux qui ne passent plus en polonais ou en russe.
+note Années du Pacifique : 1941 à 1944.
+note Archives mises à jour : Données et Pacifique.
 fichier Ostfront41-44-1-Programme-Steam.zip 39681057
-fichier Ostfront41-44-2-Donnees-Steam.zip 18715026
+fichier Ostfront41-44-2-Donnees-Steam.zip 18771369
 fichier Ostfront41-44-3-Sons-et-soldats.zip 27525106
 fichier Ostfront41-44-4-Cartes.zip 31055962
 fichier Ostfront41-44-5-Textures.zip 36600894
@@ -22,4 +23,4 @@ fichier Ostfront41-44-Decor-pologne-1943-1944.zip 29721076
 fichier Ostfront41-44-Decor-rjev.zip 40622788
 fichier Ostfront41-44-Decor-stalingrad.zip 30141366
 fichier Ostfront41-44-Decor-ukraine.zip 27433424
-fichier Ostfront41-44-Pacifique.zip 59724437
+fichier Ostfront41-44-Pacifique.zip 70143051
