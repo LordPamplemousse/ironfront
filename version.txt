@@ -1,13 +1,11 @@
-version v127
-note Chars redessinés d'après leurs plans, comme en vrai : caisse et plaques inclinées, chenilles, plage moteur, outils, tourelles soudées ou coulées, tourelleaux, masques et freins de bouche de chaque modèle (44 chars de l'Est et du Pacifique).
-note Le tutoriel du Pacifique se joue à Guadalcanal avec les Marines.
-note Fantassins, camions et bateaux se déplacent 30 % moins vite ; les blindés ne sont pas ralentis et vont même 10 % plus vite.
-note Le porte-avions mouille plus près de l'île, il est visible des deux camps et apparaît sur la mini-carte (« CV ») chez l'Américain comme chez le Japonais.
-note La marine est une arme à part : rubriques « Marine » et « Appui naval » (les tirs de la flotte ne sont plus rangés avec l'aviation), bateaux déployés en mer, symboles de navire sur les pions.
-note Victoire et défaite du Pacifique : drapeau américain (48 étoiles) ou japonais (soleil levant), et musique du Pacifique.
-note Archives mises à jour : Données, Textures, Pacifique.
+version v128
+note Combats navals : les navires de guerre cherchent la flotte ennemie, se canonnent et se torpillent (Fletcher, PT, Kagerō, Gyoraitei ; Long Lance japonaises, Mk 14/15 américaines parfois sans explosion).
+note L'aéronavale américaine décolle du porte-avions, chacun son tour depuis l'arrière du pont, puis vire vers la cible.
+note Tous les véhicules et navires du Pacifique redessinés d'après leurs plans (M10, M18, M7, Scott, amtracs, half-track, Jeep, Ho-Ni, Ka-Mi... ; Fletcher, Kagerō, PT, LCI, LCVP, LCM, Daihatsu, Shinyo, Essex).
+note Musée et écran des divisions : véhicules nets à toutes les tailles.
+note Archives mises à jour : Données, Pacifique.
 fichier Ostfront41-44-1-Programme-Steam.zip 39681057
-fichier Ostfront41-44-2-Donnees-Steam.zip 18829703
+fichier Ostfront41-44-2-Donnees-Steam.zip 18909900
 fichier Ostfront41-44-3-Sons-et-soldats.zip 27525106
 fichier Ostfront41-44-4-Cartes.zip 31055962
 fichier Ostfront41-44-5-Textures.zip 44214373
@@ -25,4 +23,4 @@ fichier Ostfront41-44-Decor-pologne-1943-1944.zip 29721076
 fichier Ostfront41-44-Decor-rjev.zip 40622788
 fichier Ostfront41-44-Decor-stalingrad.zip 30141366
 fichier Ostfront41-44-Decor-ukraine.zip 27433424
-fichier Ostfront41-44-Pacifique.zip 71635233
+fichier Ostfront41-44-Pacifique.zip 80692544
