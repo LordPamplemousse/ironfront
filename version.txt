@@ -1,11 +1,8 @@
-version v125
-note Pacific Front est maintenant vraiment américain et japonais : chars, véhicules, artillerie, camions et armes des soldats dessinés un par un (Sherman, Stuart, M10, LVT, Ha-Go, Chi-Ha, Ho-Ni... ; Garand, Thompson, BAR, bazooka, Arisaka, Nambu...), plus aucun modèle allemand ou soviétique repeint.
-note Écran de choix de la division américain (étoile blanche) ou japonais (soleil levant), avec scènes tropicales.
-note Cartes des îles : huttes sur pilotis, maisons okinawaïennes à tuiles rouges, noms de lieux qui ne passent plus en polonais ou en russe.
-note Années du Pacifique : 1941 à 1944.
-note Archives mises à jour : Données et Pacifique.
+version v126
+note En quittant le jeu (bouton Quitter ou fermeture de la fenêtre), on revient au lanceur, sur le front d'où on venait.
+note Archive mise à jour : Données.
 fichier Ostfront41-44-1-Programme-Steam.zip 39681057
-fichier Ostfront41-44-2-Donnees-Steam.zip 18771369
+fichier Ostfront41-44-2-Donnees-Steam.zip 18771943
 fichier Ostfront41-44-3-Sons-et-soldats.zip 27525106
 fichier Ostfront41-44-4-Cartes.zip 31055962
 fichier Ostfront41-44-5-Textures.zip 36600894
