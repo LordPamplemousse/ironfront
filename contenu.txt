@@ -1,2 +1,3 @@
 # Extensions (une ligne par extension) :
 # id|Nom|obligatoire (1/0)|description|morceaux des noms d archives separes par ;
+pacifique|Pacific Front 41–44|0|Guadalcanal, Iwo Jima, Okinawa (États-Unis contre Japon)|Pacifique

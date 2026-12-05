@@ -1,9 +1,11 @@
-version v122
-note Balistique réaliste : obus qui ralentissent en vol (masse, type d'obus, froid), perforation selon la vitesse restante, vent, chute, ricochets et obus brisés selon le type.
-note Infanterie et mitrailleuses : vitesse et chute des balles, hausse de combat, cône de tir, zone battue réelle ; mortiers et artillerie : vraie trajectoire, charges, temps de vol, tables de tir.
-note Archive mise à jour : Données.
+version v123
+note Extension Pacific Front (choisir « Pacific Front » dans le lanceur Iron Front) : États-Unis contre Japon à Guadalcanal, Iwo Jima et Okinawa, îles entourées d'eau, bateaux jouables, porte-avions, kamikazes et Ohka.
+note Nouveaux chars, soldats et avions américains et japonais ; balistique navale (conduite de tir, roulis, voies d'eau, naufrage).
+note Menu du Pacifique : affiche d'époque et musique en boucle ; bulles des soldats en anglais et en japonais.
+note Garde toutes les nouveautés de la v122 (balistique réaliste, noms des lieux, menu).
+note Archives mises à jour : Données ; nouvelle archive : Pacifique.
 fichier Ostfront41-44-1-Programme-Steam.zip 39681057
-fichier Ostfront41-44-2-Donnees-Steam.zip 18471619
+fichier Ostfront41-44-2-Donnees-Steam.zip 18640605
 fichier Ostfront41-44-3-Sons-et-soldats.zip 27525106
 fichier Ostfront41-44-4-Cartes.zip 31055962
 fichier Ostfront41-44-5-Textures.zip 36600894
@@ -21,3 +23,4 @@ fichier Ostfront41-44-Decor-pologne-1943-1944.zip 29721076
 fichier Ostfront41-44-Decor-rjev.zip 40622788
 fichier Ostfront41-44-Decor-stalingrad.zip 30141366
 fichier Ostfront41-44-Decor-ukraine.zip 27433424
+fichier Ostfront41-44-Pacifique.zip 59724437
