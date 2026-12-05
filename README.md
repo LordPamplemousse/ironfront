@@ -14,6 +14,13 @@ Lanceur d'Ostfront :
 
 ![Le lanceur](lanceur.png)
 
+## Dernière version : v123
+
+- **Extension Pacific Front 41–44** : États-Unis contre Japon à Guadalcanal, Iwo Jima et Okinawa (îles entourées d'eau, bateaux jouables, porte-avions, kamikazes et Ohka, nouveaux chars, soldats et avions). Dans le lanceur, choisissez **Pacific Front** puis **Mettre à jour**.
+- Menu du Pacifique avec affiche d'époque et musique ; bulles des soldats en anglais et en japonais.
+- Nouveau lanceur **Iron Front.exe** : choix du front, Mo téléchargés et vitesse affichés.
+- Garde toutes les nouveautés de la v122 (balistique réaliste).
+
 ## Installer
 
 1. Téléchargez **[Iron Front.exe](https://github.com/LordPamplemousse/ironfront/raw/main/Iron%20Front.exe)** (le lanceur, étoile d’argent) et placez-le dans un dossier vide (par exemple `Documents\Ostfront`).
