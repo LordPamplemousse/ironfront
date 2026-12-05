@@ -1,11 +1,16 @@
-version v126
-note En quittant le jeu (bouton Quitter ou fermeture de la fenêtre), on revient au lanceur, sur le front d'où on venait.
-note Archive mise à jour : Données.
+version v127
+note Chars redessinés d'après leurs plans, comme en vrai : caisse et plaques inclinées, chenilles, plage moteur, outils, tourelles soudées ou coulées, tourelleaux, masques et freins de bouche de chaque modèle (44 chars de l'Est et du Pacifique).
+note Le tutoriel du Pacifique se joue à Guadalcanal avec les Marines.
+note Fantassins, camions et bateaux se déplacent 30 % moins vite ; les blindés ne sont pas ralentis et vont même 10 % plus vite.
+note Le porte-avions mouille plus près de l'île, il est visible des deux camps et apparaît sur la mini-carte (« CV ») chez l'Américain comme chez le Japonais.
+note La marine est une arme à part : rubriques « Marine » et « Appui naval » (les tirs de la flotte ne sont plus rangés avec l'aviation), bateaux déployés en mer, symboles de navire sur les pions.
+note Victoire et défaite du Pacifique : drapeau américain (48 étoiles) ou japonais (soleil levant), et musique du Pacifique.
+note Archives mises à jour : Données, Textures, Pacifique.
 fichier Ostfront41-44-1-Programme-Steam.zip 39681057
-fichier Ostfront41-44-2-Donnees-Steam.zip 18771943
+fichier Ostfront41-44-2-Donnees-Steam.zip 18829703
 fichier Ostfront41-44-3-Sons-et-soldats.zip 27525106
 fichier Ostfront41-44-4-Cartes.zip 31055962
-fichier Ostfront41-44-5-Textures.zip 36600894
+fichier Ostfront41-44-5-Textures.zip 44214373
 fichier Ostfront41-44-Decor-baltes-1941-1942.zip 40859646
 fichier Ostfront41-44-Decor-baltes-1943-1944.zip 41583312
 fichier Ostfront41-44-Decor-bielorussie-1941.zip 25887688
@@ -20,4 +25,4 @@ fichier Ostfront41-44-Decor-pologne-1943-1944.zip 29721076
 fichier Ostfront41-44-Decor-rjev.zip 40622788
 fichier Ostfront41-44-Decor-stalingrad.zip 30141366
 fichier Ostfront41-44-Decor-ukraine.zip 27433424
-fichier Ostfront41-44-Pacifique.zip 70143051
+fichier Ostfront41-44-Pacifique.zip 71635233
