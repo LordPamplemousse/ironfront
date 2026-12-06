@@ -1,14 +1,13 @@
-version v128
-note Combats navals : les navires de guerre cherchent la flotte ennemie, se canonnent et se torpillent (Fletcher, PT, Kagerō, Gyoraitei ; Long Lance japonaises, Mk 14/15 américaines parfois sans explosion).
-note L'aéronavale américaine décolle du porte-avions, chacun son tour depuis l'arrière du pont, puis vire vers la cible.
-note Tous les véhicules et navires du Pacifique redessinés d'après leurs plans (M10, M18, M7, Scott, amtracs, half-track, Jeep, Ho-Ni, Ka-Mi... ; Fletcher, Kagerō, PT, LCI, LCVP, LCM, Daihatsu, Shinyo, Essex).
-note Musée et écran des divisions : véhicules nets à toutes les tailles.
-note Archives mises à jour : Données, Pacifique.
+version v129
+note Tous les autres véhicules du front de l'Est redessinés d'après leurs plans : canons d'assaut (StuG, Brummbär, Jagdpanzer IV, Hetzer, Jagdpanther, Jagdtiger, Ferdinand, Sturmtiger), chasseurs et automoteurs ouverts (Marder, Nashorn, Hummel, Wespe, Grille, SU-76 à ISU-152), autos-blindées, semi-chenillés et voitures.
+note Camions redessinés dans les deux jeux : ZiS-5, Opel Blitz, GMC CCKW, Isuzu Type 94 (bâche sur arceaux ou plateau à bancs).
+note Katioucha refaite : châssis ZiS-6 ou Studebaker, rails en I, fusées M-13 (BM-13) et RS-82 (BM-8-36) détaillées.
+note Archives mises à jour : Données, Textures, Pacifique.
 fichier Ostfront41-44-1-Programme-Steam.zip 39681057
-fichier Ostfront41-44-2-Donnees-Steam.zip 18909900
+fichier Ostfront41-44-2-Donnees-Steam.zip 18952188
 fichier Ostfront41-44-3-Sons-et-soldats.zip 27525106
 fichier Ostfront41-44-4-Cartes.zip 31055962
-fichier Ostfront41-44-5-Textures.zip 44214373
+fichier Ostfront41-44-5-Textures.zip 66353443
 fichier Ostfront41-44-Decor-baltes-1941-1942.zip 40859646
 fichier Ostfront41-44-Decor-baltes-1943-1944.zip 41583312
 fichier Ostfront41-44-Decor-bielorussie-1941.zip 25887688
@@ -23,4 +22,4 @@ fichier Ostfront41-44-Decor-pologne-1943-1944.zip 29721076
 fichier Ostfront41-44-Decor-rjev.zip 40622788
 fichier Ostfront41-44-Decor-stalingrad.zip 30141366
 fichier Ostfront41-44-Decor-ukraine.zip 27433424
-fichier Ostfront41-44-Pacifique.zip 80692544
+fichier Ostfront41-44-Pacifique.zip 80863352
