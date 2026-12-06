@@ -1,11 +1,8 @@
-version v138
-note Gerbes d'eau animées quand un obus, une bombe, une roquette ou une grenade tombe dans la mer ou un fleuve : colonne d'eau, jets, gouttes, rides et écume, selon la charge.
-note Menu principal rangé en sous-menus : Jouer, Musée, Options, Infos, Quitter.
-note Pacific Front : citations de chargement propres au Pacifique.
-note Pacific Front : un soldat sur 650 a une bouée canard.
+version v139
+note Arbres abattus redessinés : souche déchiquetée, tronc ombré, cime couchée (aiguilles, feuillage, palmes), branches cassées ; ils ne tombent plus tous en étoile autour du cratère.
 note Archive mise à jour : Données.
 fichier Ostfront41-44-1-Programme-Steam.zip 39681057
-fichier Ostfront41-44-2-Donnees-Steam.zip 30780634
+fichier Ostfront41-44-2-Donnees-Steam.zip 30788285
 fichier Ostfront41-44-3-Sons-et-soldats.zip 27525106
 fichier Ostfront41-44-4-Cartes.zip 31055962
 fichier Ostfront41-44-5-Textures.zip 66936543
