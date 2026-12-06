@@ -1,8 +1,11 @@
-version v135
-note Chenilles : nouveaux bruits enregistrés, en quatre versions (chars légers, moyens, lourds, semi-chenillés).
+version v136
+note Sons : les vrais enregistrements (moteurs, chenilles, mortiers, roquettes...) ne se chargeaient pas dans le jeu installé : réparé.
+note Chars : coups de canon, explosions, impacts de balles et d'obus sur le blindage et ricochets enregistrés.
+note Chars : chaque arme ne tire qu'une fois réellement pointée (canon, coaxiale, mitrailleuse de caisse) ; DCA pointée progressivement.
+note Pacifique : victoire en repoussant l'ennemi ou en tenant le plus de points à la fin du temps. Impacts visibles au zoom rapproché.
 note Archive mise à jour : Données.
 fichier Ostfront41-44-1-Programme-Steam.zip 39681057
-fichier Ostfront41-44-2-Donnees-Steam.zip 29869612
+fichier Ostfront41-44-2-Donnees-Steam.zip 30264630
 fichier Ostfront41-44-3-Sons-et-soldats.zip 27525106
 fichier Ostfront41-44-4-Cartes.zip 31055962
 fichier Ostfront41-44-5-Textures.zip 66936543
