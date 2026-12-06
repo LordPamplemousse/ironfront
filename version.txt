@@ -1,11 +1,13 @@
-version v133
-note Roues animées : les pneus des automitrailleuses, voitures, semi-chenillés et camions défilent en roulant ; les roues des canons, obusiers et DCA tournent quand la pièce est poussée ou remorquée.
-note Pause (P ou Échap) : tout se fige, les soldats ne bougent plus.
-note Bac à sable : on commande les deux camps (clic sur une unité de l'autre camp, ou touche I) ; l'IA, si active, prend l'autre camp.
-note Pacifique : musique de victoire de chaque camp (hymne américain, marche Battotai japonaise).
-note Archives mises à jour : Données, Textures, Pacifique.
+version v134
+note Écran d'accueil : entrée « Crédits » (Rytakz, chef concepteur ; Bibit_68, assistant et concepteur des DLC ; Claude, réalisateur).
+note Moteurs : nouveaux sons enregistrés pour tous les véhicules, selon le moteur (cylindres, compresseur).
+note Roquettes et mortiers : nouveaux sons (départ, chute, explosion) selon le calibre.
+note Mitrailleuses : tir bien plus nourri, suppression renforcée.
+note Killfeed (option, touche O) et clic des menus.
+note Létalité : combat bien plus meurtrier (armes légères, explosions, blindés, aviation, DCA).
+note Archive mise à jour : Données.
 fichier Ostfront41-44-1-Programme-Steam.zip 39681057
-fichier Ostfront41-44-2-Donnees-Steam.zip 28866840
+fichier Ostfront41-44-2-Donnees-Steam.zip 29591557
 fichier Ostfront41-44-3-Sons-et-soldats.zip 27525106
 fichier Ostfront41-44-4-Cartes.zip 31055962
 fichier Ostfront41-44-5-Textures.zip 66936543
