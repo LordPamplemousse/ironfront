@@ -1,12 +1,14 @@
-version v132
-note Nouveau mode « Bac à sable » : carte, année et camp au choix, carte vide ; on pose soi-même les unités alliées et ennemies (infanterie, blindés, canons, artillerie, marine, aviation) pour les essayer, sans victoire ni chrono ; pause avec la touche P.
-note Musée : catégorie « Cartes » avec tous les théâtres (vue d'ensemble, description, terrain) et un bouton « Visiter la carte » pour s'y promener sans bataille.
-note Archive mise à jour : Données.
+version v133
+note Roues animées : les pneus des automitrailleuses, voitures, semi-chenillés et camions défilent en roulant ; les roues des canons, obusiers et DCA tournent quand la pièce est poussée ou remorquée.
+note Pause (P ou Échap) : tout se fige, les soldats ne bougent plus.
+note Bac à sable : on commande les deux camps (clic sur une unité de l'autre camp, ou touche I) ; l'IA, si active, prend l'autre camp.
+note Pacifique : musique de victoire de chaque camp (hymne américain, marche Battotai japonaise).
+note Archives mises à jour : Données, Textures, Pacifique.
 fichier Ostfront41-44-1-Programme-Steam.zip 39681057
-fichier Ostfront41-44-2-Donnees-Steam.zip 23857450
+fichier Ostfront41-44-2-Donnees-Steam.zip 28866840
 fichier Ostfront41-44-3-Sons-et-soldats.zip 27525106
 fichier Ostfront41-44-4-Cartes.zip 31055962
-fichier Ostfront41-44-5-Textures.zip 66826632
+fichier Ostfront41-44-5-Textures.zip 66936543
 fichier Ostfront41-44-Decor-baltes-1941-1942.zip 40859646
 fichier Ostfront41-44-Decor-baltes-1943-1944.zip 41583312
 fichier Ostfront41-44-Decor-bielorussie-1941.zip 25887688
@@ -21,4 +23,4 @@ fichier Ostfront41-44-Decor-pologne-1943-1944.zip 29721076
 fichier Ostfront41-44-Decor-rjev.zip 40622788
 fichier Ostfront41-44-Decor-stalingrad.zip 30141366
 fichier Ostfront41-44-Decor-ukraine.zip 27433424
-fichier Ostfront41-44-Pacifique.zip 81001926
+fichier Ostfront41-44-Pacifique.zip 81006276
