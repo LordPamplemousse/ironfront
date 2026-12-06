@@ -1,9 +1,9 @@
-version v131
-note Cadavres à l'échelle des véhicules (un mort couché faisait presque la longueur d'une voiture), aussi pour les corps déchiquetés.
-note Cadavres redessinés dans les deux jeux : trois poses, uniforme éclairé, équipement, bottes ou bandes molletières, casque tombé, flaque de sang irrégulière.
+version v132
+note Nouveau mode « Bac à sable » : carte, année et camp au choix, carte vide ; on pose soi-même les unités alliées et ennemies (infanterie, blindés, canons, artillerie, marine, aviation) pour les essayer, sans victoire ni chrono ; pause avec la touche P.
+note Musée : catégorie « Cartes » avec tous les théâtres (vue d'ensemble, description, terrain) et un bouton « Visiter la carte » pour s'y promener sans bataille.
 note Archive mise à jour : Données.
 fichier Ostfront41-44-1-Programme-Steam.zip 39681057
-fichier Ostfront41-44-2-Donnees-Steam.zip 18960570
+fichier Ostfront41-44-2-Donnees-Steam.zip 23857450
 fichier Ostfront41-44-3-Sons-et-soldats.zip 27525106
 fichier Ostfront41-44-4-Cartes.zip 31055962
 fichier Ostfront41-44-5-Textures.zip 66826632
