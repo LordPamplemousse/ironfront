@@ -1,11 +1,11 @@
-version v137
-note Projectiles redessinés : obus traçants, roquettes avec flamme et fumée, obus de mortier et d'artillerie.
-note Sons : chaque roquette a son bruit de départ ; explosions enregistrées selon la charge (grenade, obus, bombe) ; moins fort quand on dézoome.
-note Mortiers et roquettes : zones mortelles et d'éclats plus grandes.
-note Canons d'assaut, automoteurs et Katioucha : ils pivotent vers la cible avant de tirer ; bruit de moteur pour les Katioucha.
+version v138
+note Gerbes d'eau animées quand un obus, une bombe, une roquette ou une grenade tombe dans la mer ou un fleuve : colonne d'eau, jets, gouttes, rides et écume, selon la charge.
+note Menu principal rangé en sous-menus : Jouer, Musée, Options, Infos, Quitter.
+note Pacific Front : citations de chargement propres au Pacifique.
+note Pacific Front : un soldat sur 650 a une bouée canard.
 note Archive mise à jour : Données.
 fichier Ostfront41-44-1-Programme-Steam.zip 39681057
-fichier Ostfront41-44-2-Donnees-Steam.zip 30772171
+fichier Ostfront41-44-2-Donnees-Steam.zip 30780634
 fichier Ostfront41-44-3-Sons-et-soldats.zip 27525106
 fichier Ostfront41-44-4-Cartes.zip 31055962
 fichier Ostfront41-44-5-Textures.zip 66936543
