@@ -1,9 +1,9 @@
-version v130
-note Pièces d'artillerie des deux jeux redessinées en volume : tubes éclairés comme des cylindres, flèches d'affût rondes, boucliers et caissons biseautés, roues boulonnées (antichars, obusiers, DCA, mortiers, Nebelwerfer).
-note Musée du Pacifique : nouvelle catégorie « Marine » avec tous les bateaux et navires, dessinés sur la mer, vitesse en nœuds, torpilles et charge.
-note Archives mises à jour : Données, Textures, Pacifique.
+version v131
+note Cadavres à l'échelle des véhicules (un mort couché faisait presque la longueur d'une voiture), aussi pour les corps déchiquetés.
+note Cadavres redessinés dans les deux jeux : trois poses, uniforme éclairé, équipement, bottes ou bandes molletières, casque tombé, flaque de sang irrégulière.
+note Archive mise à jour : Données.
 fichier Ostfront41-44-1-Programme-Steam.zip 39681057
-fichier Ostfront41-44-2-Donnees-Steam.zip 18956298
+fichier Ostfront41-44-2-Donnees-Steam.zip 18960570
 fichier Ostfront41-44-3-Sons-et-soldats.zip 27525106
 fichier Ostfront41-44-4-Cartes.zip 31055962
 fichier Ostfront41-44-5-Textures.zip 66826632
