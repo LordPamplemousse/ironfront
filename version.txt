@@ -1,13 +1,12 @@
-version v129
-note Tous les autres véhicules du front de l'Est redessinés d'après leurs plans : canons d'assaut (StuG, Brummbär, Jagdpanzer IV, Hetzer, Jagdpanther, Jagdtiger, Ferdinand, Sturmtiger), chasseurs et automoteurs ouverts (Marder, Nashorn, Hummel, Wespe, Grille, SU-76 à ISU-152), autos-blindées, semi-chenillés et voitures.
-note Camions redessinés dans les deux jeux : ZiS-5, Opel Blitz, GMC CCKW, Isuzu Type 94 (bâche sur arceaux ou plateau à bancs).
-note Katioucha refaite : châssis ZiS-6 ou Studebaker, rails en I, fusées M-13 (BM-13) et RS-82 (BM-8-36) détaillées.
+version v130
+note Pièces d'artillerie des deux jeux redessinées en volume : tubes éclairés comme des cylindres, flèches d'affût rondes, boucliers et caissons biseautés, roues boulonnées (antichars, obusiers, DCA, mortiers, Nebelwerfer).
+note Musée du Pacifique : nouvelle catégorie « Marine » avec tous les bateaux et navires, dessinés sur la mer, vitesse en nœuds, torpilles et charge.
 note Archives mises à jour : Données, Textures, Pacifique.
 fichier Ostfront41-44-1-Programme-Steam.zip 39681057
-fichier Ostfront41-44-2-Donnees-Steam.zip 18952188
+fichier Ostfront41-44-2-Donnees-Steam.zip 18956298
 fichier Ostfront41-44-3-Sons-et-soldats.zip 27525106
 fichier Ostfront41-44-4-Cartes.zip 31055962
-fichier Ostfront41-44-5-Textures.zip 66353443
+fichier Ostfront41-44-5-Textures.zip 66826632
 fichier Ostfront41-44-Decor-baltes-1941-1942.zip 40859646
 fichier Ostfront41-44-Decor-baltes-1943-1944.zip 41583312
 fichier Ostfront41-44-Decor-bielorussie-1941.zip 25887688
@@ -22,4 +21,4 @@ fichier Ostfront41-44-Decor-pologne-1943-1944.zip 29721076
 fichier Ostfront41-44-Decor-rjev.zip 40622788
 fichier Ostfront41-44-Decor-stalingrad.zip 30141366
 fichier Ostfront41-44-Decor-ukraine.zip 27433424
-fichier Ostfront41-44-Pacifique.zip 80863352
+fichier Ostfront41-44-Pacifique.zip 81001926
