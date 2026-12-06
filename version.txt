@@ -1,13 +1,8 @@
-version v134
-note Écran d'accueil : entrée « Crédits » (Rytakz, chef concepteur ; Bibit_68, assistant et concepteur des DLC ; Claude, réalisateur).
-note Moteurs : nouveaux sons enregistrés pour tous les véhicules, selon le moteur (cylindres, compresseur).
-note Roquettes et mortiers : nouveaux sons (départ, chute, explosion) selon le calibre.
-note Mitrailleuses : tir bien plus nourri, suppression renforcée.
-note Killfeed (option, touche O) et clic des menus.
-note Létalité : combat bien plus meurtrier (armes légères, explosions, blindés, aviation, DCA).
+version v135
+note Chenilles : nouveaux bruits enregistrés, en quatre versions (chars légers, moyens, lourds, semi-chenillés).
 note Archive mise à jour : Données.
 fichier Ostfront41-44-1-Programme-Steam.zip 39681057
-fichier Ostfront41-44-2-Donnees-Steam.zip 29591557
+fichier Ostfront41-44-2-Donnees-Steam.zip 29869612
 fichier Ostfront41-44-3-Sons-et-soldats.zip 27525106
 fichier Ostfront41-44-4-Cartes.zip 31055962
 fichier Ostfront41-44-5-Textures.zip 66936543
