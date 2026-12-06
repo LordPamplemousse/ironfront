@@ -1,8 +1,11 @@
-version v139
-note Arbres abattus redessinés : souche déchiquetée, tronc ombré, cime couchée (aiguilles, feuillage, palmes), branches cassées ; ils ne tombent plus tous en étoile autour du cratère.
+version v140
+note OT-34 : le char lance-flammes crache enfin ses flammes (lance-flammes de caisse, ~70 m, 10 jets rechargés au dépôt).
+note Camions et Katioucha d'Ostfront nets à tous les zooms (plus d'ancienne image floue).
+note Ligne de vue : un char ou une épave de char masque les blindés derrière lui (les deux jeux).
+note Lanceur : nouveau bouton « Rechercher les mises à jour » (icône animée, heure de la dernière vérification).
 note Archive mise à jour : Données.
 fichier Ostfront41-44-1-Programme-Steam.zip 39681057
-fichier Ostfront41-44-2-Donnees-Steam.zip 30788285
+fichier Ostfront41-44-2-Donnees-Steam.zip 30794058
 fichier Ostfront41-44-3-Sons-et-soldats.zip 27525106
 fichier Ostfront41-44-4-Cartes.zip 31055962
 fichier Ostfront41-44-5-Textures.zip 66936543
