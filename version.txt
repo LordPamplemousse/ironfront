@@ -1,8 +1,17 @@
-version v142
-note Multijoueur : le panneau des renforts garde toujours ta division (il prenait parfois celle de ton coéquipier).
-note Archive mise à jour : Données.
-fichier Ostfront41-44-1-Programme-Steam.zip 39681057
-fichier Ostfront41-44-2-Donnees-Steam.zip 30808790
+version v144
+note Camions 50 % plus rapides ; camion détruit = les troupes à bord meurent avec lui.
+note Grenades à main et antichars bien plus utilisées (portée, fréquence, dotation, chasse au char).
+note DCA bien moins meurtrière : les chasseurs et l'aviation servent enfin à quelque chose.
+note Renforts : fiches plus lisibles (nom sur deux lignes, coût et délai, détail au survol).
+note Mortiers, DCA et canons antichars redessinés, nets à tous les zooms et au musée.
+note DCA : cadence de tir réaliste (rafales puis rechargement).
+note Pe-8 dessiné en quadrimoteur.
+note Fusion de groupes (U) : plus de plantage. Moins d'à-coups avec beaucoup de corps.
+note Options : bien plus de résolutions (jusqu'à la 4K, 16:10, 21:9).
+note Le jeu s'appelle « Iron Front.exe », avec l'étoile blanche.
+note Archives mises à jour : Programme et Données.
+fichier Ostfront41-44-1-Programme-Steam.zip 39916581
+fichier Ostfront41-44-2-Donnees-Steam.zip 30841581
 fichier Ostfront41-44-3-Sons-et-soldats.zip 27525106
 fichier Ostfront41-44-4-Cartes.zip 31055962
 fichier Ostfront41-44-5-Textures.zip 66936543
