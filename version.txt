@@ -1,10 +1,8 @@
-version v141
-note Munitions : une unité à court de cartouches ne tire vraiment plus (seulement ses grenades).
-note Commandes refaites : toutes les touches, rangées par thème.
-note Renforts : « en arrivage » (minuteur, bleu) bien séparés de ceux « sur le terrain » (vert).
+version v142
+note Multijoueur : le panneau des renforts garde toujours ta division (il prenait parfois celle de ton coéquipier).
 note Archive mise à jour : Données.
 fichier Ostfront41-44-1-Programme-Steam.zip 39681057
-fichier Ostfront41-44-2-Donnees-Steam.zip 30807444
+fichier Ostfront41-44-2-Donnees-Steam.zip 30808790
 fichier Ostfront41-44-3-Sons-et-soldats.zip 27525106
 fichier Ostfront41-44-4-Cartes.zip 31055962
 fichier Ostfront41-44-5-Textures.zip 66936543
