@@ -1,8 +1,8 @@
-version v145
-note Chars et camions passent les ruisseaux à gué : plus de détours de plusieurs kilomètres.
-note Cartes 25 % plus petites en 1 contre 1 (escarmouche et réseau à deux).
+version v146
+note Campagne : chaque territoire a son terrain (Leningrad, Moscou… en combat de rue, Carélie en forêt, Caucase en montagne…).
+note Arbre de recherche complet : 8 branches, une cinquantaine de recherches par camp.
 fichier Ostfront41-44-1-Programme-Steam.zip 39916581
-fichier Ostfront41-44-2-Donnees-Steam.zip 30843574
+fichier Ostfront41-44-2-Donnees-Steam.zip 30872059
 fichier Ostfront41-44-3-Sons-et-soldats.zip 27525106
 fichier Ostfront41-44-4-Cartes.zip 31055962
 fichier Ostfront41-44-5-Textures.zip 66936543
