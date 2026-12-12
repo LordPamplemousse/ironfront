@@ -1,7 +1,7 @@
-version v147
-note Arbre de recherche de la campagne en bulles reliées par des flèches, avec le modèle du musée au survol.
+version v148
+note Front de l'Est : le génie et les sapeurs creusent des tranchées (Y puis clic droit), l'infanterie s'y abrite.
 fichier Ostfront41-44-1-Programme-Steam.zip 39916581
-fichier Ostfront41-44-2-Donnees-Steam.zip 30887041
+fichier Ostfront41-44-2-Donnees-Steam.zip 30898862
 fichier Ostfront41-44-3-Sons-et-soldats.zip 27525106
 fichier Ostfront41-44-4-Cartes.zip 31055962
 fichier Ostfront41-44-5-Textures.zip 66936543
