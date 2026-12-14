@@ -1,7 +1,7 @@
-version v149
-note Tranchées du génie redessinées : tracé en créneaux, talus, sacs de sable, caillebotis.
+version v150
+note Tranchées : créneaux de tir dans les sacs de sable, chaque soldat se place à un créneau face à l'ennemi.
 fichier Ostfront41-44-1-Programme-Steam.zip 39916581
-fichier Ostfront41-44-2-Donnees-Steam.zip 30910153
+fichier Ostfront41-44-2-Donnees-Steam.zip 30913382
 fichier Ostfront41-44-3-Sons-et-soldats.zip 27525106
 fichier Ostfront41-44-4-Cartes.zip 31055962
 fichier Ostfront41-44-5-Textures.zip 66936543
