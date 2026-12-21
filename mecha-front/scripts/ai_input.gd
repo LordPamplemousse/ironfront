@@ -66,11 +66,17 @@ func poll(delta: float) -> void:
 		if me.special_cd <= 0.0 and los:
 			match me.id:
 				"bio":
-					special_pressed = d > 7.0 and d < 20.0 and randf() < 0.5
+					special_pressed = d < 8.0 and me.hp > me.max_hp * 0.35 and randf() < 0.5
 				"elec":
 					special_pressed = d < 8.5 and randf() < 0.6
 				"therm":
-					special_pressed = d > 5.0 and d < 16.0 and me.heat < 70.0 and randf() < 0.4
+					special_pressed = d < 8.0 and me.heat < 50.0 and randf() < 0.5
+		# Vanguard : lève le bouclier quand l'ennemi tire de loin
+		if me.cls == "vanguard":
+			want_shoot = d > 6.0 and t.cls != "vanguard" and randf() < level
+		# Bras armé perdu : la lame secondaire s'utilise de près
+		if me.lost.has("arm_r"):
+			want_shoot = d < 4.0
 	move = want_move
 	shoot_held = want_shoot
 

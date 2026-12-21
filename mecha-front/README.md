@@ -16,30 +16,56 @@ Tout est généré par le code : modèles, textures, arène et bruitages. Il n'y
 - **2 joueurs** en écran partagé, au clavier ou à la manette.
 - Matchs en 2 manches gagnantes, 99 secondes par manche.
 
-## Les trois mechas
+## 3 familles × 6 classes = 18 mechas
 
-| | Chimère (biomécanique) | Éclair (électrique) | Fournaise (thermique) |
+À l'écran de choix : **gauche/droite** change la famille, **haut/bas** change la classe.
+
+### Familles : technologie, passif et spéciale
+
+| | Biomécanique | Électrique | Thermique |
 |---|---|---|---|
-| Style | Mêlée et régénération | Vitesse, 3 dashs | Tank qui cogne fort |
-| Tir | Cracheur d'acide en cloche, empoisonne (3 coups) | Canon à foudre perçant, très rapide (4 coups) | Roquettes à tête chercheuse et explosion (2 coups) |
-| Mêlée | Griffes qui volent de la vie | Lame électrique, le 3e coup paralyse | Marteau-piston, gros recul |
-| Spécial | **Vrille** : harponne et attire l'ennemi | **Onde IEM** : paralyse et bloque ses dashs | **Réacteur** : charge à pleine vitesse |
-| Particularité | Se régénère après 3 s sans être touché | Le plus rapide et le plus fragile | Chaleur : +30 % de dégâts au-dessus de 60 %, surchauffe à 100 % |
+| Style | Prédateur : agressif, imprévisible | Rapide, précis, technique | Puissance et résistance |
+| Passif | Armure organique (−10 % dégâts), régénération après 3 s sans être touché, vol de vie au corps à corps | Propulseurs : le plus rapide, un dash de plus | Blindage lourd (−20 % dégâts). Chaleur > 60 % : +30 % de dégâts. 100 % : surchauffe |
+| Effet de ses armes | Poison | Brouillage (dash bloqué) | Brûlure |
+| Spéciale | **Sacrifice** : s'arrache 12 % de structure pour 6 s de frénésie (mêlée +60 %, bras-lame qui repousse sur un moignon) | **Brouillage IEM** : paralyse, puis ni dash, ni spéciale, ni rechargement, radar HS pendant 3,5 s | **Lance-flammes** : jet de 2 s à courte portée, enflamme, fait grimper la chaleur |
+
+### Classes : rôle et armement
+
+| Classe | Fonction | Armement (tir / mêlée) |
+|---|---|---|
+| Assault | Combat polyvalent | Fusil 6 coups / épée |
+| Vanguard | Corps-à-corps | Bouclier (tir = parer de face) / doubles lames, grande ruée |
+| Sniper | Longue distance | Railgun 1 coup, 160 dégâts, énorme recul / couteau |
+| Heavy | Tank / soutien | Mitrailleuse rotative 32 coups / gros poing, 1 dash de moins |
+| Recon | Reconnaissance | Drones d'attaque qui tournent autour de l'ennemi et l'électrocutent / lame, 1 dash de plus |
+| Artillery | Suppression | Salves de 3 mortiers en cloche / poing |
 
 ## Tirs qui tabassent
 
-Chargeurs courts, gros dégâts par tir et long rechargement : chaque tir repousse le mecha, fait sauter la caméra et lance un flash au bout du canon. Quand le chargeur est vide, il faut 2 à 3 secondes pour recharger. C'est le moment de passer au corps à corps ou d'esquiver.
+Chargeurs courts, gros dégâts par tir et long rechargement : chaque tir repousse le mecha, fait sauter la caméra et lance un flash au bout du canon. Chargeur vide : 2 à 4 secondes pour recharger. C'est le moment d'aller au contact ou d'esquiver.
 
-## Pas de barre de vie : démembrement
+## Pas de barre de vie : démembrement localisé
 
-L'état d'un mecha se lit sur lui. À 70 % de vie, il perd la **tête**. À 45 %, le **bras de tir**. À 20 %, le **bras de mêlée**. Les moignons fuient (goo vert, étincelles ou feu). Au K.O., il explose en morceaux et les débris restent dans l'arène jusqu'à la manche suivante.
+Chaque pièce a sa propre résistance, et l'endroit touché compte : tête en haut, bras sur les côtés, jambes en bas, **réacteur dans le dos**. Un petit schéma montre l'état de vos pièces et de celles de l'ennemi (vert, jaune, rouge, croix). Une pièce détruite s'arrache et vole dans l'arène. **Le combat continue :**
+
+| Pièce | Conséquence | Et ensuite |
+|---|---|---|
+| Bras gauche | Arme de mêlée perdue | Coups de pied (le Biomécanique peut faire repousser un bras-lame avec Sacrifice) |
+| Bras droit | Arme de tir perdue | Une **lame secondaire** sort du moignon : le bouton de tir donne une estocade |
+| Une jambe | Mobilité réduite | Il boite, saute moins haut, plus de saut mural |
+| Deux jambes | Immobilisé | Il rampe et bondit aux **propulseurs**. **Mode tourelle** : +30 % de dégâts et rechargement plus rapide, il reste dangereux |
+| Tête | Radar et verrouillage perturbés | Visée imprécise, réticule qui tremble, écran parasité |
+| Torse | Blindage réduit | Il prend nettement plus de dégâts |
+| Réacteur | Puissance et énergie réduites | −20 % de dégâts, une **jauge d'énergie** apparaît : dash, spéciale et tirs la consomment, il faut l'économiser |
+
+Les moignons fuient (goo vert, étincelles ou feu). Au K.O., le mecha explose en morceaux, et les débris restent dans l'arène jusqu'à la manche suivante.
 
 ## Mouvements
 
-- **Dash** : invulnérable un court instant, 2 charges (3 pour Éclair). Sauter pendant un dash donne un dash-saut avec élan.
+- **Dash** : invulnérable un court instant. Sauter pendant un dash donne un dash-saut avec élan.
 - **Double saut** et **saut mural**, jusqu'à 2 rebonds par saut, contre les murs et les piliers.
 - **Glissade** : passe sous les tirs. Sauter pendant la glissade donne un saut glissé rapide. En l'air, la glissade devient un plongeon.
-- **Mêlée** : combo de 3 coups avec ruée vers l'ennemi. Le 3e coup projette. En l'air, c'est un écrasement au sol.
+- **Mêlée** : combo de 3 coups avec ruée vers l'ennemi. Le 3e coup projette et applique l'effet de famille. En l'air, c'est un écrasement au sol.
 - La caméra reste verrouillée sur l'adversaire. La visée est automatique, tout se joue sur le placement et l'esquive.
 
 ## Commandes
@@ -53,19 +79,19 @@ Le clavier est lu par **position des touches** : sur AZERTY, les touches WASD ci
 | Dash | Maj gauche | Entrée du pavé / H | LB ou LT |
 | Glissade | C | Pavé . / B | B |
 | Mêlée | G | Pavé 2 / O | X |
-| Tir | F | Pavé 1 / U | RB ou RT |
-| Spécial | T | Pavé 3 / P | Y |
+| Tir (Vanguard : parer) | F | Pavé 1 / U | RB ou RT |
+| Spéciale | T | Pavé 3 / P | Y |
 | Pause | Échap | Échap | Start |
 
-En solo, le joueur 1 peut aussi utiliser la souris : clic gauche pour tirer, clic droit pour la mêlée, clic molette pour le spécial. Avec une seule manette en 2 joueurs, elle va au joueur 2. **F11** passe en plein écran.
+En solo, le joueur 1 peut aussi utiliser la souris : clic gauche pour tirer, clic droit pour la mêlée, clic molette pour la spéciale. Avec une seule manette en 2 joueurs, elle va au joueur 2. **F11** passe en plein écran.
 
 ## Organisation du code
 
 - `scripts/main.gd` : menus, écran partagé, caméras, manches, interface.
-- `scripts/mech.gd` : déplacements, combat, démembrement, animation procédurale.
-- `scripts/mech_data.gd` : statistiques des trois mechas (pour l'équilibrage).
-- `scripts/mech_model.gd` : modèles low-poly.
-- `scripts/projectile.gd`, `scripts/fx.gd`, `scripts/sfx.gd` : tirs, effets, sons synthétisés.
+- `scripts/mech.gd` : déplacements, combat, dégâts par pièce, démembrement, animation procédurale.
+- `scripts/mech_data.gd` : familles, classes et pièces (tout l'équilibrage est là).
+- `scripts/mech_model.gd` : modèles low-poly (corps par famille, bras par classe).
+- `scripts/projectile.gd`, `scripts/drone.gd`, `scripts/fx.gd`, `scripts/sfx.gd` : tirs, drones, effets, sons synthétisés.
 - `scripts/ai_input.gd`, `scripts/player_input.gd` : IA et commandes.
 - `scripts/arena.gd` : l'arène « Fonderie 7 ».
 - `scripts/ps1.gd` : shader et matériaux PS1.

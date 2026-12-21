@@ -1,6 +1,7 @@
 class_name Projectile
 extends Node3D
-## Projectiles : acide (bio), éclair (élec), roquette (thermique), vrille (bio, spécial).
+## Projectiles : balle (fusil, mitrailleuse), rail (railgun), obus de mortier.
+## Couleur et effet selon la famille du tireur (poison, brouillage, brûlure).
 
 var game
 var shooter: Mech
@@ -10,53 +11,57 @@ var vel := Vector3.ZERO
 var grav := 0.0
 var life := 2.0
 var damage := 0.0
-var homing := 0.0
-var radius := 0.35
+var radius := 0.3
+var splash := 0.0
+var knock := 4.0
+var stun := 0.08
+var effect := 1.0
 var trail_t := 0.0
 var color := Color.WHITE
 
 
-func setup(g, from: Mech, k: String, pos: Vector3, v: Vector3) -> void:
+func setup(g, from: Mech, k: String, pos: Vector3, v: Vector3, dmg: float) -> void:
 	game = g
 	shooter = from
 	add_to_group("projectile")
 	target = from.target
 	kind = k
 	vel = v
+	damage = dmg
 	global_position = pos
-	var mat: Material
+	color = from.data.glow
+	var fx_mat := PS1.fx_material(color)
 	match kind:
-		"acid":
-			grav = 16.0
-			damage = 70.0
-			life = 2.5
-			radius = 0.45
-			color = Color(0.5, 1.0, 0.2)
-			mat = PS1.material(color, "flesh", 1.6)
-			PS1.part(self, "sphere", Vector3(0.32, 0.55, 0), Vector3.ZERO, mat)
-		"bolt":
-			damage = 46.0
-			life = 0.7
+		"bullet":
+			life = 1.0
 			radius = 0.3
-			color = Color(0.4, 0.95, 1.0)
-			mat = PS1.fx_material(color)
-			PS1.part(self, "box", Vector3(0.22, 0.22, 2.6), Vector3.ZERO, mat)
-			PS1.part(self, "box", Vector3(0.3, 0.05, 0.9), Vector3.ZERO, mat, Vector3(0, 0, 45))
-		"rocket":
-			damage = 105.0
-			life = 3.0
-			homing = 1.3
+			PS1.part(self, "box", Vector3(0.16, 0.16, 1.0), Vector3.ZERO, fx_mat)
+			effect = 0.35
+		"heavy_bullet":
+			life = 1.0
+			radius = 0.25
+			knock = 1.5
+			stun = 0.0
+			PS1.part(self, "box", Vector3(0.12, 0.12, 0.9), Vector3.ZERO, fx_mat)
+			effect = 0.12
+		"rail":
+			life = 0.6
 			radius = 0.45
-			color = Color(1.0, 0.5, 0.15)
-			PS1.part(self, "box", Vector3(0.28, 0.28, 0.9), Vector3.ZERO, PS1.material(Color(0.5, 0.45, 0.4), "metal"))
-			PS1.part(self, "prism", Vector3(0.28, 0.35, 0.28), Vector3(0, 0, 0.6), PS1.material(Color(0.9, 0.2, 0.1), "metal"), Vector3(90, 0, 0))
-			PS1.part(self, "box", Vector3(0.2, 0.2, 0.3), Vector3(0, 0, -0.55), PS1.fx_material(color))
-		"hook":
-			damage = 30.0
-			life = 0.45
-			radius = 0.6
-			color = Color(0.85, 0.45, 0.5)
-			PS1.part(self, "prism", Vector3(0.5, 0.7, 0.3), Vector3.ZERO, PS1.material(color, "flesh", 0.4), Vector3(90, 0, 0))
+			knock = 16.0
+			stun = 0.45
+			PS1.part(self, "box", Vector3(0.3, 0.3, 4.0), Vector3.ZERO, fx_mat)
+			PS1.part(self, "box", Vector3(0.12, 0.12, 4.4), Vector3.ZERO, PS1.fx_material(Color.WHITE))
+			effect = 1.5
+		"mortar":
+			grav = 30.0
+			life = 4.0
+			radius = 0.5
+			splash = 3.6
+			knock = 10.0
+			stun = 0.3
+			PS1.part(self, "sphere", Vector3(0.3, 0.6, 0), Vector3.ZERO, PS1.material(Color(0.3, 0.28, 0.3), "metal"))
+			PS1.part(self, "box", Vector3(0.2, 0.2, 0.3), Vector3(0, 0, -0.35), fx_mat)
+			effect = 1.0
 	_orient()
 
 
@@ -69,86 +74,69 @@ func _orient() -> void:
 func _physics_process(delta: float) -> void:
 	life -= delta
 	if life <= 0.0:
-		_explode(global_position, false)
+		_end(global_position)
 		return
-	if homing > 0.0 and is_instance_valid(target) and not target.dead:
-		var want := (target.hurt_center() - global_position).normalized() * vel.length()
-		vel = vel.lerp(want, clampf(homing * delta, 0.0, 1.0))
 	vel.y -= grav * delta
 	var from := global_position
 	var to := from + vel * delta
-	# Mur / sol
 	var q := PhysicsRayQueryParameters3D.create(from, to, 1)
 	var hit := get_world_3d().direct_space_state.intersect_ray(q)
-	# Mecha ennemi
-	if is_instance_valid(target) and target.capsule_hit(to, radius):
-		_hit_mech(to)
-		return
+	# test du mecha sur plusieurs points (le rail va très vite)
+	if is_instance_valid(target):
+		var steps := maxi(1, int(from.distance_to(to) / 0.6))
+		for i in range(1, steps + 1):
+			var p := from.lerp(to, float(i) / steps)
+			if target.capsule_hit(p, radius):
+				_hit_mech(p)
+				return
 	if hit:
-		_explode(hit.position, false)
+		_end(hit.position)
 		return
 	global_position = to
 	_orient()
 	trail_t -= delta
 	if trail_t <= 0.0:
 		trail_t = 0.03
-		match kind:
-			"rocket":
-				game.fx.burst(global_position - vel.normalized() * 0.5, Color(1, 0.6, 0.2), 1, 1.5, 0.35, 0.25)
-				game.fx.burst(global_position - vel.normalized() * 0.6, Color(0.3, 0.25, 0.25), 1, 1.0, 0.45, 0.5, false)
-			"acid":
-				game.fx.burst(global_position, color, 1, 1.0, 0.18, 0.3)
-			"hook":
-				game.fx.burst(global_position, Color(0.7, 0.3, 0.35), 1, 0.3, 0.2, 0.2, false)
+		if kind == "mortar":
+			game.fx.burst(global_position, color, 1, 1.0, 0.25, 0.3)
+			game.fx.burst(global_position, Color(0.3, 0.27, 0.28), 1, 0.6, 0.4, 0.6, false)
+		elif kind == "rail":
+			game.fx.burst(global_position, color, 2, 1.5, 0.2, 0.25)
 
 
 func _hit_mech(at: Vector3) -> void:
+	if splash > 0.0:
+		_end(at, true)
+		return
 	var dir := vel.normalized()
-	match kind:
-		"acid":
-			if target.take_hit(damage, dir * 6.0 + Vector3.UP * 2.0, 0.15, shooter):
-				target.poison = 3.0
-				game.hitstop(0.05)
-			game.sfx.play("acid", at)
-		"bolt":
-			if target.take_hit(damage, dir * 7.0 + Vector3.UP * 2.0, 0.18, shooter):
-				game.hitstop(0.05)
-			game.sfx.play("zap", at)
-		"rocket":
-			_explode(at, true)
-			return
-		"hook":
-			if target.take_hit(damage, Vector3.ZERO, 0.65, shooter):
-				var pull := shooter.global_position - target.global_position
-				pull.y = 0
-				target.velocity = pull.normalized() * minf(32.0, pull.length() * 2.6) + Vector3.UP * 6.0
-				game.fx.burst(at, Color(0.9, 0.3, 0.3), 14, 6.0, 0.25, 0.5)
-			game.sfx.play("hook", at)
-	game.fx.burst(at, color, 10, 7.0, 0.22, 0.35)
+	var k := Vector3(dir.x, 0, dir.z).normalized() * knock + Vector3.UP * knock * 0.25
+	if target.take_hit(damage * shooter.power_mult(), k, stun, shooter, at, dir):
+		shooter.apply_effect(target, effect)
+		if kind == "rail":
+			game.hitstop(0.09)
+			game.shake_at(at, 0.8)
+		elif kind == "bullet":
+			game.hitstop(0.03)
+	game.sfx.play("hit" if kind != "heavy_bullet" else "zap", at, -4.0 if kind == "heavy_bullet" else 0.0)
+	game.fx.burst(at, color, 10 if kind == "rail" else 5, 8.0, 0.2, 0.3)
+	game.fx.burst(at, Color(1, 1, 0.8), 3, 10.0, 0.12, 0.15)
 	queue_free()
 
 
-func _explode(at: Vector3, direct: bool) -> void:
-	match kind:
-		"rocket":
-			var mult: float = shooter.heat_mult() if is_instance_valid(shooter) else 1.0
-			if is_instance_valid(target):
-				var d := target.hurt_center().distance_to(at)
-				if direct or d < 3.8:
-					var k := 1.0 if direct else clampf(1.0 - d / 3.8, 0.3, 1.0)
-					var push := (target.global_position - at)
-					push.y = 0
-					if target.take_hit(damage * mult * k, push.normalized() * 14.0 * k + Vector3.UP * 9.0 * k, 0.35 * k, shooter):
-						target.burn = 2.0
-			game.fx.explosion(at, 3.8, Color(1.0, 0.45, 0.1))
-			game.sfx.play("boom", at)
-			game.shake_at(at, 0.9)
-			game.hitstop(0.06)
-		"acid":
-			game.fx.burst(at, color, 8, 4.0, 0.2, 0.4)
-			game.sfx.play("acid", at, -8.0)
-		"bolt":
-			game.fx.burst(at, color, 4, 5.0, 0.12, 0.15)
-		"hook":
-			pass
+func _end(at: Vector3, direct := false) -> void:
+	if splash > 0.0:
+		if is_instance_valid(target):
+			var d := target.hurt_center().distance_to(at)
+			if direct or d < splash:
+				var k := 1.0 if direct else clampf(1.0 - d / splash, 0.35, 1.0)
+				var push := target.global_position - at
+				push.y = 0
+				if target.take_hit(damage * shooter.power_mult() * k, push.normalized() * knock * k + Vector3.UP * 8.0 * k, stun * k, shooter, at, Vector3.DOWN):
+					shooter.apply_effect(target, effect)
+		game.fx.explosion(at, splash, color)
+		game.sfx.play("boom", at)
+		game.shake_at(at, 0.7)
+	else:
+		game.fx.burst(at, color, 4, 5.0, 0.15, 0.2)
+		game.fx.burst(at, Color(0.5, 0.45, 0.4), 3, 3.0, 0.2, 0.3, false)
 	queue_free()

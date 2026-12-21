@@ -1,7 +1,9 @@
 class_name Mech
 extends CharacterBody3D
 ## Un mecha : déplacements nerveux (dash, double saut, saut mural, glissade,
-## plongeon), corps à corps en combo, tir et capacité spéciale.
+## plongeon), corps à corps en combo, tir de classe, spéciale de famille,
+## et dégâts localisés : chaque pièce peut être arrachée, avec ses
+## conséquences, mais le combat continue jusqu'au bout.
 
 const GRAVITY := 36.0
 const GROUND_ACCEL := 95.0
@@ -11,9 +13,11 @@ const DASH_RECHARGE := 0.85
 const SLIDE_TIME := 0.7
 const COYOTE := 0.1
 const BUFFER := 0.13
+const PART_DMG := 1.5 # les pièces cassent avant que le mecha ne meure
 
 var game
-var id := ""
+var id := "" # famille : bio, elec, therm
+var cls := "" # classe : assault, vanguard, sniper, heavy, recon, artillery
 var data: Dictionary
 var player_index := 0
 var input: PlayerInput
@@ -41,30 +45,43 @@ var special_cd := 0.0
 var combo := 0
 var combo_queued := false
 var melee_hit := false
+var melee_kind := "normal" # normal, kick, stab
 var since_hit := 99.0
 var ammo := 3
 var reload_t := 0.0
 var heat := 0.0 # thermique
 var overheat := 0.0
+var energy := 100.0 # seulement si le réacteur est détruit
+var jam_t := 0.0 # brouillage subi
+var frenzy_t := 0.0 # bio : sacrifice
+var flame_t := 0.0 # thermique : lance-flammes
+var flame_tick := 0.0
+var blocking := false
 var slide_dir := Vector3.ZERO
 var was_on_floor := true
-var charge_hit := false
 var lunge := false
+
+# Pièces
+var part_hp := {}
+var lost := {}
+var stumps: Array[Node3D] = []
+var leak_t := 0.0
+var arm_blade := false # bio : bras-lame repoussé sur le moignon gauche
+var muzzle_len := 1.3
 
 # Visuel
 var model: Node3D
 var hips: Node3D
 var torso: Node3D
+var chest: Node3D
+var reactor: Node3D
+var head: Node3D
 var leg_l: Node3D
 var leg_r: Node3D
 var knee_l: Node3D
 var knee_r: Node3D
 var arm_l: Node3D
 var arm_r: Node3D
-var head: Node3D
-var lost := {}
-var stumps: Array[Node3D] = []
-var leak_t := 0.0
 var shadow: MeshInstance3D
 var mats: Array[ShaderMaterial] = []
 var flash := 0.0
@@ -74,10 +91,11 @@ var recoil := 0.0
 var look_dir := Vector3.ZERO # forcé (écran de sélection)
 
 
-func setup(g, mech_id: String, idx: int) -> void:
+func setup(g, fam: String, klass: String, idx: int) -> void:
 	game = g
-	id = mech_id
-	data = MechData.get_data(id)
+	id = fam
+	cls = klass
+	data = MechData.make(fam, klass)
 	player_index = idx
 	max_hp = data.hp
 	hp = max_hp
@@ -114,10 +132,15 @@ func reset_round(pos: Vector3, face: Vector3) -> void:
 	reload_t = 0.0
 	heat = 0.0
 	overheat = 0.0
+	energy = 100.0
+	jam_t = 0.0
+	frenzy_t = 0.0
+	flame_t = 0.0
 	special_cd = 2.0
 	shot_cd = 0.0
 	combo = 0
 	since_hit = 99.0
+	arm_blade = false
 	yaw = atan2(face.x, face.z)
 	_rebuild_model()
 	model.rotation = Vector3(0, yaw, 0)
@@ -129,42 +152,101 @@ func _rebuild_model() -> void:
 	mats.clear()
 	stumps.clear()
 	lost.clear()
+	part_hp.clear()
+	for p in MechData.PARTS:
+		part_hp[p] = max_hp * MechData.PARTS[p][0]
 	model = Node3D.new()
 	add_child(model)
 	MechModel.build(self)
 
 
+# ---------------------------------------------------------------- état des pièces
+
+func legs_lost() -> int:
+	return int(lost.has("leg_l")) + int(lost.has("leg_r"))
+
+
+func legless() -> bool:
+	return legs_lost() >= 2
+
+
+func radar_down() -> bool:
+	return lost.has("head") or jam_t > 0.0
+
+
+func power_mult() -> float:
+	var m := 1.0
+	if id == "therm" and heat >= 60.0:
+		m *= 1.3
+	if lost.has("reactor"):
+		m *= 0.8
+	if legless():
+		m *= 1.3 # immobilisé, mais toujours dangereux
+	return m
+
+
+func speed_mult() -> float:
+	var m := 1.0
+	match legs_lost():
+		1: m = 0.62
+		2: m = 0.28
+	if frenzy_t > 0.0:
+		m *= 1.2
+	if blocking:
+		m *= 0.5
+	if flame_t > 0.0:
+		m *= 0.7
+	return m
+
+
+func armor() -> float:
+	return data.armor - (0.35 if lost.has("torso") else 0.0)
+
+
+## Avec le réacteur détruit, dash, spéciale et tirs coûtent de l'énergie.
+func spend(cost: float) -> bool:
+	if not lost.has("reactor"):
+		return true
+	if energy >= cost:
+		energy -= cost
+		return true
+	if game:
+		game.sfx.play("clack", global_position, -6.0)
+	return false
+
+
 # ---------------------------------------------------------------- utilitaires
 
 func hurt_center() -> Vector3:
+	if legless():
+		return global_position + Vector3.UP * 0.8
 	return global_position + Vector3.UP * (0.7 if state == "slide" else 1.6)
 
 
-## Collision projectile / mecha : capsule plus basse pendant la glissade.
+## Collision projectile / mecha : capsule plus basse en glissade ou sans jambes.
 func capsule_hit(p: Vector3, r: float) -> bool:
 	if dead or invuln > 0.0:
 		return false
-	var a := global_position + Vector3.UP * (0.5 if state == "slide" else 0.6)
-	var b := global_position + Vector3.UP * (0.7 if state == "slide" else 2.3)
-	var rad := 0.75 if state == "slide" else 0.95
+	var low := state == "slide" or legless()
+	var a := global_position + Vector3.UP * (0.5 if low else 0.6)
+	var b := global_position + Vector3.UP * (1.1 if low else 2.3)
+	var rad := 0.8 if low else 0.95
 	var ab := b - a
 	var t := clampf((p - a).dot(ab) / ab.length_squared(), 0.0, 1.0)
 	return (a + ab * t).distance_to(p) < rad + r
 
 
-func heat_mult() -> float:
-	if id == "therm" and heat >= 60.0:
-		return 1.3
-	return 1.0
+func facing() -> Vector3:
+	return Vector3(sin(yaw), 0, cos(yaw))
 
 
 func to_target_flat() -> Vector3:
 	if not is_instance_valid(target):
-		return Vector3(sin(yaw), 0, cos(yaw))
+		return facing()
 	var d := target.global_position - global_position
 	d.y = 0
 	if d.length() < 0.05:
-		return Vector3(sin(yaw), 0, cos(yaw))
+		return facing()
 	return d.normalized()
 
 
@@ -183,25 +265,52 @@ func can_act() -> bool:
 	return not dead and stun_t <= 0.0 and game.fighting
 
 
+func muzzle() -> Vector3:
+	if arm_r and is_instance_valid(arm_r) and not lost.has("arm_r"):
+		return arm_r.global_transform * Vector3(0, -muzzle_len, 0)
+	return global_position + Vector3.UP * 1.9 + facing() * 1.0
+
+
 # ---------------------------------------------------------------- dégâts
 
-func take_hit(dmg: float, knock: Vector3, stun: float, from: Mech) -> bool:
+func take_hit(dmg: float, knock: Vector3, stun: float, from: Mech, at := Vector3.INF, dir := Vector3.ZERO) -> bool:
 	if dead or invuln > 0.0:
 		return false
+	# Parade au bouclier (Vanguard) : seulement de face
+	if blocking and from and not lost.has("arm_r"):
+		var to_from := from.global_position - global_position
+		to_from.y = 0
+		if to_from.normalized().dot(facing()) > 0.2:
+			dmg *= 0.2
+			knock *= 0.25
+			stun = 0.0
+			part_hp["arm_r"] -= dmg * 2.5
+			game.fx.burst(muzzle(), Color(1, 0.9, 0.6), 8, 9.0, 0.15, 0.2)
+			game.sfx.play("land", global_position)
+			at = muzzle()
+	dmg *= 1.0 - armor()
 	hp -= dmg
 	since_hit = 0.0
 	flash = 1.0
-	if from and from.data.lifesteal > 0.0 and from.state in ["melee", "slam"]:
-		from.hp = minf(from.max_hp, from.hp + dmg * from.data.lifesteal)
+	var part := _pick_part(at, dir)
+	if not blocking or part == "arm_r":
+		part_hp[part] -= dmg * PART_DMG
+	if from and from.state in ["melee", "slam"]:
+		var ls: float = from.data.lifesteal + (0.3 if from.frenzy_t > 0.0 else 0.0)
+		if ls > 0.0:
+			from.hp = minf(from.max_hp, from.hp + dmg * ls)
+	if legless():
+		knock *= 0.3
 	if knock != Vector3.ZERO:
 		velocity = knock
 	if stun > 0.0:
 		stun_t = maxf(stun_t, stun)
-		if state in ["melee", "dash", "slide", "charge", "slam"]:
+		if state in ["melee", "dash", "slide", "slam"]:
 			state = "move"
 		combo = 0
 	game.on_hit(self, dmg)
-	_check_dismember(knock)
+	if part_hp[part] <= 0.0 and not lost.has(part) and hp > 0.0:
+		_break(part, knock)
 	if hp <= 0.0:
 		hp = 0.0
 		dead = true
@@ -212,24 +321,83 @@ func take_hit(dmg: float, knock: Vector3, stun: float, from: Mech) -> bool:
 	return true
 
 
+func _pick_part(at: Vector3, dir: Vector3) -> String:
+	var p := ""
+	if at == Vector3.INF:
+		var alive := []
+		for k in MechData.PARTS:
+			if not lost.has(k):
+				alive.append(k)
+		p = alive.pick_random() if alive.size() > 0 else "torso"
+	else:
+		var local := (at - global_position).rotated(Vector3.UP, -yaw)
+		var h := local.y + (1.1 if legless() else 0.0)
+		var from_back := dir != Vector3.ZERO and Vector3(dir.x, 0, dir.z).normalized().dot(facing()) > 0.35
+		if h > 2.45:
+			p = "head"
+		elif h < 1.25:
+			p = "leg_l" if local.x < 0.0 else "leg_r"
+		elif absf(local.x) > 0.6:
+			p = "arm_l" if local.x < 0.0 else "arm_r"
+		else:
+			p = "reactor" if from_back else "torso"
+	if lost.has(p):
+		for alt in ["torso", "reactor", "head", "arm_l", "arm_r", "leg_l", "leg_r"]:
+			if not lost.has(alt):
+				return alt
+	return p
+
+
+## Point d'impact au hasard sur le corps (corps à corps).
+func random_hit_point(high := false) -> Vector3:
+	var local := Vector3(randf_range(-1.0, 1.0), randf_range(1.5 if high else 0.6, 2.8), 0.3)
+	if legless():
+		local.y -= 1.1
+	return global_position + local.rotated(Vector3.UP, yaw)
+
+
+func apply_effect(t: Mech, strength: float) -> void:
+	if not is_instance_valid(t) or t.dead or randf() > strength:
+		return
+	match id:
+		"bio": t.poison = maxf(t.poison, 2.5)
+		"elec":
+			t.dash_lock = maxf(t.dash_lock, 0.8)
+			t.jam_t = maxf(t.jam_t, 0.5)
+		"therm": t.burn = maxf(t.burn, 2.0)
+
+
 # ---------------------------------------------------------------- démembrement
-# Pas de barre de vie : le mecha perd des morceaux au fil des dégâts.
-# 70 % : la tête saute. 45 % : le bras de tir. 20 % : le bras de mêlée.
-# K.O. : tout part en morceaux.
 
-const LIMBS := [[0.7, "head"], [0.45, "arm_r"], [0.2, "arm_l"]]
+func _break(part: String, knock: Vector3) -> void:
+	var node_name := part
+	if part == "torso":
+		node_name = "chest"
+	_detach(part, node_name, knock)
+	game.part_event(self, part)
+	match part:
+		"arm_r":
+			blocking = false
+			# Lame secondaire qui jaillit du moignon
+			var st := _stump_of("arm_r")
+			if st:
+				MechModel.blade(st, self, id == "bio")
+		"reactor":
+			energy = 50.0
+		"leg_l", "leg_r":
+			if legless():
+				game.part_event(self, "legless")
 
 
-func _check_dismember(knock: Vector3) -> void:
-	for l in LIMBS:
-		if hp / max_hp <= l[0] and not lost.has(l[1]):
-			_detach(l[1], knock)
+func _stump_of(part: String) -> Node3D:
+	var n = get(part)
+	return n if n is Node3D else null
 
 
-func _detach(part: String, knock: Vector3) -> void:
+func _detach(part: String, node_name: String, knock: Vector3) -> void:
 	if lost.has(part):
 		return
-	var node: Node3D = get(part)
+	var node: Node3D = get(node_name)
 	if node == null or not is_instance_valid(node) or node.get_parent() == null:
 		return
 	lost[part] = true
@@ -259,7 +427,11 @@ func _detach(part: String, knock: Vector3) -> void:
 	var side := Vector3(randf_range(-1, 1), 0, randf_range(-1, 1)).normalized()
 	rb.linear_velocity = velocity * 0.4 + knock * 0.6 + side * randf_range(3, 7) + Vector3.UP * randf_range(7, 12)
 	rb.angular_velocity = Vector3(randf_range(-12, 12), randf_range(-12, 12), randf_range(-12, 12))
-	set(part, stump)
+	set(node_name, stump)
+	if part == "leg_l":
+		knee_l = stump
+	elif part == "leg_r":
+		knee_r = stump
 	var p := gt.origin
 	game.fx.burst(p, _leak_color(), 20, 9.0, 0.3, 0.6, id != "bio")
 	game.fx.burst(p, Color(1, 0.9, 0.5), 8, 12.0, 0.15, 0.3)
@@ -268,8 +440,9 @@ func _detach(part: String, knock: Vector3) -> void:
 
 
 func _explode_apart(knock: Vector3) -> void:
-	for part in ["head", "arm_r", "arm_l", "torso", "leg_l", "leg_r"]:
-		_detach(part, knock + Vector3(randf_range(-6, 6), randf_range(2, 8), randf_range(-6, 6)))
+	for part in ["head", "arm_r", "arm_l", "reactor", "leg_l", "leg_r"]:
+		_detach(part, part, knock + Vector3(randf_range(-6, 6), randf_range(2, 8), randf_range(-6, 6)))
+	_detach("core", "torso", knock)
 	knee_l = leg_l
 	knee_r = leg_r
 	var c := global_position + Vector3.UP * 1.5
@@ -289,7 +462,7 @@ func _leak(delta: float) -> void:
 	leak_t -= delta
 	if leak_t > 0.0 or stumps.is_empty():
 		return
-	leak_t = 0.06
+	leak_t = 0.07
 	for s in stumps:
 		if not is_instance_valid(s) or not s.is_inside_tree():
 			continue
@@ -345,9 +518,11 @@ func _physics_process(delta: float) -> void:
 		wall_jumps = 2
 	if input.jump_pressed:
 		jump_buffer = BUFFER
+	blocking = cls == "vanguard" and input.shoot_held and can_act() and not lost.has("arm_r") and state in ["move", "slide"]
 
 	if stun_t > 0.0:
-		state = "move" if state != "dead" else state
+		if state != "dead":
+			state = "move"
 		_apply_gravity(delta)
 		_friction(delta, 10.0 if on_floor else 1.5)
 	else:
@@ -357,12 +532,13 @@ func _physics_process(delta: float) -> void:
 			"slide": _st_slide(delta, on_floor)
 			"melee": _st_melee(delta, on_floor)
 			"slam": _st_slam(delta, on_floor)
-			"charge": _st_charge(delta)
 			"dead":
 				_apply_gravity(delta)
 				_friction(delta, 4.0 if on_floor else 0.5)
 	if can_act() and state in ["move", "slide"]:
 		_weapons()
+	if flame_t > 0.0:
+		_flame(delta)
 	move_and_slide()
 
 	var now_floor := is_on_floor()
@@ -381,10 +557,12 @@ func _timers(delta: float) -> void:
 	invuln = maxf(0.0, invuln - delta)
 	stun_t = maxf(0.0, stun_t - delta)
 	shot_cd = maxf(0.0, shot_cd - delta)
-	special_cd = maxf(0.0, special_cd - delta)
+	special_cd = maxf(0.0, special_cd - delta * (0.6 if lost.has("reactor") else 1.0))
 	dash_lock = maxf(0.0, dash_lock - delta)
-	if reload_t > 0.0:
-		reload_t -= delta
+	jam_t = maxf(0.0, jam_t - delta)
+	frenzy_t = maxf(0.0, frenzy_t - delta)
+	if reload_t > 0.0 and jam_t <= 0.0:
+		reload_t -= delta * (1.4 if legless() else 1.0)
 		if reload_t <= 0.0:
 			ammo = data.mag
 			if game:
@@ -395,12 +573,14 @@ func _timers(delta: float) -> void:
 	flash = maxf(0.0, flash - delta * 6.0)
 	recoil = maxf(0.0, recoil - delta * 4.0)
 	if dashes < data.dashes:
-		dash_cd += delta
+		dash_cd += delta * (0.55 if lost.has("reactor") else 1.0)
 		if dash_cd >= DASH_RECHARGE:
 			dash_cd = 0.0
 			dashes += 1
 	if dead:
 		return
+	if lost.has("reactor"):
+		energy = minf(100.0, energy + 9.0 * delta)
 	if poison > 0.0:
 		poison -= delta
 		hp -= 13.0 * delta
@@ -422,7 +602,7 @@ func _timers(delta: float) -> void:
 				if randf() < 0.5:
 					game.fx.burst(global_position + Vector3.UP * 2.6, Color(0.6, 0.6, 0.6), 1, 3.0, 0.4, 0.6, false)
 			else:
-				heat = maxf(0.0, heat - 13.0 * delta)
+				heat = maxf(0.0, heat - 13.0 * delta * (0.5 if lost.has("reactor") else 1.0))
 
 
 func _apply_gravity(delta: float) -> void:
@@ -448,7 +628,7 @@ func _set_state(s: String) -> void:
 func _st_move(delta: float, on_floor: bool) -> void:
 	_apply_gravity(delta)
 	var wish := wish_dir() if can_act() else Vector3.ZERO
-	var spd: float = data.speed
+	var spd: float = data.speed * speed_mult()
 	var target_v := wish * spd
 	var h := Vector3(velocity.x, 0, velocity.z)
 	var accel := GROUND_ACCEL if on_floor else AIR_ACCEL
@@ -464,11 +644,20 @@ func _st_move(delta: float, on_floor: bool) -> void:
 
 	if not can_act():
 		return
-	# Saut / saut mural / double saut
+	var legs := legs_lost()
 	if jump_buffer > 0.0:
-		if coyote > 0.0:
-			_jump(1.0)
-		elif is_on_wall_only() and wall_jumps > 0:
+		if legs >= 2:
+			# Plus de jambes : bond aux propulseurs (coûte un dash ou de l'énergie)
+			if (on_floor or coyote > 0.0) and dashes > 0 and spend(20.0):
+				dashes -= 1
+				dash_cd = 0.0
+				velocity = wish * 14.0 + Vector3.UP * data.jump * 0.75
+				jump_buffer = 0.0
+				game.fx.burst(global_position + Vector3.UP * 0.5, data.glow, 12, 6.0, 0.3, 0.3)
+				game.sfx.play("dash", global_position)
+		elif coyote > 0.0:
+			_jump(1.0 if legs == 0 else 0.75)
+		elif is_on_wall_only() and wall_jumps > 0 and legs == 0:
 			wall_jumps -= 1
 			var n := get_wall_normal()
 			n.y = 0
@@ -486,18 +675,18 @@ func _st_move(delta: float, on_floor: bool) -> void:
 			jump_buffer = 0.0
 			game.fx.ring(global_position, 1.6, data.glow, 0.25)
 			game.sfx.play("jump", global_position)
-	# Dash
-	if input.dash_pressed and dashes > 0 and dash_lock <= 0.0:
+	# Dash (les propulseurs marchent même sans jambes)
+	if input.dash_pressed and dashes > 0 and dash_lock <= 0.0 and spend(30.0):
 		_start_dash(wish)
 		return
 	# Glissade / plongeon
 	if input.slide_pressed:
-		if on_floor:
+		if on_floor and legs < 2:
 			_start_slide(wish)
 			return
-		else:
-			velocity.y = -34.0 # plongeon : on retombe vite pour glisser à l'atterrissage
-	if input.slide_held and on_floor and state_t > 0.05 and Vector3(velocity.x, 0, velocity.z).length() > data.speed * 1.2:
+		elif not on_floor:
+			velocity.y = -34.0
+	if input.slide_held and on_floor and legs < 2 and state_t > 0.05 and Vector3(velocity.x, 0, velocity.z).length() > data.speed * 1.2:
 		_start_slide(wish)
 		return
 	# Corps à corps
@@ -508,10 +697,17 @@ func _st_move(delta: float, on_floor: bool) -> void:
 			game.sfx.play("swing", global_position)
 		else:
 			combo = 0
-			_start_melee()
+			_start_melee("normal")
 		return
-	if input.special_pressed and special_cd <= 0.0 and overheat <= 0.0:
-		_special()
+	# Lame secondaire : le bouton de tir frappe quand le bras armé est perdu
+	if lost.has("arm_r") and input.shoot_held and shot_cd <= 0.0:
+		shot_cd = 0.45
+		combo = 0
+		_start_melee("stab")
+		return
+	if input.special_pressed and special_cd <= 0.0 and overheat <= 0.0 and jam_t <= 0.0:
+		if spend(60.0):
+			_special()
 
 
 func _jump(mult: float) -> void:
@@ -531,39 +727,39 @@ func _start_dash(wish: Vector3) -> void:
 	dashes -= 1
 	dash_cd = 0.0
 	var side := to_target_flat().cross(Vector3.UP) * (1.0 if randf() < 0.5 else -1.0)
-	dash_dir = wish if wish.length() > 0.2 else side
-	dash_dir = dash_dir.normalized()
+	dash_dir = (wish if wish.length() > 0.2 else side).normalized()
 	invuln = 0.13
 	_set_state("dash")
 	game.fx.burst(global_position + Vector3.UP * 1.2, data.glow, 8, 6.0, 0.25, 0.25)
 	game.sfx.play("dash", global_position)
 
 
-func _st_dash(delta: float) -> void:
-	velocity = dash_dir * data.dash_speed
+func _st_dash(_delta: float) -> void:
+	var spd: float = data.dash_speed * (0.75 if legless() else 1.0)
+	velocity = dash_dir * spd
 	if randf() < 0.6:
 		game.fx.burst(global_position + Vector3.UP * randf_range(0.5, 2.0), data.glow, 1, 0.5, 0.3, 0.2)
 	if state_t >= DASH_TIME:
-		velocity = dash_dir * data.speed * 1.35
+		velocity = dash_dir * data.speed * speed_mult() * 1.35
 		_set_state("move")
 		return
 	# Annulations : saut pendant le dash = dash-saut avec élan
-	if input.jump_pressed and (is_on_floor() or air_jumps > 0):
+	if input.jump_pressed and legs_lost() < 2 and (is_on_floor() or air_jumps > 0):
 		if not is_on_floor():
 			air_jumps -= 1
-		velocity = dash_dir * data.dash_speed * 0.62
+		velocity = dash_dir * spd * 0.62
 		velocity.y = data.jump * 0.95
 		_set_state("move")
 		game.sfx.play("jump", global_position)
 	elif input.melee_pressed:
 		combo = 0
-		_start_melee()
+		_start_melee("normal")
 
 
 func _start_slide(wish: Vector3) -> void:
 	var h := Vector3(velocity.x, 0, velocity.z)
 	slide_dir = wish if wish.length() > 0.2 else (h.normalized() if h.length() > 1.0 else to_target_flat())
-	var spd := maxf(h.length(), data.speed * 1.75)
+	var spd := maxf(h.length(), data.speed * speed_mult() * 1.75)
 	velocity = slide_dir * spd
 	_set_state("slide")
 	game.sfx.play("slide", global_position)
@@ -572,7 +768,7 @@ func _start_slide(wish: Vector3) -> void:
 func _st_slide(delta: float, on_floor: bool) -> void:
 	_apply_gravity(delta)
 	var h := Vector3(velocity.x, 0, velocity.z)
-	var spd := move_toward(h.length(), data.speed * 0.9, 14.0 * delta)
+	var spd := move_toward(h.length(), data.speed * 0.9 * speed_mult(), 14.0 * delta)
 	var wish := wish_dir()
 	slide_dir = slide_dir.slerp(wish, 2.5 * delta).normalized() if wish.length() > 0.2 else slide_dir
 	velocity.x = slide_dir.x * spd
@@ -583,18 +779,17 @@ func _st_slide(delta: float, on_floor: bool) -> void:
 		_set_state("move")
 		return
 	if jump_buffer > 0.0 and (on_floor or coyote > 0.0):
-		# Saut glissé : garde la vitesse + petit bonus
 		velocity.x *= 1.12
 		velocity.z *= 1.12
 		_jump(0.88)
 		_set_state("move")
 		return
-	if input.dash_pressed and dashes > 0 and dash_lock <= 0.0:
+	if input.dash_pressed and dashes > 0 and dash_lock <= 0.0 and spend(30.0):
 		_start_dash(wish)
 		return
 	if input.melee_pressed:
 		combo = 0
-		_start_melee()
+		_start_melee("normal")
 		return
 	if state_t > SLIDE_TIME and not input.slide_held:
 		_set_state("move")
@@ -602,38 +797,52 @@ func _st_slide(delta: float, on_floor: bool) -> void:
 		_set_state("move")
 
 
-func _start_melee() -> void:
+func _start_melee(kind: String) -> void:
+	melee_kind = kind
+	# Bras de mêlée arraché : coup de pied (sauf bras-lame organique)
+	if kind == "normal" and lost.has("arm_l") and not arm_blade:
+		melee_kind = "kick" if legs_lost() < 2 else "stab"
 	_set_state("melee")
 	melee_hit = false
 	combo_queued = false
-	lunge = dist_to_target() < 11.0
+	lunge = dist_to_target() < (data.lunge if melee_kind == "normal" else 6.0)
 	game.sfx.play("swing", global_position)
+
+
+func _melee_range() -> float:
+	match melee_kind:
+		"kick": return 2.6
+		"stab": return 3.0
+	return data.melee_range + (0.8 if frenzy_t > 0.0 else 0.0)
 
 
 func _st_melee(delta: float, on_floor: bool) -> void:
 	_apply_gravity(delta)
 	var d := dist_to_target()
-	var rng: float = data.melee_range
+	var rng := _melee_range()
 	var dur := 0.36 if combo < 2 else 0.5
-	if state_t < 0.13 and lunge and d > rng * 0.75:
+	if melee_kind != "normal":
+		dur = 0.4
+	if state_t < 0.13 and lunge and d > rng * 0.75 and legs_lost() < 2:
 		var dir := (target.global_position - global_position)
 		dir.y = 0
-		velocity.x = dir.normalized().x * 26.0
-		velocity.z = dir.normalized().z * 26.0
+		var ls := 26.0 * (0.6 if legs_lost() == 1 else 1.0)
+		velocity.x = dir.normalized().x * ls
+		velocity.z = dir.normalized().z * ls
 	else:
 		_friction(delta, 9.0 if on_floor else 2.0)
 	if not melee_hit and state_t >= 0.11:
 		melee_hit = true
 		_melee_check(d, rng)
-	if input.melee_pressed and state_t > 0.08:
+	if input.melee_pressed and state_t > 0.08 and melee_kind == "normal":
 		combo_queued = true
-	if input.dash_pressed and dashes > 0 and dash_lock <= 0.0 and state_t > 0.12:
+	if input.dash_pressed and dashes > 0 and dash_lock <= 0.0 and state_t > 0.12 and spend(30.0):
 		_start_dash(wish_dir())
 		return
 	if state_t >= dur * (0.62 if combo_queued else 1.0):
 		if combo_queued and combo < 2:
 			combo += 1
-			_start_melee()
+			_start_melee("normal")
 		else:
 			combo = 0
 			_set_state("move")
@@ -646,16 +855,22 @@ func _melee_check(d: float, rng: float) -> void:
 	to.y = 0
 	if to.length() > 0.1 and to.normalized().dot(to_target_flat()) < 0.3:
 		return
-	var dmg: float = data.melee_dmg[combo] * heat_mult()
-	var finisher := combo == 2
+	var dmg: float = data.melee_dmg[combo]
+	var finisher := combo == 2 and melee_kind == "normal"
+	match melee_kind:
+		"kick": dmg = data.melee_dmg[0] * 0.45
+		"stab": dmg = 40.0
+	if frenzy_t > 0.0:
+		dmg *= 1.6
+	dmg *= power_mult()
 	var knock := to.normalized() * (17.0 if finisher else 5.0) + Vector3.UP * (9.0 if finisher else 2.0)
-	var stun := 0.55 if finisher else 0.32
-	if id == "therm" and finisher:
+	var stun := 0.55 if finisher else 0.3
+	if cls == "heavy" and finisher:
 		knock *= 1.35
-	if id == "elec" and finisher:
-		stun = 0.85
-	var hit_pos := target.hurt_center()
-	if target.take_hit(dmg, knock, stun, self):
+	var hit_pos := target.random_hit_point(finisher)
+	if target.take_hit(dmg, knock, stun, self, hit_pos, to.normalized()):
+		if finisher:
+			apply_effect(target, 1.0)
 		game.hitstop(0.11 if finisher else 0.055)
 		game.shake_at(hit_pos, 0.6 if finisher else 0.3)
 		game.fx.burst(hit_pos, data.glow, 14 if finisher else 8, 9.0, 0.3, 0.35)
@@ -674,7 +889,6 @@ func _st_slam(delta: float, on_floor: bool) -> void:
 			_set_state("move")
 		return
 	if state_t < 10.0:
-		# Impact
 		state_t = 10.0
 		velocity = Vector3.ZERO
 		var r := 4.8
@@ -685,77 +899,79 @@ func _st_slam(delta: float, on_floor: bool) -> void:
 		if is_instance_valid(target) and target.global_position.distance_to(global_position) < r and target.global_position.y - global_position.y < 2.5:
 			var push := target.global_position - global_position
 			push.y = 0
-			if target.take_hit(70.0 * heat_mult(), push.normalized() * 10.0 + Vector3.UP * 13.0, 0.5, self):
+			if target.take_hit(70.0 * power_mult(), push.normalized() * 10.0 + Vector3.UP * 13.0, 0.5, self, target.random_hit_point(true), Vector3.DOWN):
 				game.hitstop(0.08)
 	_friction(delta, 20.0)
 	if state_t > 10.25:
 		_set_state("move")
 
 
-func _st_charge(delta: float) -> void:
-	var dir := to_target_flat()
-	var h := Vector3(velocity.x, 0, velocity.z).normalized()
-	h = h.slerp(dir, 3.0 * delta).normalized()
-	velocity = h * 44.0
-	velocity.y = 0.0
-	game.fx.burst(global_position + Vector3.UP * 1.8 - h * 1.2, Color(1, 0.55, 0.15), 2, 3.0, 0.45, 0.3)
-	if not charge_hit and dist_to_target() < 3.2:
-		charge_hit = true
-		var hp_pos := target.hurt_center()
-		if target.take_hit(135.0 * heat_mult(), h * 24.0 + Vector3.UP * 9.0, 0.65, self):
-			game.hitstop(0.12)
-			game.shake_at(hp_pos, 0.9)
-			game.fx.explosion(hp_pos, 2.5, data.glow)
-			game.sfx.play("boom", hp_pos)
-		velocity = -h * 6.0
-		_set_state("move")
-		return
-	if state_t > 0.55 or is_on_wall():
-		velocity = h * data.speed
-		_set_state("move")
-
-
 # ---------------------------------------------------------------- armes
 
 func _weapons() -> void:
+	if cls == "vanguard" or lost.has("arm_r"):
+		return
 	if not input.shoot_held or shot_cd > 0.0 or reload_t > 0.0 or not is_instance_valid(target):
 		return
 	if id == "therm" and overheat > 0.0:
 		return
-	var muzzle := global_position + Vector3.UP * 1.9 + Vector3(sin(yaw), 0, cos(yaw)) * 1.1 + Vector3(cos(yaw), 0, -sin(yaw)) * -0.9
+	if cls == "recon" and get_tree().get_nodes_in_group("drone").size() >= 4:
+		return
+	if not spend(1.5 if cls == "heavy" else 6.0):
+		shot_cd = 0.3
+		return
+	var mz := muzzle()
 	var aim := target.hurt_center()
-	match id:
-		"bio":
-			var flat := aim - muzzle
-			var dy := flat.y
-			flat.y = 0
-			var hs := 34.0
-			var t := maxf(flat.length() / hs, 0.12)
-			var v := flat.normalized() * hs
-			v.y = (dy + 0.5 * 16.0 * t * t) / t
-			_spawn("acid", muzzle, v)
-			game.sfx.play("acid", muzzle)
-		"elec":
-			var dir := (aim - muzzle).normalized()
-			_spawn("bolt", muzzle, dir * 115.0)
-			game.sfx.play("rail", muzzle)
-			game.fx.arc(muzzle, muzzle + dir * 4.0, data.glow)
-		"therm":
-			var dir := (aim - muzzle).normalized()
-			dir = (dir + Vector3.UP * 0.12).normalized()
-			_spawn("rocket", muzzle, dir * 38.0)
-			game.sfx.play("rocket", muzzle)
-			_add_heat(22.0)
+	if radar_down():
+		# Radar perturbé : la visée part dans les choux
+		aim += Vector3(randf_range(-1.8, 1.8), randf_range(-1.2, 1.2), randf_range(-1.8, 1.8))
+	var dir := (aim - mz).normalized()
+	match cls:
+		"assault":
+			dir = (dir + _spread(0.015)).normalized()
+			_spawn("bullet", mz, dir * 110.0, 26.0)
+			game.sfx.play("rail", mz, -6.0)
+		"heavy":
+			dir = (dir + _spread(0.04)).normalized()
+			_spawn("heavy_bullet", mz, dir * 95.0, 10.0)
+			game.sfx.play("zap", mz, -2.0)
+		"sniper":
+			_spawn("rail", mz, dir * 260.0, 160.0)
+			game.sfx.play("rail", mz)
+			game.sfx.play("boom", mz, -8.0)
+			game.fx.arc(mz, mz + dir * 6.0, data.glow)
+		"recon":
+			var dr := Drone.new()
+			game.world.add_child(dr)
+			dr.setup(game, self, mz)
+			game.sfx.play("hook", mz)
+		"artillery":
+			var top := global_position + Vector3.UP * 3.2 - facing() * 0.4
+			for i in 3:
+				var goal := aim + Vector3(randf_range(-2.5, 2.5), 0, randf_range(-2.5, 2.5))
+				goal.y = target.global_position.y + 0.3
+				var flat := goal - top
+				var dy := flat.y
+				flat.y = 0
+				var t := 1.15 + flat.length() * 0.018 + i * 0.12
+				var v := flat / t
+				v.y = (dy + 0.5 * 30.0 * t * t) / t
+				_spawn("mortar", top + Vector3(randf_range(-0.3, 0.3), 0, 0), v, 48.0)
+			game.sfx.play("boom", top, -4.0)
+			mz = top
 	shot_cd = data.shot_cd
 	recoil = 1.0
+	if id == "therm":
+		_add_heat(data.heat)
 	# Recul : le mecha est repoussé, la caméra encaisse, gros flash au canon.
-	var back := -to_target_flat()
 	var kick: float = data.recoil
-	velocity += back * kick
+	var back := -to_target_flat()
+	velocity += back * kick * (0.3 if legless() else 1.0)
 	if not is_on_floor():
 		velocity.y += kick * 0.35
-	game.fx.flash(muzzle, data.glow, 0.9 + kick * 0.05)
-	game.fx.burst(muzzle, Color(0.35, 0.3, 0.3), 5, 3.0, 0.35, 0.5, false)
+	game.fx.flash(mz, data.glow, 0.5 + kick * 0.07)
+	if kick > 2.0:
+		game.fx.burst(mz, Color(0.35, 0.3, 0.3), 5, 3.0, 0.35, 0.5, false)
 	game.kick(self, kick / 11.0)
 	ammo -= 1
 	if ammo <= 0:
@@ -763,27 +979,45 @@ func _weapons() -> void:
 		game.sfx.play("clack", global_position)
 
 
+func _spread(s: float) -> Vector3:
+	return Vector3(randf_range(-1, 1), randf_range(-1, 1), randf_range(-1, 1)) * s
+
+
 func _add_heat(v: float) -> void:
 	heat += v
 	if heat >= 100.0:
 		heat = 100.0
 		overheat = 2.4
+		flame_t = 0.0
 		game.sfx.play("overheat", global_position)
 		game.fx.burst(global_position + Vector3.UP * 2.4, Color(1, 0.4, 0.1), 16, 7.0, 0.3, 0.5)
+		game.part_event(self, "overheat")
 
 
-func _spawn(kind: String, pos: Vector3, v: Vector3) -> void:
-	game.spawn_projectile(self, kind, pos, v)
+func _spawn(kind: String, pos: Vector3, v: Vector3, dmg: float) -> void:
+	game.spawn_projectile(self, kind, pos, v, dmg)
 
 
 func _special() -> void:
 	special_cd = data.special_cd
 	match id:
 		"bio":
-			var from := global_position + Vector3.UP * 1.8
-			var dir := (target.hurt_center() - from).normalized()
-			_spawn("hook", from, dir * 55.0)
-			game.sfx.play("hook", from)
+			# Sacrifice : arrache sa propre structure pour une frénésie
+			hp = maxf(1.0, hp - max_hp * 0.12)
+			part_hp["torso"] -= max_hp * 0.08
+			if part_hp["torso"] <= 0.0 and not lost.has("torso"):
+				_break("torso", Vector3.ZERO)
+			frenzy_t = 6.0
+			if lost.has("arm_l") and not arm_blade:
+				# membre transformable : un bras-lame repousse sur le moignon
+				arm_blade = true
+				var st := _stump_of("arm_l")
+				if st:
+					MechModel.blade(st, self, true)
+			game.fx.burst(global_position + Vector3.UP * 1.6, Color(0.8, 0.1, 0.1), 24, 8.0, 0.3, 0.6, false)
+			game.fx.ring(global_position + Vector3.UP * 0.3, 4.0, Color(1, 0.2, 0.1), 0.3)
+			game.sfx.play("hook", global_position)
+			game.shake_at(global_position, 0.4)
 		"elec":
 			var c := global_position + Vector3.UP * 1.2
 			game.fx.ring(c, 10.0, data.glow, 0.4)
@@ -793,16 +1027,38 @@ func _special() -> void:
 			if dist_to_target() < 10.0:
 				game.fx.arc(c, target.hurt_center(), data.glow)
 				game.fx.arc(c, target.hurt_center(), Color(1, 1, 1))
-				if target.take_hit(65.0, Vector3.UP * 4.0, 1.1, self):
-					target.dash_lock = 2.5
+				if target.take_hit(50.0 * power_mult(), Vector3.UP * 4.0, 0.6, self):
+					target.jam_t = 3.5
+					target.dash_lock = 3.5
 					game.hitstop(0.08)
 		"therm":
-			charge_hit = false
-			velocity = to_target_flat() * 44.0
-			_set_state("charge")
-			_add_heat(25.0)
+			flame_t = 2.0
+			flame_tick = 0.0
 			game.sfx.play("charge", global_position)
-			game.shake_at(global_position, 0.3)
+
+
+func _flame(delta: float) -> void:
+	flame_t -= delta
+	flame_tick -= delta
+	if dead or stun_t > 0.0 or overheat > 0.0:
+		flame_t = 0.0
+		return
+	if flame_tick > 0.0:
+		return
+	flame_tick = 0.05
+	var dir := to_target_flat()
+	var src := global_position + Vector3.UP * 1.9 + dir * 1.3
+	for i in 3:
+		var v := (dir + _spread(0.18) + Vector3.UP * 0.05).normalized() * randf_range(14.0, 20.0)
+		game.fx.stream(src, v, Color(1.0, randf_range(0.3, 0.7), 0.1), 0.45, 0.5)
+	if randf() < 0.3:
+		game.sfx.play("slide", src, -8.0)
+	_add_heat(1.3)
+	if is_instance_valid(target):
+		var to := target.hurt_center() - src
+		if to.length() < 9.0 and to.normalized().dot((dir + Vector3.UP * 0.05).normalized()) > 0.75:
+			if target.take_hit(8.0 * power_mult(), dir * 2.0, 0.0, self, target.random_hit_point(), dir):
+				target.burn = maxf(target.burn, 2.5)
 
 
 # ---------------------------------------------------------------- animation
@@ -812,14 +1068,11 @@ func _process(delta: float) -> void:
 		return
 	if game and not dead:
 		_leak(delta)
-	# Orientation vers l'ennemi (verrouillage)
 	var want := atan2(to_target_flat().x, to_target_flat().z)
 	if look_dir != Vector3.ZERO:
 		want = atan2(look_dir.x, look_dir.z)
-	if state == "dash" or state == "charge":
-		var v := Vector3(velocity.x, 0, velocity.z)
-		if state == "charge" and v.length() > 1.0:
-			want = atan2(v.x, v.z)
+	if radar_down() and look_dir == Vector3.ZERO:
+		want += sin(Time.get_ticks_msec() * 0.004) * 0.25
 	yaw = lerp_angle(yaw, want, clampf(14.0 * delta, 0.0, 1.0))
 	var h := Vector3(velocity.x, 0, velocity.z)
 	var local := h.rotated(Vector3.UP, -yaw)
@@ -829,7 +1082,7 @@ func _process(delta: float) -> void:
 	var on_floor := is_on_floor()
 	walk_phase += delta * spd * 0.55 * (1.0 if local.z >= 0.0 else -1.0)
 	var swing := sin(walk_phase) * clampf(spd / 8.0, 0.0, 1.0) * 0.75
-	var body_y := 0.0
+	var body_y := absf(sin(walk_phase)) * 0.12 * clampf(spd / 8.0, 0.0, 1.0)
 	var leg_a_l := swing
 	var leg_a_r := -swing
 	var knee_l_a := maxf(0.0, -sin(walk_phase)) * 0.8 * clampf(spd / 8.0, 0.0, 1.0)
@@ -838,9 +1091,10 @@ func _process(delta: float) -> void:
 	var arm_r_x := -1.45 - recoil * 0.9
 	if reload_t > 0.0:
 		arm_r_x = -0.4 + sin(reload_t * 9.0) * 0.25
+	if cls == "vanguard":
+		arm_r_x = -1.55 if blocking else -0.9
 	var torso_y := 0.0
 	var roll := 0.0
-	body_y = absf(sin(walk_phase)) * 0.12 * clampf(spd / 8.0, 0.0, 1.0)
 	if not on_floor:
 		leg_a_l = 0.5
 		leg_a_r = -0.2
@@ -862,29 +1116,49 @@ func _process(delta: float) -> void:
 			arm_l_x = 0.8
 		"melee":
 			var t := clampf(state_t / 0.22, 0.0, 1.0)
-			torso_y = lerpf(-1.2, 1.0, t) * (1.0 if combo != 1 else -1.0)
-			arm_l_x = lerpf(-2.6, -0.6, t) if combo != 2 else lerpf(-3.0, 0.4, t)
-			lean_x = 0.25
+			match melee_kind:
+				"normal":
+					torso_y = lerpf(-1.2, 1.0, t) * (1.0 if combo != 1 else -1.0)
+					arm_l_x = lerpf(-2.6, -0.6, t) if combo != 2 else lerpf(-3.0, 0.4, t)
+				"kick":
+					leg_a_r = lerpf(0.0, 1.6, t)
+					knee_r_a = lerpf(1.2, 0.0, t)
+					lean_x = -0.3
+				"stab":
+					torso_y = lerpf(0.9, -0.4, t)
+					arm_r_x = lerpf(-0.6, -1.7, t)
+			if melee_kind == "normal":
+				lean_x = 0.25
 		"slam":
 			arm_l_x = -2.8
 			lean_x = 0.5
 			knee_l_a = 1.4
 			knee_r_a = 1.4
-		"charge":
-			lean_x = 0.7
-			arm_l_x = -1.6
-			arm_r_x = -1.6
 		"dead":
 			lean_x = -1.2
 			body_y = -1.0
 			roll = 0.4
+	if flame_t > 0.0:
+		lean_x = 0.15
+		torso_y = sin(Time.get_ticks_msec() * 0.01) * 0.15
 	if stun_t > 0.0 and not dead:
 		roll = sin(Time.get_ticks_msec() * 0.03) * 0.2
 		lean_x = -0.3
+	# Démembrement : on boite, ou on rampe sur le torse
+	var model_y := 0.0
+	match legs_lost():
+		1:
+			roll += 0.12 * (1.0 if lost.has("leg_r") else -1.0)
+			body_y -= 0.15 + absf(sin(walk_phase * 2.0)) * 0.12
+		2:
+			model_y = -1.15
+			lean_x = 0.35 + sin(walk_phase * 2.0) * 0.1
+			arm_l_x = -1.0 + sin(walk_phase) * 0.6
 	var k := clampf(18.0 * delta, 0.0, 1.0)
 	model.rotation.y = yaw
 	model.rotation.x = lerpf(model.rotation.x, lean_x, k)
 	model.rotation.z = lerpf(model.rotation.z, lean_z + roll, k)
+	model.position.y = lerpf(model.position.y, model_y, k)
 	hips.position.y = lerpf(hips.position.y, 1.5 + body_y, k)
 	torso.rotation.y = lerpf(torso.rotation.y, torso_y, k)
 	leg_l.position.y = hips.position.y
@@ -895,16 +1169,25 @@ func _process(delta: float) -> void:
 	knee_r.rotation.x = lerpf(knee_r.rotation.x, knee_r_a, k)
 	arm_l.rotation.x = lerpf(arm_l.rotation.x, arm_l_x, k)
 	arm_r.rotation.x = lerpf(arm_r.rotation.x, arm_r_x, k)
-	# Clignotement : blanc quand touché, invisible-ish pendant l'invulnérabilité
+	var arm_s := 1.45 if frenzy_t > 0.0 else 1.0
+	arm_l.scale = arm_l.scale.lerp(Vector3.ONE * arm_s, k)
+	# Clignotement : blanc quand touché, couleurs d'état sinon
 	var fc := Color(1, 1, 1, flash * 0.9)
-	if overheat > 0.0 and flash <= 0.0:
-		fc = Color(1, 0.3, 0.05, 0.25 + 0.2 * sin(Time.get_ticks_msec() * 0.02))
-	elif stun_t > 0.0 and flash <= 0.0:
-		fc = Color(0.4, 0.9, 1, 0.3) if (target and target.id == "elec") else Color(1, 1, 0.6, 0.2)
-	elif invuln > 0.0:
-		fc = Color(data.glow, 0.5)
-	elif poison > 0.0:
-		fc = Color(0.4, 1, 0.2, 0.2)
+	if flash <= 0.0:
+		if overheat > 0.0:
+			fc = Color(1, 0.3, 0.05, 0.25 + 0.2 * sin(Time.get_ticks_msec() * 0.02))
+		elif frenzy_t > 0.0:
+			fc = Color(1, 0.1, 0.05, 0.25 + 0.15 * sin(Time.get_ticks_msec() * 0.03))
+		elif jam_t > 0.0:
+			fc = Color(0.4, 0.9, 1, 0.15 + 0.25 * float(randf() < 0.3))
+		elif stun_t > 0.0:
+			fc = Color(1, 1, 0.6, 0.2)
+		elif invuln > 0.0:
+			fc = Color(data.glow, 0.5)
+		elif poison > 0.0:
+			fc = Color(0.4, 1, 0.2, 0.2)
+		else:
+			fc = Color(0, 0, 0, 0)
 	for m in mats:
 		m.set_shader_parameter("flash_color", fc)
 	# Ombre « blob » collée au sol

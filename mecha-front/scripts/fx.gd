@@ -36,6 +36,19 @@ func burst(pos: Vector3, col: Color, count: int, speed: float, size: float, life
 		parts.append([mi, v, l, l, size, 12.0 if not glow else 4.0])
 
 
+## Particule lancée dans une direction précise (flammes).
+func stream(pos: Vector3, vel: Vector3, col: Color, size: float, life: float) -> void:
+	if parts.size() > 400:
+		return
+	var mi := MeshInstance3D.new()
+	mi.mesh = _box
+	mi.material_override = _mat(col, true)
+	add_child(mi)
+	mi.global_position = pos
+	mi.scale = Vector3.ONE * size
+	parts.append([mi, vel, life, life, -size * 2.2, -3.0])
+
+
 func explosion(pos: Vector3, radius: float, col: Color) -> void:
 	_sphere(pos, radius, col, 0.35)
 	_sphere(pos, radius * 0.6, Color(1, 0.95, 0.6), 0.2)
@@ -107,7 +120,7 @@ func arc(a: Vector3, b: Vector3, col: Color) -> void:
 		if ln > 0.01:
 			mi.look_at(p, Vector3.UP if absf((p - prev).normalized().y) < 0.98 else Vector3.RIGHT)
 		mi.scale = Vector3(0.08, 0.08, ln)
-		parts.append([mi, Vector3.ZERO, 0.12, 0.12, -1.0, 0.0])
+		parts.append([mi, Vector3.ZERO, 0.12, 0.12, 0.0, 0.0])
 		prev = p
 
 
@@ -132,3 +145,6 @@ func _process(delta: float) -> void:
 		if p[4] > 0.0:
 			mi.scale = Vector3.ONE * p[4] * (p[2] / p[3])
 			mi.rotate_x(delta * 8.0)
+		elif p[4] < -0.01:
+			# flamme : grossit puis s'éteint
+			mi.scale = Vector3.ONE * -p[4] * sin(PI * (1.0 - p[2] / p[3]))

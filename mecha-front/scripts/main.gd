@@ -23,9 +23,10 @@ var mode_t := 0.0
 var versus := false
 var difficulty := 1
 var menu_i := 0
-var sel := [0, 1]
+var sel := [[0, 0], [2, 3]] # [famille, classe] par joueur
 var ready_p := [false, false]
-var ai_pick := 0
+var ai_pick := [0, 0]
+var events := [["", 0.0], ["", 0.0]] # message de démembrement par joueur
 var wins := [0, 0]
 var round_n := 1
 var timer := ROUND_TIME
@@ -157,10 +158,32 @@ func _update_cams(delta: float) -> void:
 
 # ================================================================ services pour les mechas
 
-func spawn_projectile(owner: Mech, kind: String, pos: Vector3, v: Vector3) -> void:
+func spawn_projectile(owner: Mech, kind: String, pos: Vector3, v: Vector3, dmg: float) -> void:
 	var p := Projectile.new()
 	world.add_child(p)
-	p.setup(self, owner, kind, pos, v)
+	p.setup(self, owner, kind, pos, v, dmg)
+
+
+## Une pièce vient d'être arrachée : message pour la victime et l'attaquant.
+func part_event(m: Mech, part: String) -> void:
+	var i := mechs.find(m)
+	if i < 0 or mode in ["title", "controls", "select"]:
+		return
+	var mine := ""
+	var theirs := ""
+	match part:
+		"legless":
+			mine = "PLUS DE JAMBES !\nMODE TOURELLE : DEGATS +30%"
+			theirs = "ENNEMI IMMOBILISE\n...MAIS TOUJOURS DANGEREUX"
+		"overheat":
+			mine = "SURCHAUFFE !"
+		_:
+			var info: Array = MechData.PARTS[part]
+			mine = "%s DETRUIT\n%s" % [info[1], info[2]]
+			theirs = "%s ENNEMI ARRACHE !" % info[1]
+	events[i] = [mine, 2.5]
+	if theirs != "":
+		events[1 - i] = [theirs, 2.0]
 
 
 func kick(m: Mech, amount: float) -> void:
@@ -272,7 +295,7 @@ func _make_mechs(ids: Array, inputs: Array) -> void:
 	for i in 2:
 		var m := Mech.new()
 		world.add_child(m)
-		m.setup(self, ids[i], i)
+		m.setup(self, ids[i][0], ids[i][1], i)
 		m.input = inputs[i]
 		mechs.append(m)
 	mechs[0].target = mechs[1]
@@ -303,13 +326,13 @@ func _go_title() -> void:
 	_set_mode("title")
 	sfx.db_offset = -14.0
 	_set_views(1)
-	var ids: Array = MechData.ORDER.duplicate()
-	ids.shuffle()
+	var fams: Array = MechData.FAMILIES.duplicate()
+	fams.shuffle()
 	var a := AIInput.new()
 	var b := AIInput.new()
 	a.level = 0.7
 	b.level = 0.7
-	_make_mechs([ids[0], ids[1]], [a, b])
+	_make_mechs([[fams[0], MechData.CLASSES.pick_random()], [fams[1], MechData.CLASSES.pick_random()]], [a, b])
 	fighting = true
 	message = ""
 
@@ -318,14 +341,13 @@ func _go_select() -> void:
 	_set_mode("select")
 	sfx.db_offset = 0.0
 	ready_p = [false, false]
-	ai_pick = randi() % 3
+	ai_pick = [randi() % 3, randi() % 6]
 	_set_views(1)
 	_make_preview()
 
 
 func _make_preview() -> void:
-	var i2: int = sel[1] if versus else ai_pick
-	_make_mechs([MechData.ORDER[sel[0]], MechData.ORDER[i2]], [PlayerInput.new(), PlayerInput.new()])
+	_make_mechs(_picked_ids(), [PlayerInput.new(), PlayerInput.new()])
 	fighting = false
 	mechs[0].global_position = Vector3(-1.7, 2.6, 0)
 	mechs[1].global_position = Vector3(1.7, 2.6, 0)
@@ -334,9 +356,18 @@ func _make_preview() -> void:
 		m.yaw = 0.0
 
 
+func _picked_ids() -> Array:
+	var out := []
+	for p in 2:
+		var s: Array = sel[p] if (p == 0 or versus) else ai_pick
+		out.append([MechData.FAMILIES[s[0]], MechData.CLASSES[s[1]]])
+	return out
+
+
 func _start_match() -> void:
 	sfx.db_offset = 0.0
-	var ids := [MechData.ORDER[sel[0]], MechData.ORDER[sel[1] if versus else ai_pick]]
+	events = [["", 0.0], ["", 0.0]]
+	var ids := _picked_ids()
 	var pads := Input.get_connected_joypads()
 	var in1 := PlayerInput.new()
 	in1.scheme = 0
@@ -381,6 +412,7 @@ func _process(delta: float) -> void:
 	mode_t += rd
 	msg_t -= rd
 	for i in 2:
+		events[i][1] -= rd
 		chain_t[i] -= delta
 		if i < mechs.size():
 			var r: float = mechs[i].hp / mechs[i].max_hp
@@ -533,9 +565,12 @@ func _action(a: String, p: int) -> void:
 			var who := p
 			if not versus or who < 0:
 				who = 0 if not versus else maxi(p, 0)
-			if a == "left" or a == "right":
+			if a in ["left", "right", "up", "down"]:
 				if not ready_p[who]:
-					sel[who] = (sel[who] + (2 if a == "left" else 1)) % 3
+					if a == "left" or a == "right":
+						sel[who][0] = (sel[who][0] + (2 if a == "left" else 1)) % 3
+					else:
+						sel[who][1] = (sel[who][1] + (5 if a == "up" else 1)) % 6
 					sfx.play("menu")
 					_make_preview()
 			elif a == "ok":
@@ -623,44 +658,75 @@ func _draw_controls(size: Vector2) -> void:
 		"Glissade : passe sous les tirs ! Saut pendant la glissade = saut glisse rapide.",
 		"Double saut, saut mural contre les murs et piliers. Glissade en l'air = plongeon.",
 		"Melee en l'air = ecrasement au sol. Melee x3 = combo, le 3e coup projette.",
-		"Visee automatique : la camera reste toujours verrouillee sur l'adversaire."]
+		"Visee automatique : la camera reste toujours verrouillee sur l'adversaire.",
+		"Visez les pieces : tete, bras, jambes, torse, reacteur (de dos) s'arrachent."]
 	for i in tips.size():
-		_txt(Vector2(0, 196 + i * 12), tips[i], 9, Color(1, 0.85, 0.4), HORIZONTAL_ALIGNMENT_CENTER, size.x)
+		_txt(Vector2(0, 186 + i * 12), tips[i], 9, Color(1, 0.85, 0.4), HORIZONTAL_ALIGNMENT_CENTER, size.x)
 	_txt(Vector2(0, size.y - 6), "ENTREE / ECHAP : RETOUR", 9, Color(0.7, 0.65, 0.75), HORIZONTAL_ALIGNMENT_CENTER, size.x)
 
 
 func _draw_select(size: Vector2) -> void:
-	_txt(Vector2(0, 22), "CHOIX DU MECHA", 22, Color(1, 0.6, 0.15), HORIZONTAL_ALIGNMENT_CENTER, size.x)
+	_txt(Vector2(0, 20), "CHOIX DU MECHA", 20, Color(1, 0.6, 0.15), HORIZONTAL_ALIGNMENT_CENTER, size.x)
 	for p in 2:
-		var x := 8.0 if p == 0 else size.x - 158.0
-		var idx: int = sel[p] if (p == 0 or versus) else ai_pick
-		var d: Dictionary = MechData.get_data(MechData.ORDER[idx])
+		var x := 8.0 if p == 0 else size.x - 160.0
+		var s: Array = sel[p] if (p == 0 or versus) else ai_pick
+		var d: Dictionary = MechData.make(MechData.FAMILIES[s[0]], MechData.CLASSES[s[1]])
 		var col: Color = P_COLORS[p]
-		var label := "J%d" % (p + 1) if (p == 0 or versus) else "IA (%s)" % DIFF_NAMES[difficulty]
-		ui.draw_rect(Rect2(x - 4, 34, 158, 182), Color(0, 0, 0, 0.6))
-		ui.draw_rect(Rect2(x - 4, 34, 158, 2), col)
-		_txt(Vector2(x, 48), label, 10, col)
-		var nm: String = d.name
-		if p == 0 or versus:
-			nm = "< " + nm + " >"
-		_txt(Vector2(x, 66), nm, 16, Color.WHITE)
-		_txt(Vector2(x, 78), str(d.kind).to_upper(), 9, d.glow)
-		var by := 92.0
+		var human := p == 0 or versus
+		var label := "J%d" % (p + 1) if human else "IA (%s)" % DIFF_NAMES[difficulty]
+		ui.draw_rect(Rect2(x - 4, 28, 160, 214), Color(0, 0, 0, 0.62))
+		ui.draw_rect(Rect2(x - 4, 28, 160, 2), col)
+		_txt(Vector2(x, 40), label, 9, col)
+		_txt(Vector2(x, 54), ("< %s >" if human else "%s") % d.family_name, 12, d.glow)
+		_txt(Vector2(x, 64), str(d.style), 8, Color(0.75, 0.75, 0.8))
+		_txt(Vector2(x, 80), ("^ %s v" if human else "%s") % d.class_title, 13, Color.WHITE)
+		_txt(Vector2(x, 90), "%s : %s" % [d.role, d.arms], 8, Color(1, 0.8, 0.5))
+		var by := 98.0
 		for k in d.bars:
 			_txt(Vector2(x, by + 6), k, 8, Color(0.8, 0.8, 0.85))
 			for b in 5:
-				ui.draw_rect(Rect2(x + 52 + b * 18, by, 15, 6), col if b < d.bars[k] else Color(0.25, 0.22, 0.28))
-			by += 11.0
+				ui.draw_rect(Rect2(x + 54 + b * 18, by, 15, 6), col if b < d.bars[k] else Color(0.25, 0.22, 0.28))
+			by += 10.0
 		var dy := by + 8.0
 		for line in str(d.desc).split("\n"):
 			_txt(Vector2(x, dy), line, 8, Color(0.85, 0.85, 0.9))
-			dy += 10.0
-		_txt(Vector2(x, dy + 4), "TIR : %s (%d coups)" % [d.weapon, d.mag], 8, Color(1, 0.8, 0.5))
-		_txt(Vector2(x, dy + 15), "SPECIAL : " + d.special_name, 9, d.glow)
-		if ready_p[p] or (p == 1 and not versus):
-			_txt(Vector2(x, 212), "PRET !" if ready_p[p] else "", 12, Color(0.5, 1, 0.4))
-	var hint := "J1 : Q/D + ESPACE      J2 : FLECHES + ENTREE" if versus else "GAUCHE/DROITE + ENTREE     ECHAP : RETOUR"
-	_txt(Vector2(0, size.y - 8), hint, 9, Color(0.8, 0.75, 0.85), HORIZONTAL_ALIGNMENT_CENTER, size.x)
+			dy += 9.0
+		_txt(Vector2(x, dy + 5), "SPECIAL : " + d.special_name, 9, d.glow)
+		dy += 14.0
+		for line in str(d.special_desc).split("\n"):
+			_txt(Vector2(x, dy + 4), line, 8, Color(0.75, 0.9, 0.75))
+			dy += 9.0
+		if ready_p[p]:
+			_txt(Vector2(x, 238), "PRET !", 12, Color(0.5, 1, 0.4))
+	var hint := "J1 : Q/D famille, Z/S classe, ESPACE    J2 : FLECHES + ENTREE" if versus else "GAUCHE/DROITE : FAMILLE   HAUT/BAS : CLASSE   ENTREE : COMBAT"
+	_txt(Vector2(0, size.y - 6), hint, 8, Color(0.8, 0.75, 0.85), HORIZONTAL_ALIGNMENT_CENTER, size.x)
+
+
+const PART_COLOR_OK := Color(0.35, 0.9, 0.35)
+
+
+## Schéma du mecha : chaque pièce change de couleur selon son état.
+func _draw_parts(m: Mech, o: Vector2, s: float, title: String, col: Color) -> void:
+	_txt(o + Vector2(0, -3), title, 8, col)
+	var rects := {
+		"head": Rect2(4, 0, 4, 3), "arm_l": Rect2(0, 4, 2.5, 6), "arm_r": Rect2(9.5, 4, 2.5, 6),
+		"torso": Rect2(3, 4, 6, 6), "reactor": Rect2(13, 5, 3, 4),
+		"leg_l": Rect2(3, 11, 2.5, 6), "leg_r": Rect2(6.5, 11, 2.5, 6),
+	}
+	for p in rects:
+		var r: Rect2 = rects[p]
+		var rr := Rect2(o + r.position * s + Vector2(0, 2), r.size * s)
+		var c := Color(0.12, 0.1, 0.12)
+		if m.lost.has(p):
+			ui.draw_rect(rr, Color(0.1, 0.05, 0.05, 0.8))
+			ui.draw_line(rr.position, rr.end, Color(0.9, 0.15, 0.1), 1.0)
+			ui.draw_line(Vector2(rr.position.x, rr.end.y), Vector2(rr.end.x, rr.position.y), Color(0.9, 0.15, 0.1), 1.0)
+			continue
+		var full: float = m.max_hp * MechData.PARTS[p][0]
+		var k := clampf(m.part_hp[p] / full, 0.0, 1.0)
+		c = Color(0.95, 0.2, 0.1).lerp(Color(1, 0.85, 0.2), clampf(k * 2.0, 0, 1)).lerp(PART_COLOR_OK, clampf(k * 2.0 - 1.0, 0, 1))
+		ui.draw_rect(rr.grow(1), Color(0, 0, 0, 0.8))
+		ui.draw_rect(rr, c)
 
 
 func _draw_hud(size: Vector2) -> void:
@@ -675,55 +741,85 @@ func _draw_hud(size: Vector2) -> void:
 		var e := m.target
 		var x0 := vi * w
 		var col: Color = P_COLORS[i]
-		# Réticule de verrouillage
 		var cam: Camera3D = v.cam
+		# Radar perturbé (tête arrachée ou brouillage) : neige et lignes parasites
+		if m.radar_down() and not m.dead:
+			var strength := 1.0 if m.jam_t > 0.0 else 0.45
+			for k in int(40 * strength):
+				var yy := randf() * size.y
+				ui.draw_rect(Rect2(x0 + randf() * w, yy, randf_range(4, 40), 1), Color(1, 1, 1, randf_range(0.05, 0.3) * strength))
+			if randf() < 0.15 * strength:
+				ui.draw_rect(Rect2(x0, randf() * size.y, w, randf_range(2, 10)), Color(0.6, 0.9, 1, 0.15))
+		# Réticule de verrouillage (tremble si le radar est HS)
 		if is_instance_valid(e) and not e.dead and not cam.is_position_behind(e.hurt_center()):
 			var sp := cam.unproject_position(e.hurt_center()) + Vector2(x0, 0)
+			if m.radar_down():
+				sp += Vector2(randf_range(-14, 14), randf_range(-10, 10))
 			var r := 9.0 + 2.0 * sin(mode_t * 8.0)
-			var pts := PackedVector2Array([sp + Vector2(0, -r), sp + Vector2(r, 0), sp + Vector2(0, r), sp + Vector2(-r, 0), sp + Vector2(0, -r)])
-			ui.draw_polyline(pts, Color(1, 0.2, 0.15, 0.9), 1.0)
-			ui.draw_rect(Rect2(sp - Vector2(1, 1), Vector2(2, 2)), Color(1, 0.3, 0.2))
-		# Pas de barre de vie : l'état se lit sur le mecha (démembrement).
+			if not (m.radar_down() and randf() < 0.3):
+				var pts := PackedVector2Array([sp + Vector2(0, -r), sp + Vector2(r, 0), sp + Vector2(0, r), sp + Vector2(-r, 0), sp + Vector2(0, -r)])
+				ui.draw_polyline(pts, Color(1, 0.2, 0.15, 0.9), 1.0)
+				ui.draw_rect(Rect2(sp - Vector2(1, 1), Vector2(2, 2)), Color(1, 0.3, 0.2))
+		# Nom, manches gagnées, schémas des pièces (le sien et celui de l'ennemi)
 		var who := "J%d" % (i + 1) if (versus or i == 0) else "IA"
-		_txt(Vector2(x0 + 6, 14), "%s %s" % [who, m.data.name], 10, col)
+		_txt(Vector2(x0 + 6, 13), "%s %s" % [who, m.data.name], 10, col)
 		for k in WINS_NEEDED:
-			ui.draw_rect(Rect2(x0 + 7 + k * 9, 18, 7, 7), Color(1, 0.85, 0.3) if wins[i] > k else Color(0.15, 0.12, 0.18))
-		# Bas : dash, ressource, spéciale
+			ui.draw_rect(Rect2(x0 + 7 + k * 9, 17, 7, 7), Color(1, 0.85, 0.3) if wins[i] > k else Color(0.15, 0.12, 0.18))
+		_draw_parts(m, Vector2(x0 + 8, 36), 2.0, "VOUS", col)
+		_draw_parts(e, Vector2(x0 + w - 40, 22), 2.0, "ENNEMI", Color(1, 0.5, 0.45))
+		# Bas : dash, munitions, énergie, spéciale
 		var by := size.y - 24.0
 		_txt(Vector2(x0 + 6, by - 2), "DASH", 8, Color(0.85, 0.85, 0.9))
 		for k in int(m.data.dashes):
-			var full := k < m.dashes
-			var dc: Color = m.data.glow if full else Color(0.2, 0.2, 0.25)
+			var dc: Color = m.data.glow if k < m.dashes else Color(0.2, 0.2, 0.25)
 			if m.dash_lock > 0.0:
 				dc = Color(0.5, 0.1, 0.1)
 			ui.draw_rect(Rect2(x0 + 30 + k * 12, by - 8, 9, 6), dc)
-		# Munitions : gros chargeurs courts, long rechargement
-		if m.reload_t > 0.0:
+		if m.lost.has("arm_r"):
+			_txt(Vector2(x0 + 6, by + 10), "LAME SECONDAIRE (TIR)", 8, Color(1, 0.7, 0.4))
+		elif m.cls == "vanguard":
+			_txt(Vector2(x0 + 6, by + 10), "BOUCLIER (TIR) : PARER", 8, Color(0.85, 0.85, 0.9) if not m.blocking else m.data.glow)
+		elif m.reload_t > 0.0:
 			var rr: float = 1.0 - m.reload_t / m.data.reload
-			_txt(Vector2(x0 + 6, by + 10), "RECHARGE", 8, Color(1, 0.4, 0.3) if int(mode_t * 5) % 2 == 0 else Color(1, 0.85, 0.4))
+			var rc := Color(1, 0.4, 0.3) if int(mode_t * 5) % 2 == 0 else Color(1, 0.85, 0.4)
+			_txt(Vector2(x0 + 6, by + 10), "BROUILLE" if m.jam_t > 0.0 else "RECHARGE", 8, rc)
 			_bar(Rect2(x0 + 52, by + 4, w * 0.25, 4), rr, rr, Color(1, 0.6, 0.2))
 		else:
 			_txt(Vector2(x0 + 6, by + 10), "CHARGEUR", 8, Color(0.85, 0.85, 0.9))
-			for k in int(m.data.mag):
-				ui.draw_rect(Rect2(x0 + 52 + k * 11, by + 2, 8, 8), m.data.glow if k < m.ammo else Color(0.2, 0.2, 0.25))
+			var mag: int = m.data.mag
+			var pw := clampf(w * 0.3 / mag, 2.0, 9.0)
+			for k in mag:
+				ui.draw_rect(Rect2(x0 + 52 + k * (pw + 1.0), by + 3, pw, 7), m.data.glow if k < m.ammo else Color(0.2, 0.2, 0.25))
+		var gy := by - 14.0
 		if m.id == "therm":
 			var hc := Color(1, 0.3, 0.05) if m.heat >= 60.0 else Color(1, 0.7, 0.2)
-			_txt(Vector2(x0 + 6, by - 14), "CHALEUR", 8, Color(0.85, 0.85, 0.9))
-			_bar(Rect2(x0 + 52, by - 19, w * 0.25, 4), m.heat / 100.0, m.heat / 100.0, hc)
-		var sp_ready := m.special_cd <= 0.0
-		var sx := x0 + w - 6 - 70
-		ui.draw_rect(Rect2(sx, by - 10, 70, 22), Color(0, 0, 0, 0.6))
-		ui.draw_rect(Rect2(sx, by + 9, 70 * (1.0 - m.special_cd / m.data.special_cd), 3), m.data.glow)
-		_txt(Vector2(sx + 3, by), str(m.data.special_name), 9, m.data.glow if sp_ready else Color(0.5, 0.5, 0.55))
-		_txt(Vector2(sx + 3, by + 8), "PRET !" if sp_ready else "%.1f" % m.special_cd, 8, Color.WHITE if sp_ready else Color(0.6, 0.6, 0.6))
-		# Statuts
+			_txt(Vector2(x0 + 6, gy), "CHALEUR", 8, Color(0.85, 0.85, 0.9))
+			_bar(Rect2(x0 + 52, gy - 5, w * 0.25, 4), m.heat / 100.0, m.heat / 100.0, hc)
+			gy -= 11.0
+		if m.lost.has("reactor"):
+			var ec := Color(0.4, 0.8, 1) if m.energy > 30.0 else Color(1, 0.3, 0.2)
+			_txt(Vector2(x0 + 6, gy), "ENERGIE", 8, ec)
+			_bar(Rect2(x0 + 52, gy - 5, w * 0.25, 4), m.energy / 100.0, m.energy / 100.0, ec)
+		var sp_ready := m.special_cd <= 0.0 and m.jam_t <= 0.0
+		var sx := x0 + w - 6 - 76
+		ui.draw_rect(Rect2(sx, by - 10, 76, 22), Color(0, 0, 0, 0.6))
+		ui.draw_rect(Rect2(sx, by + 9, 76 * (1.0 - m.special_cd / m.data.special_cd), 3), m.data.glow)
+		_txt(Vector2(sx + 3, by), str(m.data.special_name), 8, m.data.glow if sp_ready else Color(0.5, 0.5, 0.55))
+		var sp_txt := "PRET !" if sp_ready else ("BROUILLE" if m.jam_t > 0.0 else "%.1f" % m.special_cd)
+		_txt(Vector2(sx + 3, by + 8), sp_txt, 8, Color.WHITE if sp_ready else Color(0.6, 0.6, 0.6))
+		# Statut ou dernier démembrement
 		var st := ""
-		if m.overheat > 0.0:
+		var ev: Array = events[i]
+		if ev[1] > 0.0:
+			st = ev[0]
+		elif m.overheat > 0.0:
 			st = "SURCHAUFFE !"
+		elif m.frenzy_t > 0.0:
+			st = "FRENESIE !"
+		elif m.jam_t > 0.5:
+			st = "SYSTEMES BROUILLES"
 		elif m.id == "therm" and m.heat >= 60.0:
 			st = "CHALEUR : DEGATS +30%"
-		elif m.dash_lock > 0.0:
-			st = "IEM : DASH BLOQUE"
 		elif m.stun_t > 0.0:
 			st = "SONNE"
 		elif m.poison > 0.0:
@@ -731,7 +827,10 @@ func _draw_hud(size: Vector2) -> void:
 		elif m.burn > 0.0:
 			st = "EN FEU"
 		if st != "":
-			_txt(Vector2(x0, size.y - 46), st, 10, Color(1, 0.5, 0.2) if int(mode_t * 6) % 2 == 0 else Color(1, 1, 0.5), HORIZONTAL_ALIGNMENT_CENTER, w)
+			var blink := Color(1, 0.5, 0.2) if int(mode_t * 6) % 2 == 0 else Color(1, 1, 0.5)
+			var lines := st.split("\n")
+			for li in lines.size():
+				_txt(Vector2(x0, size.y - 60 + li * 11), lines[li], 10, blink, HORIZONTAL_ALIGNMENT_CENTER, w)
 	if n > 1:
 		ui.draw_rect(Rect2(size.x / 2 - 1, 0, 2, size.y), Color(0, 0, 0))
 	# Chrono
