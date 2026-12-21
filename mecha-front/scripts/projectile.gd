@@ -109,14 +109,28 @@ func _hit_mech(at: Vector3) -> void:
 		_end(at, true)
 		return
 	var dir := vel.normalized()
+	# Parade parfaite : le projectile est renvoyé à l'envoyeur
+	if target.parry_state(shooter) == 1:
+		target.perfect_parry(shooter, at)
+		var back := (shooter.hurt_center() - global_position).normalized()
+		var sp := vel.length()
+		vel = back * sp
+		var old := shooter
+		shooter = target
+		target = old
+		global_position = at + back * 1.0
+		return
 	var k := Vector3(dir.x, 0, dir.z).normalized() * knock + Vector3.UP * knock * 0.25
 	if target.take_hit(damage * shooter.power_mult(), k, stun, shooter, at, dir):
 		shooter.apply_effect(target, effect)
 		if kind == "rail":
-			game.hitstop(0.09)
-			game.shake_at(at, 0.8)
+			game.hitstop(0.13)
+			game.shake_at(at, 1.0)
+			game.fx.flash(at, color, 3.0)
 		elif kind == "bullet":
-			game.hitstop(0.03)
+			game.hitstop(0.045)
+			game.shake_at(at, 0.25)
+		game.fx.burst(at, Color(1, 0.95, 0.7), 5, 9.0, 0.12, 0.18)
 	game.sfx.play("hit" if kind != "heavy_bullet" else "zap", at, -4.0 if kind == "heavy_bullet" else 0.0)
 	game.fx.burst(at, color, 10 if kind == "rail" else 5, 8.0, 0.2, 0.3)
 	game.fx.burst(at, Color(1, 1, 0.8), 3, 10.0, 0.12, 0.15)

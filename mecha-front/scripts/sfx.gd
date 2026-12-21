@@ -38,6 +38,10 @@ func _ready() -> void:
 		"menu": [0.06, 700.0, 900.0, 0.0, 0, 0.35],
 		"ok": [0.2, 500.0, 1200.0, 0.0, 0, 0.45],
 		"fight": [0.5, 150.0, 600.0, 0.3, 1, 0.8],
+		"step": [0.22, 70.0, 28.0, 0.75, 0, 1.0],
+		"parry": [0.35, 2400.0, 1900.0, 0.25, 0, 0.9],
+		"guard": [0.12, 600.0, 300.0, 0.7, 0, 0.7],
+		"stagger": [0.5, 300.0, 60.0, 0.5, 1, 0.9],
 	}
 	for k in defs:
 		sounds[k] = _make(defs[k])
@@ -80,6 +84,6 @@ func play(name: String, _at := Vector3.ZERO, db := 0.0) -> void:
 	var p := players[_next]
 	_next = (_next + 1) % players.size()
 	p.stream = sounds[name]
-	p.volume_db = db - 4.0 + db_offset
+	p.volume_db = db - 6.0 + db_offset
 	p.pitch_scale = randf_range(0.92, 1.08)
 	p.play()

@@ -1,8 +1,11 @@
 class_name PlayerInput
 ## Lecture des commandes d'un joueur (clavier par touches physiques,
-## donc ZQSD sur AZERTY = WASD sur QWERTY, et manette).
+## donc ZQSD sur AZERTY = WASD sur QWERTY, souris et manette).
+## Visée libre : souris, stick droit, ou touches de visée du joueur 2.
 
 var move := Vector2.ZERO
+var look := Vector2.ZERO # rotation de visée de cette frame (radians)
+var aim_at := Vector3.INF # IA : point visé directement
 var jump_held := false
 var jump_pressed := false
 var dash_pressed := false
@@ -11,19 +14,33 @@ var slide_pressed := false
 var melee_pressed := false
 var shoot_held := false
 var special_pressed := false
+var parry_pressed := false
 
-var scheme := 0 # 0 = clavier gauche, 1 = clavier droit, -1 = aucun
+var scheme := 0 # 0 = clavier gauche + souris, 1 = clavier droit, -1 = aucun
 var pad := -1
 var mouse := false
 var _prev := {}
+var _mouse_acc := Vector2.ZERO
 
-# Touches physiques par schéma : [haut, bas, gauche, droite, saut, dash, glissade, mêlée, tir, spécial]
+static var mouse_sens := 0.0026
+static var stick_sens := 3.2
+
+# Touches physiques : [haut, bas, gauche, droite, saut, dash, glissade, mêlée, tir, spécial,
+#                      viser gauche, viser droite, viser haut, viser bas, parade]
 const SCHEMES := [
-	[[KEY_W], [KEY_S], [KEY_A], [KEY_D], [KEY_SPACE], [KEY_SHIFT], [KEY_C], [KEY_G], [KEY_F], [KEY_T]],
-	[[KEY_UP, KEY_I, KEY_KP_8], [KEY_DOWN, KEY_K, KEY_KP_5], [KEY_LEFT, KEY_J, KEY_KP_4], [KEY_RIGHT, KEY_L, KEY_KP_6],
-		[KEY_KP_0, KEY_ENTER, KEY_N], [KEY_KP_ENTER, KEY_H], [KEY_KP_PERIOD, KEY_B], [KEY_KP_2, KEY_O], [KEY_KP_1, KEY_U], [KEY_KP_3, KEY_P]],
+	[[KEY_W], [KEY_S], [KEY_A], [KEY_D], [KEY_SPACE], [KEY_SHIFT], [KEY_C], [KEY_F], [KEY_R], [KEY_E],
+		[], [], [], [], [KEY_Q]],
+	[[KEY_UP], [KEY_DOWN], [KEY_LEFT], [KEY_RIGHT],
+		[KEY_KP_0], [KEY_KP_ENTER], [KEY_KP_PERIOD], [KEY_KP_1], [KEY_KP_2], [KEY_KP_3],
+		[KEY_KP_4], [KEY_KP_6], [KEY_KP_8], [KEY_KP_5], [KEY_KP_7]],
 ]
-const NAMES := ["HAUT", "BAS", "GAUCHE", "DROITE", "SAUT", "DASH", "GLISSADE", "MELEE", "TIR", "SPECIAL"]
+const NAMES := ["AVANCER", "RECULER", "GAUCHE", "DROITE", "SAUT/BOOST", "DASH", "GLISSADE", "MELEE", "TIR", "SPECIAL",
+	"VISER G", "VISER D", "VISER H", "VISER B", "PARADE"]
+
+
+func add_mouse(rel: Vector2) -> void:
+	if mouse:
+		_mouse_acc += rel
 
 
 func _key(i: int) -> bool:
@@ -51,7 +68,7 @@ func _edge(name: String, held: bool) -> bool:
 	return held and not was
 
 
-func poll(_delta: float) -> void:
+func poll(delta: float) -> void:
 	var m := Vector2(
 		float(_key(3)) - float(_key(2)),
 		float(_key(1)) - float(_key(0)))
@@ -64,22 +81,36 @@ func poll(_delta: float) -> void:
 	if _btn(JOY_BUTTON_DPAD_DOWN): m.y += 1
 	move = m.limit_length(1.0)
 
+	# Visée
+	var lk := _mouse_acc * mouse_sens
+	_mouse_acc = Vector2.ZERO
+	var rs := Vector2(_axis(JOY_AXIS_RIGHT_X), _axis(JOY_AXIS_RIGHT_Y))
+	if rs.length() > 0.18:
+		rs = rs * (rs.length() - 0.18) / (0.82 * rs.length())
+		lk += rs * absf(rs.length()) * stick_sens * delta * 1.4
+	var kl := Vector2(float(_key(11)) - float(_key(10)), float(_key(13)) - float(_key(12)))
+	lk += kl * 2.4 * delta
+	look = lk
+
 	jump_held = _key(4) or _btn(JOY_BUTTON_A)
-	var dash := _key(5) or _btn(JOY_BUTTON_LEFT_SHOULDER) or _axis(JOY_AXIS_TRIGGER_LEFT) > 0.5
-	slide_held = _key(6) or _btn(JOY_BUTTON_B) or _btn(JOY_BUTTON_LEFT_STICK)
-	var melee := _key(7) or _btn(JOY_BUTTON_X)
-	shoot_held = _key(8) or _btn(JOY_BUTTON_RIGHT_SHOULDER) or _axis(JOY_AXIS_TRIGGER_RIGHT) > 0.5
-	var special := _key(9) or _btn(JOY_BUTTON_Y)
+	var dash := _key(5) or _btn(JOY_BUTTON_LEFT_SHOULDER)
+	var parry := _key(14) or _btn(JOY_BUTTON_B)
+	slide_held = _key(6) or _btn(JOY_BUTTON_LEFT_STICK) or _axis(JOY_AXIS_TRIGGER_LEFT) > 0.5
+	var melee := _key(7) or _btn(JOY_BUTTON_X) or _btn(JOY_BUTTON_RIGHT_STICK)
+	shoot_held = _key(8) or _axis(JOY_AXIS_TRIGGER_RIGHT) > 0.5
+	var special := _key(9) or _btn(JOY_BUTTON_Y) or _btn(JOY_BUTTON_RIGHT_SHOULDER)
 	if mouse:
 		shoot_held = shoot_held or Input.is_mouse_button_pressed(MOUSE_BUTTON_LEFT)
 		melee = melee or Input.is_mouse_button_pressed(MOUSE_BUTTON_RIGHT)
 		special = special or Input.is_mouse_button_pressed(MOUSE_BUTTON_MIDDLE)
+		parry = parry or Input.is_mouse_button_pressed(MOUSE_BUTTON_XBUTTON1)
 
 	jump_pressed = _edge("jump", jump_held)
 	dash_pressed = _edge("dash", dash)
 	slide_pressed = _edge("slide", slide_held)
 	melee_pressed = _edge("melee", melee)
 	special_pressed = _edge("special", special)
+	parry_pressed = _edge("parry", parry)
 
 
 ## Noms des touches dans la disposition du clavier de l'utilisateur.
@@ -95,5 +126,9 @@ static func scheme_text(s: int) -> String:
 		var keys := []
 		for k in SCHEMES[s][i]:
 			keys.append(key_label(k))
-		lines.append("%-9s %s" % [NAMES[i], " / ".join(keys)])
+		if keys.is_empty():
+			keys.append("SOURIS" if i >= 10 and i < 14 else "-")
+		lines.append("%s : %s" % [NAMES[i], " / ".join(keys)])
+	if s == 0:
+		lines.append("TIR / MELEE / SPECIAL : CLIC G / D / MOLETTE  -  PARADE : BOUTON SOURIS 4")
 	return "\n".join(lines)

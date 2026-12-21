@@ -13,6 +13,8 @@ var jump_t := 1.0
 var dodge_cd := 0.0
 var want_move := Vector2.ZERO
 var want_shoot := false
+var aim_err := Vector3.ZERO
+var parry_cd := 0.0
 
 
 func poll(delta: float) -> void:
@@ -21,6 +23,7 @@ func poll(delta: float) -> void:
 	slide_pressed = false
 	melee_pressed = false
 	special_pressed = false
+	parry_pressed = false
 	slide_held = false
 	jump_held = false
 	if me == null or not is_instance_valid(me.target):
@@ -29,12 +32,16 @@ func poll(delta: float) -> void:
 		return
 	var t := me.target
 	var d := me.dist_to_target()
+	# Visée : l'IA vise le corps de l'ennemi, avec une erreur qui dépend du niveau
+	aim_err = aim_err.lerp(Vector3(randf_range(-1, 1), randf_range(-0.6, 0.8), randf_range(-1, 1)) * lerpf(2.2, 0.5, level), delta * 3.0)
+	aim_at = t.hurt_center() + t.velocity * lerpf(0.0, 0.08, level) + aim_err
 	var pref: float = me.data.pref_range
 	strafe_t -= delta
 	think_t -= delta
 	melee_t -= delta
 	jump_t -= delta
 	dodge_cd -= delta
+	parry_cd -= delta
 
 	if strafe_t <= 0.0 or me.is_on_wall():
 		strafe = -strafe if randf() < 0.7 else strafe
@@ -100,9 +107,14 @@ func poll(delta: float) -> void:
 				if to_me.length() < 10.0 + p.vel.length() * 0.12 and p.vel.normalized().dot(to_me.normalized()) > 0.85:
 					danger = true
 					break
-		if t.state in ["melee", "charge"] and d < 6.0:
+		if t.state in ["melee", "slam"] and d < 6.0:
 			danger = true
-		if danger:
+			# parade parfaite : il faut le bon timing, l'IA difficile y arrive souvent
+			if parry_cd <= 0.0 and t.state_t < 0.08 and randf() < lerpf(0.1, 0.55, level):
+				parry_pressed = true
+				parry_cd = 1.0
+				danger = false
+		if danger and not parry_pressed:
 			dodge_cd = lerpf(0.9, 0.3, level)
 			if randf() < lerpf(0.25, 0.8, level):
 				var r := randf()
