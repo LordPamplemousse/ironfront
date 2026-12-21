@@ -2,7 +2,13 @@
 
 Jeu de combat de mechas **PvP** en arène, nerveux, au look **PS1** (basse résolution, sommets qui tremblent, textures qui ondulent, couleurs 15 bits tramées, brouillard). Fait avec **Godot 4.3** (moteur « Compatibility », tourne sur presque toutes les machines).
 
-## Lancer le jeu
+## Jouer tout de suite (Windows)
+
+Téléchargez **[MechaFront.exe](https://github.com/LordPamplemousse/ironfront/raw/claude/zealous-albattani-8oi606/mecha-front/MechaFront.exe)** et lancez-le. Il n'y a rien à installer : le jeu tient dans ce seul fichier.
+
+Windows peut afficher « Windows a protégé votre ordinateur » : *Informations complémentaires* → *Exécuter quand même*.
+
+## Ouvrir le projet dans Godot
 
 1. Installez [Godot 4.3 ou plus récent](https://godotengine.org/download) (version standard, pas .NET).
 2. Ouvrez Godot, **Importer**, puis choisissez `mecha-front/project.godot`.
