@@ -66,7 +66,7 @@ func poll(delta: float) -> void:
 		if me.id == "therm" and me.heat > 80.0 and randf() < level:
 			want_shoot = false
 		# Gros écart : on fonce au dash
-		if d > pref + 12.0 and me.dashes > 1 and randf() < 0.3 * level:
+		if d > pref + 12.0 and me.en > 55.0 and randf() < 0.3 * level:
 			dash_pressed = true
 			want_move = Vector2(0, -1)
 		# Spéciale
@@ -118,7 +118,7 @@ func poll(delta: float) -> void:
 			dodge_cd = lerpf(0.9, 0.3, level)
 			if randf() < lerpf(0.25, 0.8, level):
 				var r := randf()
-				if r < 0.5 and me.dashes > 0:
+				if r < 0.5 and me.can_dash() and me.en > me.dash_cost():
 					move = Vector2(strafe, 0.3 if d < 6.0 else 0.0)
 					dash_pressed = true
 				elif r < 0.75 and me.is_on_floor():

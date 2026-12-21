@@ -41,7 +41,20 @@ var hp_show := [1.0, 1.0]
 var chain := [0, 0]
 var chain_t := [0.0, 0.0]
 var last_winner := -1
+var ko_ticks := 0
 var _axis_latch := {}
+# Simulation à pas fixe
+const TICK_RATE := 60
+const INTRO_TICKS := 78
+const KO_TICKS := 170
+var rng := RandomNumberGenerator.new() # aléatoire de la simulation (graine par manche)
+var match_seed := 0
+var tick := 0 # images depuis le début de la manche
+var freeze := 0
+# Enregistrement / rejeu des commandes
+var recording := false
+var rec := {}
+var replay := {}
 # Réglages (sauvegardés)
 var volume := 5
 var sens := 5
@@ -251,16 +264,13 @@ func shake_at(pos: Vector3, amount: float) -> void:
 		v.shake = maxf(v.shake, amount * k)
 
 
+## Gel d'image : compté en images de simulation (déterministe).
 func hitstop(t: float) -> void:
-	if Engine.time_scale < 0.9:
-		return
-	Engine.time_scale = 0.03
-	get_tree().create_timer(t, true, false, true).timeout.connect(_end_hitstop)
+	freeze = maxi(freeze, int(round(t * TICK_RATE)))
 
 
-func _end_hitstop() -> void:
-	if mode != "ko":
-		Engine.time_scale = 1.0
+func frozen() -> bool:
+	return freeze > 0
 
 
 var hit_log := {}
@@ -305,15 +315,11 @@ func _end_round(w: int, msg: String) -> void:
 	if w >= 0:
 		wins[w] += 1
 	_set_mode("ko")
+	ko_ticks = 0
 	message = msg
 	sub_message = ("%s REMPORTE LA MANCHE" % _pname(w)) if w >= 0 else "EGALITE"
 	msg_t = 99.0
-	Engine.time_scale = 0.25
-	get_tree().create_timer(1.2, true, false, true).timeout.connect(_normal_speed)
-
-
-func _normal_speed() -> void:
-	Engine.time_scale = 1.0
+	hitstop(0.35)
 
 
 func _pname(i: int) -> String:
@@ -341,7 +347,7 @@ func _clear_world() -> void:
 	for p in get_tree().get_nodes_in_group("debris"):
 		p.queue_free()
 	fx.clear()
-	Engine.time_scale = 1.0
+	freeze = 0
 
 
 func _make_mechs(ids: Array, inputs: Array) -> void:
@@ -418,7 +424,9 @@ func _picked_ids() -> Array:
 	return out
 
 
-func _start_match() -> void:
+func _start_match(seed := -1) -> void:
+	match_seed = seed if seed >= 0 else randi()
+	rec = {}
 	sfx.db_offset = 0.0
 	events = [["", 0.0], ["", 0.0]]
 	var ids := _picked_ids()
@@ -448,6 +456,9 @@ func _start_match() -> void:
 
 
 func _start_round() -> void:
+	rng.seed = hash([match_seed, round_n])
+	tick = 0
+	freeze = 0
 	_reset_positions()
 	fx.clear()
 	timer = ROUND_TIME
@@ -459,8 +470,64 @@ func _start_round() -> void:
 	sfx.play("ok")
 
 
+## La simulation avance ici, à 60 images/s fixes : début de manche, chrono,
+## fin de manche. Main passe avant les mechas dans l'arbre.
+func _physics_process(_delta: float) -> void:
+	if paused:
+		return
+	tick += 1
+	if freeze > 0:
+		freeze -= 1
+		return
+	match mode:
+		"intro":
+			if tick >= INTRO_TICKS:
+				message = "COMBAT !"
+				msg_t = 0.8
+				fighting = true
+				sfx.play("fight")
+				_set_mode("fight")
+		"fight":
+			timer -= 1.0 / TICK_RATE
+			if timer <= 0.0:
+				timer = 0.0
+				var r0 := mechs[0].hp / mechs[0].max_hp
+				var r1 := mechs[1].hp / mechs[1].max_hp
+				_end_round(-1 if is_equal_approx(r0, r1) else (0 if r0 > r1 else 1), "TEMPS ECOULE")
+		"ko":
+			ko_ticks += 1
+			if ko_ticks >= KO_TICKS:
+				if last_winner >= 0 and wins[last_winner] >= WINS_NEEDED:
+					_set_mode("result")
+					message = "%s GAGNE !" % _pname(last_winner)
+					sub_message = "ENTREE : REVANCHE    ECHAP : MENU"
+					msg_t = 999.0
+					sfx.play("fight")
+				else:
+					round_n += 1
+					_start_round()
+
+
+func record_input(idx: int, inp: PlayerInput) -> void:
+	rec["%d:%d:%d" % [round_n, tick, idx]] = inp.to_frame()
+
+
+func replay_frame(idx: int):
+	return replay.get("%d:%d:%d" % [round_n, tick, idx])
+
+
+## Empreinte de l'état de la simulation (test de déterminisme).
+func state_dump() -> String:
+	var a := [tick, round_n, timer, freeze, rng.state, wins]
+	for m in mechs:
+		a.append([m.global_position, m.velocity, m.hp, m.en, m.state, m.state_t, m.aim_yaw, m.aim_pitch, m.yaw, m.part_hp.values(), m.lost.keys(), m.ammo, m.stun_t, m.locked])
+	for p in get_tree().get_nodes_in_group("projectile"):
+		a.append([p.kind, p.global_position])
+	return var_to_str(a)
+
+
 func _process(delta: float) -> void:
-	var rd := delta / maxf(Engine.time_scale, 0.001)
+	var rd := delta
 	if paused:
 		rd = 0.0
 	mode_t += rd
@@ -471,33 +538,6 @@ func _process(delta: float) -> void:
 		if i < mechs.size():
 			var r: float = mechs[i].hp / mechs[i].max_hp
 			hp_show[i] = r if r > hp_show[i] else move_toward(hp_show[i], r, rd * 0.5)
-	match mode:
-		"intro":
-			if mode_t > 1.3 and message != "COMBAT !":
-				message = "COMBAT !"
-				msg_t = 0.8
-				fighting = true
-				sfx.play("fight")
-				_set_mode("fight")
-		"fight":
-			if not paused:
-				timer -= delta
-			if timer <= 0.0:
-				timer = 0.0
-				var r0 := mechs[0].hp / mechs[0].max_hp
-				var r1 := mechs[1].hp / mechs[1].max_hp
-				_end_round(-1 if is_equal_approx(r0, r1) else (0 if r0 > r1 else 1), "TEMPS ECOULE")
-		"ko":
-			if mode_t > 2.8:
-				if last_winner >= 0 and wins[last_winner] >= WINS_NEEDED:
-					_set_mode("result")
-					message = "%s GAGNE !" % _pname(last_winner)
-					sub_message = "ENTREE : REVANCHE    ECHAP : MENU"
-					msg_t = 999.0
-					sfx.play("fight")
-				else:
-					round_n += 1
-					_start_round()
 	# Souris capturée pendant le combat, libre dans les menus et la pause
 	var want_cap := mode in ["intro", "fight", "ko"] and not paused and DisplayServer.window_is_focused()
 	var mm := Input.MOUSE_MODE_CAPTURED if want_cap else Input.MOUSE_MODE_VISIBLE
@@ -845,22 +885,23 @@ func _draw_controls(size: Vector2) -> void:
 	_txt(Vector2(0, 26), "COMMANDES", 24, Color(1, 0.6, 0.15), HORIZONTAL_ALIGNMENT_CENTER, size.x)
 	var cols := [["JOUEUR 1 (clavier + souris)", PlayerInput.scheme_text(0)],
 		["JOUEUR 2 (clavier droit)", PlayerInput.scheme_text(1)],
-		["MANETTE", "STICK G   deplacement\nSTICK D   visee\nA         saut (maintenir : boost)\nLB        dash\nB         PARADE\nLT / L3   glissade\nX / R3    melee\nRT        tir\nY / RB    special\nSTART     pause"]]
+		["MANETTE", "STICK G   deplacement\nSTICK D   visee\nA         saut (maintenir : boost)\nLB        dash\nB         PARADE\nLT / L3   glissade\nX         melee\nR3        verrouiller\nRT        tir\nY / RB    special\nSTART     pause"]]
 	for i in 3:
 		var x := 10.0 + i * (size.x - 20.0) / 3.0
 		_txt(Vector2(x, 50), cols[i][0], 10, P_COLORS[i % 2] if i < 2 else Color(0.7, 1, 0.5))
-		var ly := 63.0
+		var ly := 62.0
 		for line in str(cols[i][1]).split("\n"):
-			_txt(Vector2(x, ly), line, 8, Color(0.9, 0.9, 0.95))
-			ly += 10.0
-	var tips := ["Visee libre : le viseur au centre de l'ecran. Rouge = sur l'ennemi. Visez les pieces pour les arracher.",
+			_txt(Vector2(x, ly), line, 7, Color(0.9, 0.9, 0.95))
+			ly += 9.0
+	var tips := ["VERROUILLAGE (molette / TAB / R3) : la camera suit l'ennemi. Sans : visee libre pour choisir la piece a arracher.",
+		"Une seule jauge EN : dash, propulseurs, parade et special. La vider bloque toute esquive un moment.",
 		"PARADE PARFAITE : parez juste avant l'impact. L'attaquant au corps a corps est sonne, les tirs sont renvoyes.",
 		"Sonne par un coup ? DASH ou PARADE pour vous degager. Au 3e coup recu a la suite, vous encaissez sans etre sonne.",
-		"Maintenir SAUT en l'air = propulseurs (jauge BOOST, se recharge au sol). Dash = invulnerable un court instant.",
+		"Maintenir SAUT en l'air = propulseurs. Dash = invulnerable un court instant.",
 		"Glissade : passe sous les tirs. Melee en l'air = ecrasement. Melee x3 = combo, le 3e coup projette."]
 	for i in tips.size():
-		_txt(Vector2(0, 196 + i * 11), tips[i], 8, Color(1, 0.85, 0.4), HORIZONTAL_ALIGNMENT_CENTER, size.x)
-	_button(Rect2(size.x / 2 - 50, size.y - 22, 100, 16), "RETOUR", "act:back")
+		_txt(Vector2(0, 214 + i * 9), tips[i], 7, Color(1, 0.85, 0.4), HORIZONTAL_ALIGNMENT_CENTER, size.x)
+	_button(Rect2(size.x - 110, 12, 100, 16), "RETOUR", "act:back")
 
 
 func _draw_select(size: Vector2) -> void:
@@ -987,25 +1028,39 @@ func _draw_hud(size: Vector2) -> void:
 		var who := "J%d" % (i + 1) if (versus or i == 0) else "IA"
 		if net_on:
 			who = "VOUS" if i == net_me else "ADVERSAIRE"
-		_txt(Vector2(x0 + 6, 13), "%s %s" % [who, m.data.name], 10, col)
+		var nx := x0 + (20.0 if n > 1 and vi == 1 else 6.0)
+		_txt(Vector2(nx, 13), "%s %s" % [who, m.data.name], 10, col)
 		for kk in WINS_NEEDED:
-			ui.draw_rect(Rect2(x0 + 7 + kk * 9, 17, 7, 7), Color(1, 0.85, 0.3) if wins[i] > kk else Color(0.15, 0.12, 0.18))
+			ui.draw_rect(Rect2(nx + 1 + kk * 9, 17, 7, 7), Color(1, 0.85, 0.3) if wins[i] > kk else Color(0.15, 0.12, 0.18))
 		_draw_parts(m, Vector2(x0 + 8, 36), 2.0, "VOUS", col)
-		_draw_parts(e, Vector2(x0 + w - 40, 22), 2.0, "ENNEMI", Color(1, 0.5, 0.45))
+		var ex := x0 + w - (58.0 if n > 1 and vi == 0 else 40.0)
+		_draw_parts(e, Vector2(ex, 22 if n == 1 else 34), 2.0, "ENNEMI", Color(1, 0.5, 0.45))
 		# Bas : dash, parade, boost, munitions, énergie, spéciale
 		var by := size.y - 24.0
-		_txt(Vector2(x0 + 6, by - 2), "DASH", 8, Color(0.85, 0.85, 0.9))
-		for kk in int(m.data.dashes):
-			var dc: Color = m.data.glow if kk < m.dashes else Color(0.2, 0.2, 0.25)
-			if m.dash_lock > 0.0:
-				dc = Color(0.5, 0.1, 0.1)
-			ui.draw_rect(Rect2(x0 + 30 + kk * 12, by - 8, 9, 6), dc)
+		# Jauge d'énergie unique : dash, propulseurs, parade, spéciale
+		var emax: float = MechData.ENERGY.max
+		var ec: Color = m.data.glow
+		var elabel := "EN"
+		if m.en_lock > 0.0:
+			ec = Color(1, 0.2, 0.15) if int(mode_t * 8) % 2 == 0 else Color(0.5, 0.1, 0.1)
+			elabel = "EN VIDE"
+		elif m.dash_lock > 0.0:
+			ec = Color(0.5, 0.1, 0.1)
+		elif m.en < m.dash_cost():
+			ec = Color(1, 0.6, 0.2)
+		_txt(Vector2(x0 + 6, by - 2), elabel, 8, ec)
+		_bar(Rect2(x0 + 52, by - 8, w * 0.32, 5), m.en / emax, m.en / emax, ec)
+		# repère : coût d'un dash
+		var dx := x0 + 52 + w * 0.32 * m.dash_cost() / emax
+		ui.draw_rect(Rect2(dx, by - 9, 1, 7), Color(1, 1, 1, 0.6))
 		var pc := Color(0.9, 0.95, 1) if m.parry_cd <= 0.0 else Color(0.35, 0.35, 0.4)
 		if m.state == "parry":
 			pc = Color(1, 1, 0.4)
-		_txt(Vector2(x0 + 72, by - 2), "PARADE", 8, pc)
+		_txt(Vector2(x0 + 6, by - 14), "PARADE", 8, pc)
 		if m.riposte_t > 0.0:
-			_txt(Vector2(x0 + 108, by - 2), "RIPOSTE !", 8, Color(1, 0.85, 0.3))
+			_txt(Vector2(x0 + 42, by - 14), "RIPOSTE !", 8, Color(1, 0.85, 0.3))
+		if m.locked:
+			_txt(Vector2(x0 + w * 0.5 - 40, size.y * 0.5 + 24), "VERROUILLE", 7, Color(1, 0.35, 0.25), HORIZONTAL_ALIGNMENT_CENTER, 80)
 		if m.lost.has("arm_r"):
 			_txt(Vector2(x0 + 6, by + 10), "LAME SECONDAIRE (TIR)", 8, Color(1, 0.7, 0.4))
 		elif m.cls == "vanguard":
@@ -1021,21 +1076,12 @@ func _draw_hud(size: Vector2) -> void:
 			var pw := clampf(w * 0.3 / mag, 2.0, 9.0)
 			for kk in mag:
 				ui.draw_rect(Rect2(x0 + 52 + kk * (pw + 1.0), by + 3, pw, 7), m.data.glow if kk < m.ammo else Color(0.2, 0.2, 0.25))
-		var gy := by - 14.0
-		if not m.lost.has("reactor"):
-			var bc := Color(0.5, 0.85, 1) if m.boost > 25.0 else Color(1, 0.4, 0.3)
-			_txt(Vector2(x0 + 6, gy), "BOOST", 8, bc)
-			_bar(Rect2(x0 + 52, gy - 5, w * 0.25, 4), m.boost / 100.0, m.boost / 100.0, bc)
-			gy -= 11.0
+		var gy := by - 26.0
 		if m.id == "therm":
 			var hc := Color(1, 0.3, 0.05) if m.heat >= 60.0 else Color(1, 0.7, 0.2)
 			_txt(Vector2(x0 + 6, gy), "CHALEUR", 8, Color(0.85, 0.85, 0.9))
 			_bar(Rect2(x0 + 52, gy - 5, w * 0.25, 4), m.heat / 100.0, m.heat / 100.0, hc)
 			gy -= 11.0
-		if m.lost.has("reactor"):
-			var ec := Color(0.4, 0.8, 1) if m.energy > 30.0 else Color(1, 0.3, 0.2)
-			_txt(Vector2(x0 + 6, gy), "ENERGIE", 8, ec)
-			_bar(Rect2(x0 + 52, gy - 5, w * 0.25, 4), m.energy / 100.0, m.energy / 100.0, ec)
 		var sp_ready := m.special_cd <= 0.0 and m.jam_t <= 0.0
 		var sx := x0 + w - 6 - 76
 		ui.draw_rect(Rect2(sx, by - 10, 76, 22), Color(0, 0, 0, 0.6))

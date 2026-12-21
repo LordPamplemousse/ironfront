@@ -15,6 +15,7 @@ var melee_pressed := false
 var shoot_held := false
 var special_pressed := false
 var parry_pressed := false
+var lock_pressed := false
 
 var scheme := 0 # 0 = clavier gauche + souris, 1 = clavier droit, -1 = aucun
 var pad := -1
@@ -26,16 +27,16 @@ static var mouse_sens := 0.0026
 static var stick_sens := 3.2
 
 # Touches physiques : [haut, bas, gauche, droite, saut, dash, glissade, mêlée, tir, spécial,
-#                      viser gauche, viser droite, viser haut, viser bas, parade]
+#                      viser gauche, viser droite, viser haut, viser bas, parade, verrouillage]
 const SCHEMES := [
 	[[KEY_W], [KEY_S], [KEY_A], [KEY_D], [KEY_SPACE], [KEY_SHIFT], [KEY_C], [KEY_F], [KEY_R], [KEY_E],
-		[], [], [], [], [KEY_Q]],
+		[], [], [], [], [KEY_Q], [KEY_TAB]],
 	[[KEY_UP], [KEY_DOWN], [KEY_LEFT], [KEY_RIGHT],
 		[KEY_KP_0], [KEY_KP_ENTER], [KEY_KP_PERIOD], [KEY_KP_1], [KEY_KP_2], [KEY_KP_3],
-		[KEY_KP_4], [KEY_KP_6], [KEY_KP_8], [KEY_KP_5], [KEY_KP_7]],
+		[KEY_KP_4], [KEY_KP_6], [KEY_KP_8], [KEY_KP_5], [KEY_KP_7], [KEY_KP_9]],
 ]
 const NAMES := ["AVANCER", "RECULER", "GAUCHE", "DROITE", "SAUT/BOOST", "DASH", "GLISSADE", "MELEE", "TIR", "SPECIAL",
-	"VISER G", "VISER D", "VISER H", "VISER B", "PARADE"]
+	"VISER G", "VISER D", "VISER H", "VISER B", "PARADE", "VERROUILLER"]
 
 
 func add_mouse(rel: Vector2) -> void:
@@ -96,13 +97,15 @@ func poll(delta: float) -> void:
 	var dash := _key(5) or _btn(JOY_BUTTON_LEFT_SHOULDER)
 	var parry := _key(14) or _btn(JOY_BUTTON_B)
 	slide_held = _key(6) or _btn(JOY_BUTTON_LEFT_STICK) or _axis(JOY_AXIS_TRIGGER_LEFT) > 0.5
-	var melee := _key(7) or _btn(JOY_BUTTON_X) or _btn(JOY_BUTTON_RIGHT_STICK)
+	var melee := _key(7) or _btn(JOY_BUTTON_X)
+	var lock := _key(15) or _btn(JOY_BUTTON_RIGHT_STICK)
 	shoot_held = _key(8) or _axis(JOY_AXIS_TRIGGER_RIGHT) > 0.5
 	var special := _key(9) or _btn(JOY_BUTTON_Y) or _btn(JOY_BUTTON_RIGHT_SHOULDER)
 	if mouse:
 		shoot_held = shoot_held or Input.is_mouse_button_pressed(MOUSE_BUTTON_LEFT)
 		melee = melee or Input.is_mouse_button_pressed(MOUSE_BUTTON_RIGHT)
-		special = special or Input.is_mouse_button_pressed(MOUSE_BUTTON_MIDDLE)
+		special = special or Input.is_mouse_button_pressed(MOUSE_BUTTON_XBUTTON2)
+		lock = lock or Input.is_mouse_button_pressed(MOUSE_BUTTON_MIDDLE)
 		parry = parry or Input.is_mouse_button_pressed(MOUSE_BUTTON_XBUTTON1)
 
 	jump_pressed = _edge("jump", jump_held)
@@ -111,6 +114,32 @@ func poll(delta: float) -> void:
 	melee_pressed = _edge("melee", melee)
 	special_pressed = _edge("special", special)
 	parry_pressed = _edge("parry", parry)
+	lock_pressed = _edge("lock", lock)
+
+
+## Commandes de cette image, pour l'enregistrement (rejeu, et plus tard le réseau).
+func to_frame() -> Array:
+	return [move.x, move.y, look.x, look.y, aim_at.x, aim_at.y, aim_at.z,
+		int(jump_held) | int(jump_pressed) << 1 | int(dash_pressed) << 2 | int(slide_held) << 3
+		| int(slide_pressed) << 4 | int(melee_pressed) << 5 | int(shoot_held) << 6
+		| int(special_pressed) << 7 | int(parry_pressed) << 8 | int(lock_pressed) << 9]
+
+
+func from_frame(f: Array) -> void:
+	move = Vector2(f[0], f[1])
+	look = Vector2(f[2], f[3])
+	aim_at = Vector3(f[4], f[5], f[6])
+	var b: int = f[7]
+	jump_held = b & 1 != 0
+	jump_pressed = b & 2 != 0
+	dash_pressed = b & 4 != 0
+	slide_held = b & 8 != 0
+	slide_pressed = b & 16 != 0
+	melee_pressed = b & 32 != 0
+	shoot_held = b & 64 != 0
+	special_pressed = b & 128 != 0
+	parry_pressed = b & 256 != 0
+	lock_pressed = b & 512 != 0
 
 
 ## Noms des touches dans la disposition du clavier de l'utilisateur.
@@ -123,6 +152,10 @@ static func key_label(k: int) -> String:
 static func scheme_text(s: int) -> String:
 	var lines := []
 	for i in NAMES.size():
+		if s == 0 and i >= 10 and i <= 13:
+			if i == 10:
+				lines.append("VISER : SOURIS")
+			continue
 		var keys := []
 		for k in SCHEMES[s][i]:
 			keys.append(key_label(k))
@@ -130,5 +163,7 @@ static func scheme_text(s: int) -> String:
 			keys.append("SOURIS" if i >= 10 and i < 14 else "-")
 		lines.append("%s : %s" % [NAMES[i], " / ".join(keys)])
 	if s == 0:
-		lines.append("TIR / MELEE / SPECIAL : CLIC G / D / MOLETTE  -  PARADE : BOUTON SOURIS 4")
+		lines.append("SOURIS : CLIC G tir, CLIC D melee,")
+		lines.append("  molette verrouiller,")
+		lines.append("  boutons lateraux parade / special")
 	return "\n".join(lines)

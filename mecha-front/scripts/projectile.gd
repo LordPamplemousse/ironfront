@@ -72,6 +72,8 @@ func _orient() -> void:
 
 
 func _physics_process(delta: float) -> void:
+	if game.frozen():
+		return
 	life -= delta
 	if life <= 0.0:
 		_end(global_position)

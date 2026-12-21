@@ -1,5 +1,8 @@
 class_name Mech
-extends CharacterBody3D
+extends Node3D
+## Le mecha n'utilise pas le moteur physique de Godot : ses collisions sont
+## calculées ici (capsule contre boîtes du décor), pour qu'un combat se rejoue
+## à l'identique à partir des seules commandes (base du jeu en ligne).
 ## Un mecha : déplacements nerveux (dash, double saut, saut mural, glissade,
 ## plongeon), corps à corps en combo, tir de classe, spéciale de famille,
 ## et dégâts localisés : chaque pièce peut être arrachée, avec ses
@@ -8,9 +11,7 @@ extends CharacterBody3D
 const GRAVITY := 36.0
 const GROUND_ACCEL := 62.0 # divisé par la masse : les mechas lourds ont de l'inertie
 const AIR_ACCEL := 26.0
-const BOOST_DRAIN := 45.0
 const DASH_TIME := 0.17
-const DASH_RECHARGE := 0.85
 const SLIDE_TIME := 0.7
 const COYOTE := 0.1
 const BUFFER := 0.13
@@ -21,6 +22,13 @@ var id := "" # famille : bio, elec, therm
 var cls := "" # classe : assault, vanguard, sniper, heavy, recon, artillery
 var data: Dictionary
 var player_index := 0
+# Collisions maison
+const RADIUS := 0.8
+const BODY_H := 2.8
+var velocity := Vector3.ZERO
+var on_floor_now := false
+var on_wall_now := false
+var wall_normal := Vector3.ZERO
 var input: PlayerInput
 var target: Mech
 
@@ -33,8 +41,10 @@ var invuln := 0.0
 var stun_t := 0.0
 var poison := 0.0
 var burn := 0.0
-var dashes := 2
-var dash_cd := 0.0
+# Jauge d'énergie unique (EN) : dash, propulseurs, parade, spéciale
+var en := 100.0
+var en_delay := 0.0
+var en_lock := 0.0
 var dash_lock := 0.0
 var dash_dir := Vector3.ZERO
 var air_jumps := 1
@@ -52,7 +62,6 @@ var ammo := 3
 var reload_t := 0.0
 var heat := 0.0 # thermique
 var overheat := 0.0
-var energy := 100.0 # seulement si le réacteur est détruit
 var jam_t := 0.0 # brouillage subi
 var frenzy_t := 0.0 # bio : sacrifice
 var flame_t := 0.0 # thermique : lance-flammes
@@ -70,9 +79,9 @@ var riposte_t := 0.0
 var aim_yaw := 0.0
 var aim_pitch := 0.0
 var ai_turn := 4.0
+var locked := false # verrouillage manuel sur l'adversaire
 # Poids
 var mass := 1.0
-var boost := 100.0
 var boosting := false
 var fall_speed := 0.0
 var squash := 0.0
@@ -122,22 +131,11 @@ func setup(g, fam: String, klass: String, idx: int) -> void:
 	id = fam
 	cls = klass
 	data = MechData.make(fam, klass)
-	mass = {"bio": 1.0, "elec": 0.85, "therm": 1.25}[fam] * {"assault": 1.0, "vanguard": 1.1, "sniper": 0.95, "heavy": 1.4, "recon": 0.85, "artillery": 1.2}[klass]
+	mass = data.mass
 	player_index = idx
 	max_hp = data.hp
 	hp = max_hp
-	dashes = data.dashes
-	collision_layer = 2
-	collision_mask = 1 | 2
-	floor_snap_length = 0.4
-	floor_max_angle = deg_to_rad(50)
-	var cs := CollisionShape3D.new()
-	var cap := CapsuleShape3D.new()
-	cap.radius = 0.8
-	cap.height = 2.8
-	cs.shape = cap
-	cs.position.y = 1.4
-	add_child(cs)
+	en = MechData.ENERGY.max
 	_rebuild_model()
 	shadow = PS1.part(self, "cyl", Vector3(1.0, 0.02, 0), Vector3(0, 0.05, 0), PS1.material(Color(0.02, 0.01, 0.03), "concrete"))
 	shadow.top_level = true
@@ -155,13 +153,14 @@ func reset_round(pos: Vector3, face: Vector3) -> void:
 	invuln = 0.0
 	poison = 0.0
 	burn = 0.0
-	dashes = data.dashes
+	en = MechData.ENERGY.max
 	dash_lock = 0.0
 	ammo = data.mag
 	reload_t = 0.0
 	heat = 0.0
 	overheat = 0.0
-	energy = 100.0
+	en_delay = 0.0
+	en_lock = 0.0
 	jam_t = 0.0
 	frenzy_t = 0.0
 	flame_t = 0.0
@@ -173,7 +172,7 @@ func reset_round(pos: Vector3, face: Vector3) -> void:
 	yaw = atan2(face.x, face.z)
 	aim_yaw = yaw
 	aim_pitch = 0.0
-	boost = 100.0
+	locked = false
 	squash = 0.0
 	_rebuild_model()
 	model.rotation = Vector3(0, yaw, 0)
@@ -236,16 +235,43 @@ func armor() -> float:
 	return data.armor - (0.35 if lost.has("torso") else 0.0)
 
 
-## Avec le réacteur détruit, dash, spéciale et tirs coûtent de l'énergie.
+## Dépense d'énergie. Possible tant que la jauge n'est pas vide ; la vider
+## bloque toute dépense (donc toute esquive) pendant un moment.
 func spend(cost: float) -> bool:
-	if not lost.has("reactor"):
-		return true
-	if energy >= cost:
-		energy -= cost
-		return true
-	if game:
-		game.sfx.play("clack", global_position, -6.0)
-	return false
+	if en_lock > 0.0 or en <= 0.0:
+		if game:
+			game.sfx.play("clack", global_position, -6.0)
+		return false
+	en -= cost
+	en_delay = MechData.ENERGY.regen_delay
+	if en <= 0.0:
+		en = 0.0
+		en_lock = MechData.ENERGY.empty_lock
+		if game:
+			game.sfx.play("overheat", global_position, -4.0)
+	return true
+
+
+func _regen_en(delta: float) -> void:
+	var E: Dictionary = MechData.ENERGY
+	if en_lock > 0.0:
+		en_lock -= delta
+		return
+	if en_delay > 0.0:
+		en_delay -= delta
+		return
+	var r: float = (E.regen_ground if is_on_floor() else E.regen_air) * data.en_regen
+	if lost.has("reactor"):
+		r *= E.reactor_lost_mult
+	en = minf(E.max, en + r * delta)
+
+
+func dash_cost() -> float:
+	return MechData.ENERGY.dash * data.dash_cost
+
+
+func can_dash() -> bool:
+	return dash_lock <= 0.0 and en_lock <= 0.0 and en > 0.0
 
 
 # ---------------------------------------------------------------- utilitaires
@@ -306,6 +332,13 @@ func cam_origin() -> Vector3:
 func aim_point() -> Vector3:
 	if input and input.aim_at != Vector3.INF:
 		return input.aim_at
+	if locked and is_instance_valid(target) and not target.dead and not radar_down():
+		# verrouillé : on vise le point du corps sous le viseur, sinon le centre
+		var o0 := cam_origin()
+		var d0 := aim_dir()
+		var c0 := target.hurt_center()
+		var cl := o0 + d0 * maxf(0.0, (c0 - o0).dot(d0))
+		return cl if cl.distance_to(c0) < 1.6 else c0
 	var o := cam_origin()
 	var d := aim_dir()
 	var far := o + d * 200.0
@@ -333,7 +366,29 @@ func aim_on_target() -> bool:
 
 
 func _update_aim(delta: float) -> void:
-	if input.aim_at != Vector3.INF:
+	if input.lock_pressed:
+		if locked:
+			locked = false
+		elif is_instance_valid(target) and not target.dead and dist_to_target() < 80.0:
+			locked = true
+		game.sfx.play("menu", global_position, -4.0)
+	if locked and (not is_instance_valid(target) or target.dead or dist_to_target() > 90.0):
+		locked = false
+	if locked:
+		# Verrouillé : la visée suit l'adversaire (instable si le radar est HS)
+		var to := target.hurt_center() - cam_origin()
+		var want_yaw := atan2(to.x, to.z)
+		var want_pitch := atan2(to.y, Vector2(to.x, to.z).length())
+		var rate := 14.0
+		if radar_down():
+			rate = 3.0
+			want_yaw += sin(game.tick * 0.07) * 0.12
+		aim_yaw = lerp_angle(aim_yaw, want_yaw, clampf(rate * delta, 0.0, 1.0))
+		aim_pitch = lerpf(aim_pitch, want_pitch, clampf(rate * delta, 0.0, 1.0))
+		# un peu de souris reste possible pour viser une pièce
+		aim_yaw -= input.look.x * 0.3
+		aim_pitch -= input.look.y * 0.3
+	elif input.aim_at != Vector3.INF:
 		# IA : tourne vers le point visé avec une vitesse limitée
 		var to := input.aim_at - (global_position + Vector3.UP * 2.0)
 		var want_yaw := atan2(to.x, to.z)
@@ -355,14 +410,136 @@ func wish_dir() -> Vector3:
 	return (right * input.move.x - fwd * input.move.y).limit_length(1.0)
 
 
+# ---------------------------------------------------------------- collisions maison
+
+func is_on_floor() -> bool:
+	return on_floor_now
+
+
+func is_on_wall() -> bool:
+	return on_wall_now
+
+
+func is_on_wall_only() -> bool:
+	return on_wall_now and not on_floor_now
+
+
+## Déplace le mecha de velocity * delta en glissant sur le décor.
+func _kin_move(delta: float) -> void:
+	var was_floor := on_floor_now
+	on_floor_now = false
+	on_wall_now = false
+	var motion := velocity * delta
+	var n := maxi(1, ceili(motion.length() / 0.35))
+	for i in n:
+		global_position += motion / n
+		_resolve()
+	# Accroche au sol (descente de rampes) si l'on n'a pas sauté
+	if was_floor and not on_floor_now and velocity.y <= 0.0:
+		var keep := global_position
+		global_position.y -= 0.45
+		_resolve()
+		if not on_floor_now:
+			global_position = keep
+	if on_floor_now and velocity.y < 0.0:
+		velocity.y = 0.0
+	_push_other()
+
+
+func _resolve() -> void:
+	if game == null or game.arena == null:
+		return
+	for it in 4:
+		var moved := false
+		for b in game.arena.boxes:
+			var tr: Transform3D = b[0]
+			if global_position.distance_to(tr.origin) > b[2] + BODY_H + 1.0:
+				continue
+			var he: Vector3 = b[1]
+			var inv := tr.affine_inverse()
+			var a := inv * (global_position + Vector3.UP * RADIUS)
+			var c := inv * (global_position + Vector3.UP * (BODY_H - RADIUS))
+			# point de la capsule le plus proche de la boîte (quelques itérations)
+			var p := (a + c) * 0.5
+			var q := p.clamp(-he, he)
+			for k in 3:
+				var ab := c - a
+				var t := clampf((q - a).dot(ab) / ab.length_squared(), 0.0, 1.0)
+				p = a + ab * t
+				q = p.clamp(-he, he)
+			var d := p - q
+			var dist := d.length()
+			if dist >= RADIUS:
+				continue
+			var nl: Vector3
+			var depth: float
+			if dist > 0.0001:
+				nl = d / dist
+				depth = RADIUS - dist
+			else:
+				# centre dans la boîte : sortie par l'axe le moins enfoncé
+				var pen := he - p.abs()
+				if pen.x <= pen.y and pen.x <= pen.z:
+					nl = Vector3(signf(p.x) if p.x != 0.0 else 1.0, 0, 0)
+					depth = pen.x + RADIUS
+				elif pen.y <= pen.z:
+					nl = Vector3(0, signf(p.y) if p.y != 0.0 else 1.0, 0)
+					depth = pen.y + RADIUS
+				else:
+					nl = Vector3(0, 0, signf(p.z) if p.z != 0.0 else 1.0)
+					depth = pen.z + RADIUS
+			var nw := (tr.basis * nl).normalized()
+			moved = true
+			if nw.y > 0.6:
+				# sol (ou rampe) : on remonte à la verticale, sans glisser
+				on_floor_now = true
+				global_position.y += depth / nw.y
+				velocity.y = maxf(velocity.y, 0.0)
+			elif nw.y < -0.6:
+				global_position += nw * depth
+				velocity.y = minf(velocity.y, 0.0)
+			else:
+				var nh := Vector3(nw.x, 0, nw.z).normalized()
+				on_wall_now = true
+				wall_normal = nh
+				global_position += nh * (depth / maxf(Vector3(nw.x, 0, nw.z).length(), 0.3))
+				var vn := velocity.dot(nh)
+				if vn < 0.0:
+					velocity -= nh * vn
+		if not moved:
+			break
+
+
+## Les deux mechas ne se traversent pas.
+func _push_other() -> void:
+	if not is_instance_valid(target) or target.dead or dead:
+		return
+	var d := global_position - target.global_position
+	if absf(d.y) > BODY_H:
+		return
+	d.y = 0.0
+	var dist := d.length()
+	var minl := RADIUS * 2.0
+	if dist >= minl:
+		return
+	var nrm := d / dist if dist > 0.0001 else Vector3(1, 0, 0)
+	var over := minl - dist
+	global_position += nrm * over * 0.5
+	target.global_position -= nrm * over * 0.5
+
+
 func can_act() -> bool:
 	return not dead and stun_t <= 0.0 and game.fighting
 
 
+## Bout du canon, calculé depuis l'état de simulation seul (jamais depuis le
+## modèle animé, qui dépend de l'affichage).
 func muzzle() -> Vector3:
-	if arm_r and is_instance_valid(arm_r) and not lost.has("arm_r"):
-		return arm_r.global_transform * Vector3(0, -muzzle_len, 0)
-	return global_position + Vector3.UP * 1.9 + facing() * 1.0
+	var base := global_position + Vector3.UP * ((1.3 if legless() else 2.3) - 0.0)
+	if lost.has("arm_r"):
+		return base + facing() * 1.0
+	var right := Vector3(cos(yaw), 0, -sin(yaw))
+	return base + right * 0.95 + aim_dir() * muzzle_len
 
 
 # ---------------------------------------------------------------- dégâts
@@ -387,7 +564,8 @@ func perfect_parry(from: Mech, at: Vector3) -> void:
 	parried = true
 	riposte_t = 1.6
 	invuln = maxf(invuln, 0.2)
-	dashes = mini(dashes + 1, data.dashes)
+	en = minf(MechData.ENERGY.max, en + 25.0)
+	en_lock = 0.0
 	parry_cd = 0.0
 	game.hitstop(0.16)
 	game.shake_at(at, 0.5)
@@ -496,7 +674,7 @@ func _pick_part(at: Vector3, dir: Vector3) -> String:
 		for k in MechData.PARTS:
 			if not lost.has(k):
 				alive.append(k)
-		p = alive.pick_random() if alive.size() > 0 else "torso"
+		p = alive[game.rng.randi() % alive.size()] if alive.size() > 0 else "torso"
 	else:
 		var local := (at - global_position).rotated(Vector3.UP, -yaw)
 		var h := local.y + (1.1 if legless() else 0.0)
@@ -518,14 +696,14 @@ func _pick_part(at: Vector3, dir: Vector3) -> String:
 
 ## Point d'impact au hasard sur le corps (corps à corps).
 func random_hit_point(high := false) -> Vector3:
-	var local := Vector3(randf_range(-1.0, 1.0), randf_range(1.5 if high else 0.6, 2.8), 0.3)
+	var local := Vector3(game.rng.randf_range(-1.0, 1.0), game.rng.randf_range(1.5 if high else 0.6, 2.8), 0.3)
 	if legless():
 		local.y -= 1.1
 	return global_position + local.rotated(Vector3.UP, yaw)
 
 
 func apply_effect(t: Mech, strength: float) -> void:
-	if not is_instance_valid(t) or t.dead or randf() > strength:
+	if not is_instance_valid(t) or t.dead or game.rng.randf() > strength:
 		return
 	match id:
 		"bio": t.poison = maxf(t.poison, 2.5)
@@ -551,7 +729,7 @@ func _break(part: String, knock: Vector3) -> void:
 			if st:
 				MechModel.blade(st, self, id == "bio")
 		"reactor":
-			energy = 50.0
+			pass # la recharge d'énergie est divisée par deux (voir _regen_en)
 		"leg_l", "leg_r":
 			if legless():
 				game.part_event(self, "legless")
@@ -664,10 +842,12 @@ static func _local_aabb(node: Node3D) -> AABB:
 # ---------------------------------------------------------------- boucle
 
 func _physics_process(delta: float) -> void:
-	if game == null:
+	if game == null or game.frozen():
 		return
 	if game.fighting and not dead:
 		input.poll(delta)
+		if game.recording:
+			game.record_input(player_index, input)
 		_update_aim(delta)
 	else:
 		input.move = Vector2.ZERO
@@ -676,11 +856,13 @@ func _physics_process(delta: float) -> void:
 		input.melee_pressed = false
 		input.special_pressed = false
 		input.parry_pressed = false
+		input.lock_pressed = false
 		input.shoot_held = false
 		input.slide_held = false
 		input.slide_pressed = false
 
 	_timers(delta)
+	_update_yaw(delta)
 	var on_floor := is_on_floor()
 	if on_floor:
 		coyote = COYOTE
@@ -692,13 +874,13 @@ func _physics_process(delta: float) -> void:
 
 	# Dégagement : un dash (ou une parade) casse l'étourdissement d'un coup normal
 	if stun_t > 0.0 and not hard_stun and not dead and game.fighting and state_t > 0.0:
-		if input.dash_pressed and dashes > 0 and dash_lock <= 0.0:
+		if input.dash_pressed and can_dash() and spend(dash_cost()):
 			stun_t = 0.0
 			invuln = maxf(invuln, 0.25)
 			game.fx.ring(hurt_center(), 2.0, data.glow, 0.2)
 			_set_state("move")
 			_start_dash(wish_dir())
-		elif input.parry_pressed and parry_cd <= 0.0:
+		elif input.parry_pressed and parry_cd <= 0.0 and spend(MechData.ENERGY.parry):
 			stun_t = 0.0
 			_set_state("parry")
 			parried = false
@@ -722,7 +904,7 @@ func _physics_process(delta: float) -> void:
 		_weapons()
 	if flame_t > 0.0:
 		_flame(delta)
-	move_and_slide()
+	_kin_move(delta)
 
 	var now_floor := is_on_floor()
 	if now_floor and not was_on_floor:
@@ -741,7 +923,7 @@ func _physics_process(delta: float) -> void:
 		fall_speed = maxf(0.0, -velocity.y)
 	was_on_floor = now_floor
 	if now_floor:
-		boost = minf(100.0, boost + 55.0 * delta)
+		pass
 	if global_position.y < -25.0:
 		global_position = Vector3(0, 6, 0)
 		velocity = Vector3.ZERO
@@ -773,15 +955,9 @@ func _timers(delta: float) -> void:
 	since_hit += delta
 	flash = maxf(0.0, flash - delta * 6.0)
 	recoil = maxf(0.0, recoil - delta * 4.0)
-	if dashes < data.dashes:
-		dash_cd += delta * (0.55 if lost.has("reactor") else 1.0)
-		if dash_cd >= DASH_RECHARGE:
-			dash_cd = 0.0
-			dashes += 1
+	_regen_en(delta)
 	if dead:
 		return
-	if lost.has("reactor"):
-		energy = minf(100.0, energy + 9.0 * delta)
 	if poison > 0.0:
 		poison -= delta
 		hp -= 13.0 * delta
@@ -851,16 +1027,16 @@ func _st_move(delta: float, on_floor: bool) -> void:
 	var legs := legs_lost()
 	# Propulseurs dorsaux : maintenir saut en l'air (après les sauts) pour planer
 	boosting = false
-	if not on_floor and input.jump_held and air_jumps == 0 and jump_buffer <= 0.0 and velocity.y < 2.0 and boost > 0.0 and not lost.has("reactor"):
+	if not on_floor and input.jump_held and air_jumps == 0 and jump_buffer <= 0.0 and velocity.y < 2.0 and en > 0.0 and en_lock <= 0.0:
 		boosting = true
-		boost = maxf(0.0, boost - BOOST_DRAIN * delta)
+		spend(MechData.ENERGY.boost_per_s * delta)
 		velocity.y = move_toward(velocity.y, 1.5, 70.0 * delta)
 		if randf() < 0.8:
 			var back := global_position + Vector3.UP * 2.0 - facing() * 0.8
 			game.fx.stream(back, Vector3(randf_range(-1, 1), -12.0, randf_range(-1, 1)), data.glow, 0.35, 0.25)
 		if randf() < 0.15:
 			game.sfx.play("dash", global_position, -14.0)
-	if input.parry_pressed and parry_cd <= 0.0:
+	if input.parry_pressed and parry_cd <= 0.0 and spend(MechData.ENERGY.parry):
 		_set_state("parry")
 		parried = false
 		game.sfx.play("clack", global_position)
@@ -868,9 +1044,7 @@ func _st_move(delta: float, on_floor: bool) -> void:
 	if jump_buffer > 0.0:
 		if legs >= 2:
 			# Plus de jambes : bond aux propulseurs (coûte un dash ou de l'énergie)
-			if (on_floor or coyote > 0.0) and dashes > 0 and spend(20.0):
-				dashes -= 1
-				dash_cd = 0.0
+			if (on_floor or coyote > 0.0) and can_dash() and spend(dash_cost()):
 				velocity = wish * 14.0 + Vector3.UP * data.jump * 0.75
 				jump_buffer = 0.0
 				game.fx.burst(global_position + Vector3.UP * 0.5, data.glow, 12, 6.0, 0.3, 0.3)
@@ -879,7 +1053,7 @@ func _st_move(delta: float, on_floor: bool) -> void:
 			_jump(1.0 if legs == 0 else 0.75)
 		elif is_on_wall_only() and wall_jumps > 0 and legs == 0:
 			wall_jumps -= 1
-			var n := get_wall_normal()
+			var n := wall_normal
 			n.y = 0
 			velocity = n.normalized() * 13.0 + wish * 4.0
 			velocity.y = data.jump * 1.0
@@ -896,7 +1070,7 @@ func _st_move(delta: float, on_floor: bool) -> void:
 			game.fx.ring(global_position, 1.6, data.glow, 0.25)
 			game.sfx.play("jump", global_position)
 	# Dash (les propulseurs marchent même sans jambes)
-	if input.dash_pressed and dashes > 0 and dash_lock <= 0.0 and spend(30.0):
+	if input.dash_pressed and can_dash() and spend(dash_cost()):
 		_start_dash(wish)
 		return
 	# Glissade / plongeon
@@ -926,7 +1100,7 @@ func _st_move(delta: float, on_floor: bool) -> void:
 		_start_melee("stab")
 		return
 	if input.special_pressed and special_cd <= 0.0 and overheat <= 0.0 and jam_t <= 0.0:
-		if spend(60.0):
+		if spend(MechData.ENERGY.special):
 			_special()
 
 
@@ -944,9 +1118,7 @@ func _height_above_ground() -> float:
 
 
 func _start_dash(wish: Vector3) -> void:
-	dashes -= 1
-	dash_cd = 0.0
-	var side := aim_flat().cross(Vector3.UP) * (1.0 if randf() < 0.5 else -1.0)
+	var side := aim_flat().cross(Vector3.UP) * (1.0 if game.rng.randf() < 0.5 else -1.0)
 	dash_dir = (wish if wish.length() > 0.2 else side).normalized()
 	invuln = 0.13
 	_set_state("dash")
@@ -1004,7 +1176,7 @@ func _st_slide(delta: float, on_floor: bool) -> void:
 		_jump(0.88)
 		_set_state("move")
 		return
-	if input.dash_pressed and dashes > 0 and dash_lock <= 0.0 and spend(30.0):
+	if input.dash_pressed and can_dash() and spend(dash_cost()):
 		_start_dash(wish)
 		return
 	if input.melee_pressed:
@@ -1067,7 +1239,7 @@ func _st_melee(delta: float, on_floor: bool) -> void:
 		_melee_check(d, rng)
 	if input.melee_pressed and state_t > 0.08 and melee_kind == "normal":
 		combo_queued = true
-	if input.dash_pressed and dashes > 0 and dash_lock <= 0.0 and state_t > 0.12 and spend(30.0):
+	if input.dash_pressed and can_dash() and state_t > 0.12 and spend(dash_cost()):
 		_start_dash(wish_dir())
 		return
 	if state_t >= dur * (0.62 if combo_queued else 1.0):
@@ -1157,14 +1329,11 @@ func _weapons() -> void:
 		return
 	if cls == "recon" and get_tree().get_nodes_in_group("drone").size() >= 4:
 		return
-	if not spend(1.5 if cls == "heavy" else 6.0):
-		shot_cd = 0.3
-		return
 	var mz := muzzle()
 	var aim := aim_point()
 	if radar_down():
 		# Radar perturbé : la visée part dans les choux
-		aim += Vector3(randf_range(-1.8, 1.8), randf_range(-1.2, 1.2), randf_range(-1.8, 1.8))
+		aim += Vector3(game.rng.randf_range(-1.8, 1.8), game.rng.randf_range(-1.2, 1.2), game.rng.randf_range(-1.8, 1.8))
 	var dir := (aim - mz).normalized()
 	match cls:
 		"assault":
@@ -1188,7 +1357,7 @@ func _weapons() -> void:
 		"artillery":
 			var top := global_position + Vector3.UP * 3.2 - facing() * 0.4
 			for i in 3:
-				var goal := aim + Vector3(randf_range(-2.5, 2.5), 0, randf_range(-2.5, 2.5))
+				var goal := aim + Vector3(game.rng.randf_range(-2.5, 2.5), 0, game.rng.randf_range(-2.5, 2.5))
 				goal.y = target.global_position.y + 0.3
 				var flat := goal - top
 				var dy := flat.y
@@ -1196,7 +1365,7 @@ func _weapons() -> void:
 				var t := 1.15 + flat.length() * 0.018 + i * 0.12
 				var v := flat / t
 				v.y = (dy + 0.5 * 30.0 * t * t) / t
-				_spawn("mortar", top + Vector3(randf_range(-0.3, 0.3), 0, 0), v, 48.0)
+				_spawn("mortar", top + Vector3(game.rng.randf_range(-0.3, 0.3), 0, 0), v, 48.0)
 			game.sfx.play("boom", top, -4.0)
 			mz = top
 	shot_cd = data.shot_cd
@@ -1220,7 +1389,7 @@ func _weapons() -> void:
 
 
 func _spread(s: float) -> Vector3:
-	return Vector3(randf_range(-1, 1), randf_range(-1, 1), randf_range(-1, 1)) * s
+	return Vector3(game.rng.randf_range(-1, 1), game.rng.randf_range(-1, 1), game.rng.randf_range(-1, 1)) * s
 
 
 func _add_heat(v: float) -> void:
@@ -1289,7 +1458,7 @@ func _flame(delta: float) -> void:
 	var dir := aim_dir()
 	var src := global_position + Vector3.UP * 1.9 + aim_flat() * 1.3
 	for i in 3:
-		var v := (dir + _spread(0.18) + Vector3.UP * 0.05).normalized() * randf_range(14.0, 20.0)
+		var v := (dir + Vector3(randf_range(-1, 1), randf_range(-1, 1), randf_range(-1, 1)) * 0.18 + Vector3.UP * 0.05).normalized() * randf_range(14.0, 20.0)
 		game.fx.stream(src, v, Color(1.0, randf_range(0.3, 0.7), 0.1), 0.45, 0.5)
 	if randf() < 0.3:
 		game.sfx.play("slide", src, -8.0)
@@ -1303,17 +1472,23 @@ func _flame(delta: float) -> void:
 
 # ---------------------------------------------------------------- animation
 
-func _process(delta: float) -> void:
-	if model == null:
-		return
-	if game and not dead:
-		_leak(delta)
+## Orientation du châssis (simulation : sert aux parades et au corps à corps).
+func _update_yaw(delta: float) -> void:
 	var want := aim_yaw
 	if look_dir != Vector3.ZERO:
 		want = atan2(look_dir.x, look_dir.z)
 	if radar_down() and look_dir == Vector3.ZERO:
-		want += sin(Time.get_ticks_msec() * 0.004) * 0.25
+		want += sin(game.tick * 0.067) * 0.25
 	yaw = lerp_angle(yaw, want, clampf(16.0 / mass * delta, 0.0, 1.0))
+
+
+func _process(delta: float) -> void:
+	if model == null:
+		return
+	if game and game.frozen():
+		return
+	if game and not dead:
+		_leak(delta)
 	var h := Vector3(velocity.x, 0, velocity.z)
 	var local := h.rotated(Vector3.UP, -yaw)
 	var spd := h.length()

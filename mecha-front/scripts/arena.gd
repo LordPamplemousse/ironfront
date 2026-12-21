@@ -5,6 +5,10 @@ extends Node3D
 
 const SIZE := 72.0
 var spawns := [Vector3(0, 1, 24), Vector3(0, 1, -24)]
+## Collisions du décor pour la simulation des mechas : boîtes orientées
+## [transform, demi-tailles, rayon englobant]. Les rayons (tirs, visée) utilisent
+## toujours les StaticBody de Godot, qui ne bougent jamais.
+var boxes := []
 
 
 func _ready() -> void:
@@ -106,6 +110,7 @@ func _collider(pos: Vector3, size: Vector3, rot := Vector3.ZERO) -> void:
 	add_child(sb)
 	sb.position = pos
 	sb.rotation_degrees = rot
+	boxes.append([sb.transform, size * 0.5, (size * 0.5).length()])
 
 
 func _block(pos: Vector3, size: Vector3, mat: Material) -> void:

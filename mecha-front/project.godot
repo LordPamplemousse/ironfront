@@ -22,7 +22,7 @@ theme/default_font_antialiasing=1
 
 [physics]
 
-common/physics_ticks_per_second=120
+common/physics_ticks_per_second=60
 
 [rendering]
 

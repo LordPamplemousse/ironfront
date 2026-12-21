@@ -131,6 +131,8 @@ func clear() -> void:
 
 
 func _process(delta: float) -> void:
+	if get_parent().get_parent().has_method("frozen") and get_parent().get_parent().frozen():
+		return
 	for i in range(parts.size() - 1, -1, -1):
 		var p = parts[i]
 		var mi: MeshInstance3D = p[0]
