@@ -1,0 +1,120 @@
+class_name AIInput
+extends PlayerInput
+## Pilote IA : straffe, garde sa distance préférée, esquive les tirs
+## (dash, glissade, saut), enchaîne au corps à corps et place sa spéciale.
+
+var me: Mech
+var level := 0.6 # 0 = facile, 1 = difficile
+var strafe := 1.0
+var strafe_t := 0.0
+var think_t := 0.0
+var melee_t := 0.0
+var jump_t := 1.0
+var dodge_cd := 0.0
+var want_move := Vector2.ZERO
+var want_shoot := false
+
+
+func poll(delta: float) -> void:
+	jump_pressed = false
+	dash_pressed = false
+	slide_pressed = false
+	melee_pressed = false
+	special_pressed = false
+	slide_held = false
+	jump_held = false
+	if me == null or not is_instance_valid(me.target):
+		move = Vector2.ZERO
+		shoot_held = false
+		return
+	var t := me.target
+	var d := me.dist_to_target()
+	var pref: float = me.data.pref_range
+	strafe_t -= delta
+	think_t -= delta
+	melee_t -= delta
+	jump_t -= delta
+	dodge_cd -= delta
+
+	if strafe_t <= 0.0 or me.is_on_wall():
+		strafe = -strafe if randf() < 0.7 else strafe
+		strafe_t = randf_range(0.7, 2.0)
+		if me.is_on_wall() and randf() < 0.5:
+			jump_pressed = true
+
+	if think_t <= 0.0:
+		think_t = lerpf(0.35, 0.1, level)
+		var aggressive := t.stun_t > 0.0 or (me.id == "bio" and me.hp > me.max_hp * 0.4) or t.hp < t.max_hp * 0.2
+		var goal := pref * (0.5 if aggressive else 1.0)
+		var fwd := 0.0
+		if d > goal + 2.5:
+			fwd = -1.0
+		elif d < goal - 2.5:
+			fwd = 1.0
+		want_move = Vector2(strafe * (0.4 if fwd < 0 and d > 20.0 else 1.0), fwd).normalized()
+		# tir seulement si l'ennemi est visible
+		var q := PhysicsRayQueryParameters3D.create(me.global_position + Vector3.UP * 1.8, t.hurt_center(), 1)
+		var los := me.get_world_3d().direct_space_state.intersect_ray(q).is_empty()
+		want_shoot = los and d < 45.0 and randf() < lerpf(0.55, 0.95, level)
+		if me.id == "therm" and me.heat > 80.0 and randf() < level:
+			want_shoot = false
+		# Gros écart : on fonce au dash
+		if d > pref + 12.0 and me.dashes > 1 and randf() < 0.3 * level:
+			dash_pressed = true
+			want_move = Vector2(0, -1)
+		# Spéciale
+		if me.special_cd <= 0.0 and los:
+			match me.id:
+				"bio":
+					special_pressed = d > 7.0 and d < 20.0 and randf() < 0.5
+				"elec":
+					special_pressed = d < 8.5 and randf() < 0.6
+				"therm":
+					special_pressed = d > 5.0 and d < 16.0 and me.heat < 70.0 and randf() < 0.4
+	move = want_move
+	shoot_held = want_shoot
+
+	# Corps à corps
+	if d < me.data.melee_range + 2.5 and melee_t <= 0.0:
+		melee_pressed = true
+		melee_t = lerpf(0.4, 0.16, level)
+	elif t.stun_t > 0.25 and d < 10.0 and melee_t <= 0.0 and randf() < level:
+		melee_pressed = true # punir à l'élan
+		melee_t = 0.3
+	# Plongeon-écrasement depuis les airs
+	if not me.is_on_floor() and d < 6.0 and me.global_position.y > t.global_position.y + 3.0 and randf() < 0.1:
+		melee_pressed = true
+
+	# Esquive des projectiles et des attaques
+	if dodge_cd <= 0.0:
+		var danger := false
+		for p in me.get_tree().get_nodes_in_group("projectile"):
+			if p.shooter == t:
+				var to_me: Vector3 = me.hurt_center() - p.global_position
+				if to_me.length() < 10.0 + p.vel.length() * 0.12 and p.vel.normalized().dot(to_me.normalized()) > 0.85:
+					danger = true
+					break
+		if t.state in ["melee", "charge"] and d < 6.0:
+			danger = true
+		if danger:
+			dodge_cd = lerpf(0.9, 0.3, level)
+			if randf() < lerpf(0.25, 0.8, level):
+				var r := randf()
+				if r < 0.5 and me.dashes > 0:
+					move = Vector2(strafe, 0.3 if d < 6.0 else 0.0)
+					dash_pressed = true
+				elif r < 0.75 and me.is_on_floor():
+					move = Vector2(strafe, 0)
+					slide_pressed = true
+					slide_held = true
+				else:
+					jump_pressed = true
+	# Sauts « nerveux » aléatoires
+	if jump_t <= 0.0:
+		jump_t = randf_range(1.0, 3.5)
+		jump_pressed = true
+	if not me.is_on_floor() and me.velocity.y < 0.0 and randf() < 0.02:
+		jump_pressed = true
+	jump_held = jump_pressed
+	if me.state == "slide":
+		slide_held = randf() < 0.8

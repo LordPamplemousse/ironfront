@@ -1,0 +1,210 @@
+class_name PS1
+## Outils « look PS1 » : shader (vertex snapping, textures affines,
+## éclairage Gouraud par sommet, brouillard, tramage 15 bits) et
+## construction de pièces low-poly.
+
+const SHADER_CODE := """
+shader_type spatial;
+render_mode unshaded, cull_back, depth_draw_opaque;
+
+uniform vec4 albedo : source_color = vec4(1.0);
+uniform sampler2D tex : source_color, filter_nearest, repeat_enable;
+uniform float uv_scale = 1.0;
+uniform float emission = 0.0;
+uniform vec4 flash_color : source_color = vec4(1.0, 1.0, 1.0, 0.0);
+uniform vec2 snap_res = vec2(240.0, 135.0);
+uniform vec3 fog_color : source_color = vec3(0.16, 0.08, 0.12);
+uniform float fog_near = 18.0;
+uniform float fog_far = 75.0;
+
+varying vec3 affine_uv;
+varying vec3 light_col;
+varying float fog_k;
+
+void vertex() {
+	vec4 clip = PROJECTION_MATRIX * MODELVIEW_MATRIX * vec4(VERTEX, 1.0);
+	// Vertex snapping : les sommets « tremblent » sur une grille basse résolution.
+	clip.xyz /= clip.w;
+	clip.xy = floor(clip.xy * snap_res + 0.5) / snap_res;
+	clip.xyz *= clip.w;
+	POSITION = clip;
+	// Textures affines (pas de correction de perspective, comme la PS1).
+	affine_uv = vec3(UV * uv_scale * clip.w, clip.w);
+	// Éclairage Gouraud par sommet.
+	vec3 n = normalize((MODEL_MATRIX * vec4(NORMAL, 0.0)).xyz);
+	vec3 sun = normalize(vec3(0.45, 0.8, 0.35));
+	float d = max(dot(n, sun), 0.0);
+	float rim = max(dot(n, normalize(vec3(-0.6, 0.2, -0.7))), 0.0);
+	light_col = vec3(0.32, 0.27, 0.36) + vec3(1.0, 0.86, 0.7) * d * 0.85 + vec3(0.25, 0.3, 0.55) * rim * 0.5;
+	light_col = mix(light_col, vec3(1.0), clamp(emission, 0.0, 1.0));
+	float dist = length((MODELVIEW_MATRIX * vec4(VERTEX, 1.0)).xyz);
+	fog_k = clamp((dist - fog_near) / (fog_far - fog_near), 0.0, 1.0);
+}
+
+float bayer(vec2 p) {
+	int x = int(mod(p.x, 4.0));
+	int y = int(mod(p.y, 4.0));
+	int i = x + y * 4;
+	float m[16] = float[](0.0, 8.0, 2.0, 10.0, 12.0, 4.0, 14.0, 6.0, 3.0, 11.0, 1.0, 9.0, 15.0, 7.0, 13.0, 5.0);
+	return m[i] / 16.0 - 0.5;
+}
+
+void fragment() {
+	vec2 uv = affine_uv.xy / affine_uv.z;
+	vec3 c = texture(tex, uv).rgb * albedo.rgb * light_col;
+	c += albedo.rgb * max(emission - 1.0, 0.0);
+	c = mix(c, fog_color, fog_k);
+	c = mix(c, flash_color.rgb, flash_color.a);
+	// Couleurs 15 bits + tramage ordonné.
+	c += bayer(FRAGCOORD.xy) / 31.0;
+	c = floor(clamp(c, 0.0, 1.0) * 31.0 + 0.5) / 31.0;
+	ALBEDO = c;
+}
+"""
+
+const FX_SHADER_CODE := """
+shader_type spatial;
+render_mode unshaded, blend_add, cull_disabled, depth_draw_never, shadows_disabled;
+uniform vec4 albedo : source_color = vec4(1.0);
+uniform vec2 snap_res = vec2(240.0, 135.0);
+void vertex() {
+	vec4 clip = PROJECTION_MATRIX * MODELVIEW_MATRIX * vec4(VERTEX, 1.0);
+	clip.xyz /= clip.w;
+	clip.xy = floor(clip.xy * snap_res + 0.5) / snap_res;
+	clip.xyz *= clip.w;
+	POSITION = clip;
+}
+void fragment() {
+	ALBEDO = albedo.rgb * albedo.a;
+}
+"""
+
+static var _shader: Shader
+static var _fx_shader: Shader
+static var _textures := {}
+
+
+static func shader() -> Shader:
+	if _shader == null:
+		_shader = Shader.new()
+		_shader.code = SHADER_CODE
+	return _shader
+
+
+static func fx_shader() -> Shader:
+	if _fx_shader == null:
+		_fx_shader = Shader.new()
+		_fx_shader.code = FX_SHADER_CODE
+	return _fx_shader
+
+
+## Petites textures 16x16 générées à la volée, filtrées au plus proche.
+static func texture(kind: String) -> Texture2D:
+	if _textures.has(kind):
+		return _textures[kind]
+	var s := 16
+	var img := Image.create(s, s, false, Image.FORMAT_RGB8)
+	var rng := RandomNumberGenerator.new()
+	rng.seed = hash(kind)
+	for y in s:
+		for x in s:
+			var v := 1.0
+			match kind:
+				"metal":
+					v = 0.82 + rng.randf() * 0.12
+					if x == 0 or y == 0:
+						v = 0.6
+					if (x == 3 or x == 12) and (y == 3 or y == 12):
+						v = 1.0
+				"panel":
+					v = 0.8 + rng.randf() * 0.1
+					if x == 0 or y == 0 or x == 8:
+						v = 0.55
+					if y > 11 and (x + y) % 4 < 2:
+						v = 0.68
+				"flesh":
+					var n := sin(x * 0.9 + rng.randf()) * cos(y * 0.7) * 0.15
+					v = 0.78 + n + rng.randf() * 0.1
+					if (x * 7 + y * 3) % 11 == 0:
+						v = 0.55
+				"floor":
+					v = 0.75 + rng.randf() * 0.1
+					if x == 0 or y == 0:
+						v = 0.45
+					if x == 15 or y == 15:
+						v = 0.95
+					if (x > 5 and x < 10) and (y > 5 and y < 10):
+						v -= 0.08
+				"concrete":
+					v = 0.7 + rng.randf() * 0.25
+					if rng.randf() < 0.06:
+						v = 0.45
+				"hazard":
+					v = 1.0 if ((x + y) / 4) % 2 == 0 else 0.2
+				_:
+					v = 1.0
+			img.set_pixel(x, y, Color(v, v, v))
+	var t := ImageTexture.create_from_image(img)
+	_textures[kind] = t
+	return t
+
+
+static func material(col: Color, tex_kind := "metal", emission := 0.0, uv_scale := 1.0) -> ShaderMaterial:
+	var m := ShaderMaterial.new()
+	m.shader = shader()
+	m.set_shader_parameter("albedo", col)
+	m.set_shader_parameter("tex", texture(tex_kind))
+	m.set_shader_parameter("emission", emission)
+	m.set_shader_parameter("uv_scale", uv_scale)
+	return m
+
+
+static func fx_material(col: Color) -> ShaderMaterial:
+	var m := ShaderMaterial.new()
+	m.shader = fx_shader()
+	m.set_shader_parameter("albedo", col)
+	return m
+
+
+## Ajoute une pièce (boîte, cylindre, sphère, prisme) à un nœud parent.
+static func part(parent: Node3D, kind: String, size: Vector3, pos: Vector3, mat: Material, rot := Vector3.ZERO) -> MeshInstance3D:
+	var mi := MeshInstance3D.new()
+	var mesh: PrimitiveMesh
+	match kind:
+		"box":
+			var b := BoxMesh.new()
+			b.size = size
+			mesh = b
+		"cyl":
+			var c := CylinderMesh.new()
+			c.top_radius = size.x
+			c.bottom_radius = size.z if size.z > 0.0 else size.x
+			c.height = size.y
+			c.radial_segments = 7
+			c.rings = 1
+			mesh = c
+		"sphere":
+			var sp := SphereMesh.new()
+			sp.radius = size.x
+			sp.height = size.y
+			sp.radial_segments = 8
+			sp.rings = 5
+			mesh = sp
+		"prism":
+			var p := PrismMesh.new()
+			p.size = size
+			mesh = p
+	mesh.material = mat
+	mi.mesh = mesh
+	mi.position = pos
+	mi.rotation_degrees = rot
+	mi.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+	parent.add_child(mi)
+	return mi
+
+
+static func pivot(parent: Node3D, pos: Vector3) -> Node3D:
+	var n := Node3D.new()
+	n.position = pos
+	parent.add_child(n)
+	return n
