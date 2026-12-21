@@ -130,10 +130,15 @@ var music: AudioStreamPlayer
 ## Musique du jeu, en boucle (lue directement depuis le fichier MP3).
 func _start_music() -> void:
 	var path := "res://audio/music.mp3"
-	if not FileAccess.file_exists(path):
+	var st: AudioStreamMP3 = null
+	if ResourceLoader.exists(path):
+		# version exportée : le MP3 est une ressource importée
+		st = load(path) as AudioStreamMP3
+	if st == null and FileAccess.file_exists(path):
+		st = AudioStreamMP3.new()
+		st.data = FileAccess.get_file_as_bytes(path)
+	if st == null:
 		return
-	var st := AudioStreamMP3.new()
-	st.data = FileAccess.get_file_as_bytes(path)
 	st.loop = true
 	music = AudioStreamPlayer.new()
 	music.stream = st
