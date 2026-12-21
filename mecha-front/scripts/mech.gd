@@ -19,7 +19,7 @@ const PART_DMG := 1.5 # les pièces cassent avant que le mecha ne meure
 
 var game
 var id := "" # famille : bio, elec, therm
-var cls := "" # classe : assault, vanguard, sniper, heavy, recon, artillery
+var cls := "" # classe : brawler, gunner, striker (et les anciennes, pour plus tard)
 var data: Dictionary
 var player_index := 0
 # Collisions maison
@@ -87,6 +87,17 @@ var fall_speed := 0.0
 var squash := 0.0
 var step_phase := 0.0
 var lunge := false
+# Phase 1 : attaque lourde / chargée, projection, garde, arme secondaire
+var heavy_charge := 0.0
+var heavy_charging := false
+var heavy_strike := -1.0
+var heavy_landed := false
+var throw_ok := false
+var held_by: Mech = null
+var sec_cd := 0.0
+var ds_dir := Vector3.ZERO
+var ds_hit := false
+var guarding := false
 
 # Pièces
 var part_hp := {}
@@ -165,6 +176,10 @@ func reset_round(pos: Vector3, face: Vector3) -> void:
 	frenzy_t = 0.0
 	flame_t = 0.0
 	special_cd = 2.0
+	sec_cd = 1.0
+	held_by = null
+	guarding = false
+	heavy_charging = false
 	shot_cd = 0.0
 	combo = 0
 	since_hit = 99.0
@@ -514,6 +529,8 @@ func _resolve() -> void:
 func _push_other() -> void:
 	if not is_instance_valid(target) or target.dead or dead:
 		return
+	if state == "dashstrike" or target.state == "dashstrike" or held_by or target.held_by:
+		return # on traverse (dash-tranchant), ou on tient l'autre (projection)
 	var d := global_position - target.global_position
 	if absf(d.y) > BODY_H:
 		return
@@ -554,9 +571,7 @@ func parry_state(from: Mech) -> int:
 		return 0 # dans le dos : pas de parade
 	if state_t <= PARRY_PERFECT:
 		return 1
-	if state_t <= PARRY_TIME - 0.1:
-		return 2
-	return 0
+	return 2 # garde : tant que la parade est maintenue
 
 
 ## Parade parfaite : l'attaquant au corps à corps est sonné, longtemps.
@@ -574,7 +589,7 @@ func perfect_parry(from: Mech, at: Vector3) -> void:
 	game.fx.burst(at, Color(1, 1, 0.85), 18, 14.0, 0.25, 0.25)
 	game.sfx.play("parry", at)
 	game.parry_event(self, from)
-	if from and from.state in ["melee", "slam"]:
+	if from and from.state in MELEE_STATES:
 		from.staggered(self)
 
 
@@ -590,19 +605,39 @@ func staggered(by: Mech) -> void:
 	game.sfx.play("stagger", global_position)
 
 
-func take_hit(dmg: float, knock: Vector3, stun: float, from: Mech, at := Vector3.INF, dir := Vector3.ZERO) -> bool:
+const MELEE_STATES := ["melee", "slam", "heavy", "throw", "dashstrike"]
+
+
+## kind : "" (normal), "heavy" / "charged" (brise la garde), "throw"
+## (projection : ignore parade et garde), "hook" (grappin).
+func take_hit(dmg: float, knock: Vector3, stun: float, from: Mech, at := Vector3.INF, dir := Vector3.ZERO, kind := "") -> bool:
 	if dead or invuln > 0.0:
 		return false
-	match parry_state(from):
+	var C: Dictionary = MechData.COMBAT
+	var broken := false
+	var ps := 0 if kind == "throw" else parry_state(from)
+	match ps:
 		1:
 			perfect_parry(from, hurt_center() + facing() * 0.8)
 			return false
 		2:
-			dmg *= 0.5
-			knock *= 0.3
-			stun = 0.0
-			game.fx.burst(hurt_center() + facing() * 0.8, Color(0.9, 0.9, 1.0), 6, 7.0, 0.15, 0.2)
-			game.sfx.play("guard", global_position)
+			var gp := hurt_center() + facing() * 0.8
+			if kind in ["heavy", "charged"] or not spend(MechData.ENERGY.guard_hit + dmg * 0.1):
+				# Garde brisée : un coup lourd (ou plus d'énergie) ouvre la défense
+				broken = true
+				dmg *= 0.7
+				stun = C.guard_break_stun
+				_set_state("move")
+				game.fx.burst(gp, Color(1, 0.4, 0.2), 14, 10.0, 0.2, 0.3)
+				game.fx.ring(gp, 2.5, Color(1, 0.5, 0.2), 0.25)
+				game.sfx.play("stagger", global_position)
+				game.part_event(self, "guard_break")
+			else:
+				dmg *= C.guard_mult
+				knock *= 0.3
+				stun = 0.0
+				game.fx.burst(gp, Color(0.9, 0.9, 1.0), 6, 7.0, 0.15, 0.2)
+				game.sfx.play("guard", global_position)
 	# Parade au bouclier (Vanguard) : seulement de face
 	if blocking and from and not lost.has("arm_r"):
 		var to_from := from.global_position - global_position
@@ -624,9 +659,10 @@ func take_hit(dmg: float, knock: Vector3, stun: float, from: Mech, at := Vector3
 	if dir != Vector3.ZERO:
 		hit_side = clampf(dir.rotated(Vector3.UP, -yaw).x, -1.0, 1.0)
 	var part := _pick_part(at, dir)
+	var pm: float = {"heavy": 1.4, "charged": 1.8, "throw": 1.3}.get(kind, 1.0)
 	if not blocking or part == "arm_r":
-		part_hp[part] -= dmg * PART_DMG
-	if from and from.state in ["melee", "slam"]:
+		part_hp[part] -= dmg * PART_DMG * pm
+	if from and from.state in MELEE_STATES:
 		var ls: float = from.data.lifesteal + (0.3 if from.frenzy_t > 0.0 else 0.0)
 		if ls > 0.0:
 			from.hp = minf(from.max_hp, from.hp + dmg * ls)
@@ -634,7 +670,7 @@ func take_hit(dmg: float, knock: Vector3, stun: float, from: Mech, at := Vector3
 		knock *= 0.3
 	# Coups de mêlée reçus à la suite : l'étourdissement diminue, puis au 3e
 	# coup le mecha encaisse sans être sonné (« armure ») et est repoussé.
-	if from and from.state in ["melee", "slam"]:
+	if from and from.state in MELEE_STATES and not broken and kind != "throw":
 		chain_hits = chain_hits + 1 if chain_t > 0.0 else 1
 		chain_t = 1.1
 		stun *= pow(0.55, chain_hits - 1)
@@ -644,14 +680,14 @@ func take_hit(dmg: float, knock: Vector3, stun: float, from: Mech, at := Vector3
 			stun_immune = 0.9
 			chain_hits = 0
 			game.fx.ring(hurt_center(), 2.5, Color(1, 1, 1), 0.2)
-	if stun_immune > 0.0:
+	if stun_immune > 0.0 and not broken and kind != "throw":
 		stun = 0.0
 	if knock != Vector3.ZERO:
 		velocity = knock
 	if stun > 0.0:
-		hard_stun = false
+		hard_stun = broken or kind == "throw"
 		stun_t = maxf(stun_t, stun)
-		if state in ["melee", "dash", "slide", "slam"]:
+		if state in ["melee", "dash", "slide", "slam", "heavy", "throw", "parry", "dashstrike"]:
 			state = "move"
 		combo = 0
 	game.on_hit(self, dmg)
@@ -801,6 +837,7 @@ func _leak_color() -> Color:
 	match id:
 		"bio": return Color(0.45, 0.9, 0.15)
 		"elec": return Color(0.4, 0.95, 1.0)
+		"mil": return Color(0.25, 0.22, 0.2) # huile noire
 	return Color(1.0, 0.5, 0.1)
 
 
@@ -860,6 +897,10 @@ func _physics_process(delta: float) -> void:
 		input.shoot_held = false
 		input.slide_held = false
 		input.slide_pressed = false
+		input.parry_held = false
+		input.heavy_held = false
+		input.heavy_pressed = false
+		input.secondary_pressed = false
 
 	_timers(delta)
 	_update_yaw(delta)
@@ -897,6 +938,9 @@ func _physics_process(delta: float) -> void:
 			"melee": _st_melee(delta, on_floor)
 			"slam": _st_slam(delta, on_floor)
 			"parry": _st_parry(delta, on_floor)
+			"heavy": _st_heavy(delta, on_floor)
+			"throw": _st_throw(delta, on_floor)
+			"dashstrike": _st_dashstrike(delta)
 			"dead":
 				_apply_gravity(delta)
 				_friction(delta, 4.0 if on_floor else 0.5)
@@ -940,6 +984,10 @@ func _timers(delta: float) -> void:
 	melee_cd = maxf(0.0, melee_cd - delta)
 	riposte_t = maxf(0.0, riposte_t - delta)
 	shot_cd = maxf(0.0, shot_cd - delta)
+	sec_cd = maxf(0.0, sec_cd - delta)
+	guarding = state == "parry" and state_t > PARRY_PERFECT
+	if held_by and (not is_instance_valid(held_by) or held_by.state != "throw"):
+		held_by = null
 	special_cd = maxf(0.0, special_cd - delta * (0.6 if lost.has("reactor") else 1.0))
 	dash_lock = maxf(0.0, dash_lock - delta)
 	jam_t = maxf(0.0, jam_t - delta)
@@ -1083,16 +1131,23 @@ func _st_move(delta: float, on_floor: bool) -> void:
 	if input.slide_held and on_floor and legs < 2 and state_t > 0.05 and Vector3(velocity.x, 0, velocity.z).length() > data.speed * 1.2:
 		_start_slide(wish)
 		return
-	# Corps à corps
-	if input.melee_pressed and melee_cd <= 0.0:
-		if not on_floor and _height_above_ground() > 2.2:
+	# Corps à corps : léger, lourd (maintenir = chargé), léger + lourd = projection
+	if (input.melee_pressed or input.heavy_pressed) and melee_cd <= 0.0:
+		if input.melee_pressed and (input.heavy_pressed or input.heavy_held) and on_floor:
+			_start_throw()
+		elif input.heavy_pressed and not on_floor and _height_above_ground() > 2.2:
 			_set_state("slam")
 			velocity = aim_flat() * 6.0 + Vector3.DOWN * 46.0
 			game.sfx.play("swing", global_position)
+		elif input.heavy_pressed:
+			_start_heavy()
 		else:
 			combo = 0
 			_start_melee("normal")
 		return
+	if input.secondary_pressed and sec_cd <= 0.0 and jam_t <= 0.0:
+		if _secondary():
+			return
 	# Lame secondaire : le bouton de tir frappe quand le bras armé est perdu
 	if lost.has("arm_r") and input.shoot_held and shot_cd <= 0.0:
 		shot_cd = 0.45
@@ -1191,10 +1246,18 @@ func _st_slide(delta: float, on_floor: bool) -> void:
 
 func _st_parry(delta: float, on_floor: bool) -> void:
 	_apply_gravity(delta)
-	_friction(delta, 14.0 if on_floor else 2.0)
-	if state_t >= PARRY_TIME:
+	if guarding and input.parry_held and can_act():
+		# Garde : on avance lentement, et l'énergie ne se recharge pas
+		var v: Vector3 = wish_dir() * data.speed * 0.3
+		var h := Vector3(velocity.x, 0, velocity.z).move_toward(v, 40.0 * delta)
+		velocity.x = h.x
+		velocity.z = h.z
+		en_delay = maxf(en_delay, 0.15)
+	else:
+		_friction(delta, 14.0 if on_floor else 2.0)
+	if state_t >= PARRY_TIME and not input.parry_held:
 		# Parade ratée = longue récupération : pas de spam de parade non plus
-		parry_cd = 0.25 if parried else 0.9
+		parry_cd = 0.25 if parried else MechData.COMBAT.parry_release_cd
 		_set_state("move")
 
 
@@ -1223,10 +1286,14 @@ func _st_melee(delta: float, on_floor: bool) -> void:
 	_apply_gravity(delta)
 	var d := dist_to_target()
 	var rng := _melee_range()
-	var dur := 0.36 if combo < 2 else 0.5
+	var ms: float = data.melee_speed
+	var dur := (0.36 if combo < 2 else 0.5) / ms
 	if melee_kind != "normal":
 		dur = 0.4
-	if state_t < 0.13 and lunge and d > rng * 0.75 and legs_lost() < 2:
+	if combo == 0 and state_t < MechData.COMBAT.throw_window and input.heavy_pressed and is_on_floor():
+		_start_throw()
+		return
+	if state_t < 0.13 / ms and lunge and d > rng * 0.75 and legs_lost() < 2:
 		var dir := (target.global_position - global_position)
 		dir.y = 0
 		var ls := 26.0 * (0.6 if legs_lost() == 1 else 1.0)
@@ -1234,7 +1301,7 @@ func _st_melee(delta: float, on_floor: bool) -> void:
 		velocity.z = dir.normalized().z * ls
 	else:
 		_friction(delta, 9.0 if on_floor else 2.0)
-	if not melee_hit and state_t >= 0.11:
+	if not melee_hit and state_t >= 0.11 / ms:
 		melee_hit = true
 		_melee_check(d, rng)
 	if input.melee_pressed and state_t > 0.08 and melee_kind == "normal":
@@ -1318,6 +1385,250 @@ func _st_slam(delta: float, on_floor: bool) -> void:
 		_set_state("move")
 
 
+# ---------------------------------------------------------------- phase 1 : lourd, chargé, projection
+
+func _target_in_front(max_d: float, cone := 0.3) -> bool:
+	if not is_instance_valid(target) or target.dead:
+		return false
+	var to := target.global_position - global_position
+	if absf(to.y) > 2.6:
+		return false
+	to.y = 0
+	return to.length() <= max_d and (to.length() < 0.1 or to.normalized().dot(facing()) > cone)
+
+
+func _start_heavy() -> void:
+	_set_state("heavy")
+	melee_kind = "heavy"
+	heavy_charge = 0.0
+	heavy_charging = false
+	heavy_strike = -1.0
+	heavy_landed = false
+	melee_hit = false
+	combo = 0
+	game.sfx.play("clack", global_position, -4.0)
+
+
+func _st_heavy(delta: float, on_floor: bool) -> void:
+	_apply_gravity(delta)
+	var C: Dictionary = MechData.COMBAT
+	if heavy_strike < 0.0:
+		# Armement (visible) : on peut encore annuler par un dash (feinte)
+		_friction(delta, 12.0 if on_floor else 2.0)
+		if state_t < C.throw_window and input.melee_pressed and on_floor:
+			_start_throw()
+			return
+		if input.dash_pressed and can_dash() and spend(dash_cost()):
+			_start_dash(wish_dir())
+			return
+		if not heavy_charging and state_t >= C.charge_start and input.heavy_held:
+			if spend(MechData.ENERGY.charge):
+				heavy_charging = true
+				game.sfx.play("charge", global_position, -2.0)
+				game.fx.ring(global_position + Vector3.UP * 1.5, 2.2, data.glow, 0.25)
+		if heavy_charging:
+			heavy_charge = clampf((state_t - C.charge_start) / (C.charge_full - C.charge_start), 0.0, 1.0)
+			if randf() < 0.5:
+				game.fx.burst(global_position + Vector3.UP * 1.8 - facing() * 0.3, data.glow, 1, 3.0 + heavy_charge * 5.0, 0.2, 0.25)
+		var release: bool = not input.heavy_held or state_t >= C.charge_full or (state_t >= C.charge_start and not heavy_charging)
+		if release and state_t >= C.heavy_windup:
+			heavy_strike = state_t
+			lunge = _target_in_front(data.lunge * 0.9, 0.7)
+			game.sfx.play("swing", global_position, 2.0)
+		return
+	var st := state_t - heavy_strike
+	var d := dist_to_target()
+	if st < 0.14 and lunge and d > _melee_range() * 0.7 and legs_lost() < 2:
+		var dir := target.global_position - global_position
+		dir.y = 0
+		var ls := (24.0 + heavy_charge * 10.0) * (0.6 if legs_lost() == 1 else 1.0)
+		velocity.x = dir.normalized().x * ls
+		velocity.z = dir.normalized().z * ls
+	else:
+		_friction(delta, 10.0 if on_floor else 2.0)
+	if not melee_hit and st >= 0.06:
+		melee_hit = true
+		_heavy_check(d)
+	if st >= 0.06 + (C.heavy_recover if heavy_landed else C.heavy_whiff):
+		melee_cd = 0.15
+		_set_state("move")
+
+
+func _heavy_check(d: float) -> void:
+	var rng := _melee_range() + 0.4 + heavy_charge * 0.6
+	if not is_instance_valid(target) or d > rng + 0.8:
+		return
+	var to := target.global_position - global_position
+	to.y = 0
+	if to.length() > 0.1 and to.normalized().dot(facing()) < 0.25:
+		return
+	var charged := heavy_charging
+	var dmg: float = data.heavy_dmg * (1.0 + heavy_charge * MechData.COMBAT.charge_mult)
+	if lost.has("arm_l") and not arm_blade:
+		dmg *= 0.6 # coup d'épaule
+	if frenzy_t > 0.0:
+		dmg *= 1.6
+	if riposte_t > 0.0:
+		dmg *= 1.6
+		riposte_t = 0.0
+	dmg *= power_mult()
+	var knock := to.normalized() * (20.0 + heavy_charge * 12.0) + Vector3.UP * (10.0 + heavy_charge * 5.0)
+	var hit_pos := target.random_hit_point(true)
+	if target.take_hit(dmg, knock, 0.7 + heavy_charge * 0.3, self, hit_pos, to.normalized(), "charged" if charged else "heavy"):
+		heavy_landed = true
+		apply_effect(target, 1.0)
+		game.hitstop(0.2 + heavy_charge * 0.1)
+		game.shake_at(hit_pos, 1.1 + heavy_charge * 0.5)
+		game.fx.flash(hit_pos, data.glow, 3.0 + heavy_charge * 2.0)
+		game.fx.ring(hit_pos, 3.0 + heavy_charge * 2.0, data.glow, 0.3)
+		game.fx.burst(hit_pos, data.glow, 20, 11.0, 0.3, 0.4)
+		game.fx.burst(hit_pos, Color(1, 1, 0.8), 10, 14.0, 0.15, 0.25)
+		game.sfx.play("hit_big", hit_pos, 2.0)
+		game.sfx.play("boom", hit_pos, -4.0 + heavy_charge * 4.0)
+		if id == "elec":
+			game.fx.arc(global_position + Vector3.UP * 1.6, hit_pos, data.glow)
+		if id == "therm":
+			heat = minf(100.0, heat + 10.0)
+
+
+func _start_throw() -> void:
+	_set_state("throw")
+	melee_kind = "throw"
+	throw_ok = false
+	melee_hit = false
+	combo = 0
+	game.sfx.play("hook", global_position, -4.0)
+
+
+## Projection : ignore la parade et la garde. Ratée, elle laisse grand ouvert.
+func _st_throw(delta: float, on_floor: bool) -> void:
+	_apply_gravity(delta)
+	var C: Dictionary = MechData.COMBAT
+	if not throw_ok:
+		if state_t < 0.1 and is_instance_valid(target):
+			var dir := target.global_position - global_position
+			dir.y = 0
+			if dir.length() > 2.2 and dir.length() < data.throw_range + 1.5:
+				velocity.x = dir.normalized().x * 9.0
+				velocity.z = dir.normalized().z * 9.0
+		else:
+			_friction(delta, 12.0 if on_floor else 2.0)
+		if not melee_hit and state_t >= 0.1:
+			melee_hit = true
+			if _target_in_front(data.throw_range, 0.4) and target.invuln <= 0.0 and target.held_by == null:
+				throw_ok = true
+				state_t = 0.0
+				target.grabbed(self)
+				game.hitstop(0.08)
+				game.sfx.play("clack", global_position, 2.0)
+				game.fx.flash(target.hurt_center(), Color(1, 1, 1), 2.0)
+		if melee_hit and not throw_ok and state_t >= 0.1 + C.throw_whiff:
+			_set_state("move")
+		return
+	# Prise : on soulève l'adversaire, puis on le projette
+	velocity = Vector3.ZERO
+	if not is_instance_valid(target) or target.dead:
+		_set_state("move")
+		return
+	var lift := minf(state_t, 0.3) / 0.3
+	target.global_position = global_position + facing() * 2.0 + Vector3.UP * lift * 1.6
+	target.velocity = Vector3.ZERO
+	target.stun_t = maxf(target.stun_t, 0.2)
+	target.hard_stun = true
+	if state_t >= 0.38:
+		var dmg: float = data.throw_dmg * power_mult() * (1.6 if riposte_t > 0.0 else 1.0)
+		riposte_t = 0.0
+		var knock := facing() * (16.0 if cls == "brawler" else 12.0) + Vector3.UP * (4.0 if cls == "brawler" else 9.0)
+		var at := target.random_hit_point(true)
+		target.held_by = null
+		if target.take_hit(dmg, knock, 0.9, self, at, facing(), "throw"):
+			apply_effect(target, 1.0)
+			game.hitstop(0.22)
+			game.shake_at(at, 1.2)
+			game.fx.flash(at, data.glow, 3.0)
+			game.fx.ring(target.global_position + Vector3.UP * 0.2, 3.5, data.glow, 0.3)
+			game.fx.burst(target.global_position, Color(0.6, 0.5, 0.45), 16, 9.0, 0.4, 0.5, false)
+			game.sfx.play("hit_big", at, 3.0)
+			game.sfx.play("boom", at)
+		melee_cd = 0.25
+		_set_state("move")
+
+
+func grabbed(by: Mech) -> void:
+	held_by = by
+	state = "move"
+	stun_t = maxf(stun_t, 0.6)
+	hard_stun = true
+	combo = 0
+	flame_t = 0.0
+	velocity = Vector3.ZERO
+
+
+# ---------------------------------------------------------------- arme secondaire
+
+## Grappin (Brawler), grenade (Gunner), dash-tranchant (Striker).
+func _secondary() -> bool:
+	match data.secondary:
+		"grapple":
+			if lost.has("arm_r"):
+				return false
+			var mz := muzzle()
+			_spawn("hook", mz, (aim_point() - mz).normalized() * 80.0, data.secondary_dmg)
+			game.sfx.play("hook", mz, 2.0)
+		"grenade":
+			if lost.has("arm_l"):
+				return false
+			var src := global_position + Vector3.UP * 2.6 + facing() * 0.6
+			var v := aim_dir() * 23.0 + Vector3.UP * 7.0
+			_spawn("grenade", src, v, data.secondary_dmg)
+			game.sfx.play("swing", src)
+		"dashstrike":
+			if not spend(MechData.ENERGY.dashstrike):
+				return false
+			ds_dir = aim_flat()
+			if locked and is_instance_valid(target):
+				ds_dir = to_target_flat()
+			ds_hit = false
+			invuln = maxf(invuln, 0.28)
+			_set_state("dashstrike")
+			game.fx.burst(global_position + Vector3.UP * 1.2, data.glow, 14, 8.0, 0.25, 0.3)
+			game.sfx.play("dash", global_position, 3.0)
+			game.sfx.play("swing", global_position)
+		_:
+			return false
+	sec_cd = data.secondary_cd
+	return true
+
+
+## Dash-tranchant : traverse l'adversaire en le tranchant au passage.
+func _st_dashstrike(_delta: float) -> void:
+	velocity = ds_dir * 46.0
+	velocity.y = 0.0
+	if randf() < 0.8:
+		game.fx.stream(global_position + Vector3.UP * randf_range(0.6, 2.2), -ds_dir * 4.0, data.glow, 0.25, 0.2)
+	if not ds_hit and is_instance_valid(target) and not target.dead:
+		var to := target.global_position - global_position
+		if absf(to.y) < 2.6:
+			to.y = 0
+			if to.length() < 2.2:
+				ds_hit = true
+				var side := ds_dir.cross(Vector3.UP).normalized()
+				if side.dot(to) < 0.0:
+					side = -side
+				var dmg: float = data.secondary_dmg * power_mult() * (1.0 if not lost.has("arm_l") or arm_blade else 0.5)
+				var at := target.hurt_center()
+				if target.take_hit(dmg, side * 9.0 + Vector3.UP * 5.0, 0.45, self, at, ds_dir):
+					apply_effect(target, 0.8)
+					game.hitstop(0.11)
+					game.shake_at(at, 0.7)
+					game.fx.flash(at, data.glow, 2.5)
+					game.fx.arc(at - ds_dir * 3.0, at + ds_dir * 3.0, data.glow)
+					game.sfx.play("hit_big", at)
+	if state_t >= 0.24:
+		velocity = ds_dir * data.speed * speed_mult() * 1.4
+		_set_state("move")
+
+
 # ---------------------------------------------------------------- armes
 
 func _weapons() -> void:
@@ -1336,6 +1647,18 @@ func _weapons() -> void:
 		aim += Vector3(game.rng.randf_range(-1.8, 1.8), game.rng.randf_range(-1.2, 1.2), game.rng.randf_range(-1.8, 1.8))
 	var dir := (aim - mz).normalized()
 	match cls:
+		"brawler":
+			for i in 6:
+				_spawn("pellet", mz, (dir + _spread(0.075)).normalized() * 90.0, data.shot_dmg)
+			game.sfx.play("boom", mz, -3.0)
+		"gunner":
+			dir = (dir + _spread(0.012)).normalized()
+			_spawn("bullet", mz, dir * 115.0, data.shot_dmg)
+			game.sfx.play("rail", mz, -6.0)
+		"striker":
+			dir = (dir + _spread(0.01)).normalized()
+			_spawn("bullet", mz, dir * 125.0, data.shot_dmg)
+			game.sfx.play("zap", mz, -3.0)
 		"assault":
 			dir = (dir + _spread(0.015)).normalized()
 			_spawn("bullet", mz, dir * 110.0, 26.0)
@@ -1444,6 +1767,21 @@ func _special() -> void:
 			flame_t = 2.0
 			flame_tick = 0.0
 			game.sfx.play("charge", global_position)
+		"mil":
+			# Salve de missiles en cloche sur la position de l'ennemi
+			var top := global_position + Vector3.UP * 3.0 - facing() * 0.3
+			var goal0 := target.global_position if is_instance_valid(target) else global_position + facing() * 15.0
+			for i in 3:
+				var goal := goal0 + Vector3(game.rng.randf_range(-2.2, 2.2), 0.3, game.rng.randf_range(-2.2, 2.2))
+				var flat := goal - top
+				var dy := flat.y
+				flat.y = 0
+				var t := 1.0 + flat.length() * 0.02 + i * 0.15
+				var v := flat / t
+				v.y = (dy + 0.5 * 30.0 * t * t) / t
+				_spawn("mortar", top + Vector3(game.rng.randf_range(-0.3, 0.3), 0, 0), v, 45.0)
+			game.sfx.play("boom", top, -4.0)
+			game.fx.burst(top, Color(0.6, 0.6, 0.6), 10, 4.0, 0.4, 0.6, false)
 
 
 func _flame(delta: float) -> void:
@@ -1543,6 +1881,10 @@ func _process(delta: float) -> void:
 				"normal":
 					torso_y = lerpf(-1.2, 1.0, t) * (1.0 if combo != 1 else -1.0)
 					arm_l_x = lerpf(-2.6, -0.6, t) if combo != 2 else lerpf(-3.0, 0.4, t)
+					if cls == "brawler" and combo == 1:
+						# Brawler : le 2e coup part du poing droit
+						arm_l_x = -0.4
+						arm_r_x = lerpf(-0.4, -1.9, t)
 				"kick":
 					leg_a_r = lerpf(0.0, 1.6, t)
 					knee_r_a = lerpf(1.2, 0.0, t)
@@ -1553,11 +1895,50 @@ func _process(delta: float) -> void:
 			if melee_kind == "normal":
 				lean_x = 0.25
 		"parry":
-			# bras croisés devant le cockpit
+			# bras croisés devant le cockpit (garde : plus bas, plus ramassé)
 			arm_l_x = -1.5
 			arm_r_x = -1.5
 			torso_y = 0.25
-			lean_x = -0.15
+			lean_x = -0.15 if not guarding else 0.1
+			if guarding:
+				body_y -= 0.2
+				knee_l_a = 0.6
+				knee_r_a = 0.6
+		"heavy":
+			if heavy_strike < 0.0:
+				# armement : le bras part loin derrière, le châssis se tord
+				var w := clampf(state_t / 0.3, 0.0, 1.0)
+				arm_l_x = lerpf(-0.2, 1.1, w)
+				torso_y = lerpf(0.0, -1.1, w)
+				lean_x = -0.2
+				body_y -= 0.15 * w
+				knee_l_a = 0.5
+				knee_r_a = 0.5
+				if heavy_charging:
+					torso_y += sin(Time.get_ticks_msec() * 0.06) * 0.06 * (1.0 + heavy_charge)
+			else:
+				var t2 := clampf((state_t - heavy_strike) / 0.12, 0.0, 1.0)
+				arm_l_x = lerpf(1.1, -2.4, t2)
+				torso_y = lerpf(-1.1, 0.9, t2)
+				lean_x = 0.45
+				leg_a_l = 0.5
+				leg_a_r = -0.5
+		"throw":
+			if throw_ok:
+				var lift := clampf(state_t / 0.3, 0.0, 1.0)
+				arm_l_x = lerpf(-1.6, -3.0, lift)
+				arm_r_x = lerpf(-1.6, -3.0, lift)
+				lean_x = lerpf(0.2, -0.4, lift)
+			else:
+				arm_l_x = -1.7
+				arm_r_x = -1.7
+				lean_x = 0.35
+		"dashstrike":
+			lean_x = 0.6
+			arm_l_x = 0.9
+			torso_y = -0.6
+			leg_a_l = -0.6
+			leg_a_r = 0.6
 			knee_l_a = 0.5
 			knee_r_a = 0.5
 		"slam":

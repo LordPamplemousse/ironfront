@@ -4,13 +4,13 @@ extends SceneTree
 ## simulation doit être identique à chaque image.
 ##
 ## godot --headless --fixed-fps 60 --script res://tests/determinism_test.gd
-## Options : -- seed=123 fam0=0 cls0=0 fam1=2 cls1=3 max=12000
+## Options : -- seed=123 fam0=0 cls0=0 fam1=2 cls1=2 max=12000
 
 var main
 var run := 0 # 0 = enregistrement, 1 = rejeu
 var frames := 0
 var states := [{}, {}]
-var opts := {"seed": 12345, "fam0": 0, "cls0": 0, "fam1": 2, "cls1": 3, "max": 12000}
+var opts := {"seed": 12345, "fam0": 0, "cls0": 0, "fam1": 2, "cls1": 2, "max": 12000}
 
 
 func _initialize() -> void:

@@ -16,6 +16,10 @@ var shoot_held := false
 var special_pressed := false
 var parry_pressed := false
 var lock_pressed := false
+var parry_held := false # parade maintenue = garde
+var heavy_held := false # attaque lourde (maintenir = attaque chargée)
+var heavy_pressed := false
+var secondary_pressed := false
 
 var scheme := 0 # 0 = clavier gauche + souris, 1 = clavier droit, -1 = aucun
 var pad := -1
@@ -26,17 +30,18 @@ var _mouse_acc := Vector2.ZERO
 static var mouse_sens := 0.0026
 static var stick_sens := 3.2
 
-# Touches physiques : [haut, bas, gauche, droite, saut, dash, glissade, mêlée, tir, spécial,
-#                      viser gauche, viser droite, viser haut, viser bas, parade, verrouillage]
+# Touches physiques : [haut, bas, gauche, droite, saut, dash, glissade, coup léger, tir, spécial,
+#                      viser gauche, viser droite, viser haut, viser bas, parade/garde, verrouillage,
+#                      coup lourd, arme secondaire]
 const SCHEMES := [
-	[[KEY_W], [KEY_S], [KEY_A], [KEY_D], [KEY_SPACE], [KEY_SHIFT], [KEY_C], [KEY_F], [KEY_R], [KEY_E],
-		[], [], [], [], [KEY_Q], [KEY_TAB]],
+	[[KEY_W], [KEY_S], [KEY_A], [KEY_D], [KEY_SPACE], [KEY_SHIFT], [KEY_C], [KEY_F], [], [KEY_E],
+		[], [], [], [], [KEY_Q], [KEY_TAB], [KEY_R], [KEY_G]],
 	[[KEY_UP], [KEY_DOWN], [KEY_LEFT], [KEY_RIGHT],
 		[KEY_KP_0], [KEY_KP_ENTER], [KEY_KP_PERIOD], [KEY_KP_1], [KEY_KP_2], [KEY_KP_3],
-		[KEY_KP_4], [KEY_KP_6], [KEY_KP_8], [KEY_KP_5], [KEY_KP_7], [KEY_KP_9]],
+		[KEY_KP_4], [KEY_KP_6], [KEY_KP_8], [KEY_KP_5], [KEY_KP_7], [KEY_KP_9], [KEY_KP_ADD], [KEY_KP_SUBTRACT]],
 ]
-const NAMES := ["AVANCER", "RECULER", "GAUCHE", "DROITE", "SAUT/BOOST", "DASH", "GLISSADE", "MELEE", "TIR", "SPECIAL",
-	"VISER G", "VISER D", "VISER H", "VISER B", "PARADE", "VERROUILLER"]
+const NAMES := ["AVANCER", "RECULER", "GAUCHE", "DROITE", "SAUT/BOOST", "DASH", "GLISSADE", "COUP LEGER", "TIR", "SPECIAL",
+	"VISER G", "VISER D", "VISER H", "VISER B", "PARADE/GARDE", "VERROUILLER", "COUP LOURD", "ARME 2"]
 
 
 func add_mouse(rel: Vector2) -> void:
@@ -96,17 +101,20 @@ func poll(delta: float) -> void:
 	jump_held = _key(4) or _btn(JOY_BUTTON_A)
 	var dash := _key(5) or _btn(JOY_BUTTON_LEFT_SHOULDER)
 	var parry := _key(14) or _btn(JOY_BUTTON_B)
-	slide_held = _key(6) or _btn(JOY_BUTTON_LEFT_STICK) or _axis(JOY_AXIS_TRIGGER_LEFT) > 0.5
+	slide_held = _key(6) or _btn(JOY_BUTTON_LEFT_STICK)
 	var melee := _key(7) or _btn(JOY_BUTTON_X)
 	var lock := _key(15) or _btn(JOY_BUTTON_RIGHT_STICK)
 	shoot_held = _key(8) or _axis(JOY_AXIS_TRIGGER_RIGHT) > 0.5
-	var special := _key(9) or _btn(JOY_BUTTON_Y) or _btn(JOY_BUTTON_RIGHT_SHOULDER)
+	var special := _key(9) or _btn(JOY_BUTTON_RIGHT_SHOULDER)
+	heavy_held = _key(16) or _btn(JOY_BUTTON_Y)
+	var second := _key(17) or _axis(JOY_AXIS_TRIGGER_LEFT) > 0.5
 	if mouse:
 		shoot_held = shoot_held or Input.is_mouse_button_pressed(MOUSE_BUTTON_LEFT)
 		melee = melee or Input.is_mouse_button_pressed(MOUSE_BUTTON_RIGHT)
-		special = special or Input.is_mouse_button_pressed(MOUSE_BUTTON_XBUTTON2)
+		second = second or Input.is_mouse_button_pressed(MOUSE_BUTTON_XBUTTON2)
 		lock = lock or Input.is_mouse_button_pressed(MOUSE_BUTTON_MIDDLE)
 		parry = parry or Input.is_mouse_button_pressed(MOUSE_BUTTON_XBUTTON1)
+	parry_held = parry
 
 	jump_pressed = _edge("jump", jump_held)
 	dash_pressed = _edge("dash", dash)
@@ -115,6 +123,8 @@ func poll(delta: float) -> void:
 	special_pressed = _edge("special", special)
 	parry_pressed = _edge("parry", parry)
 	lock_pressed = _edge("lock", lock)
+	heavy_pressed = _edge("heavy", heavy_held)
+	secondary_pressed = _edge("second", second)
 
 
 ## Commandes de cette image, pour l'enregistrement (rejeu, et plus tard le réseau).
@@ -122,7 +132,9 @@ func to_frame() -> Array:
 	return [move.x, move.y, look.x, look.y, aim_at.x, aim_at.y, aim_at.z,
 		int(jump_held) | int(jump_pressed) << 1 | int(dash_pressed) << 2 | int(slide_held) << 3
 		| int(slide_pressed) << 4 | int(melee_pressed) << 5 | int(shoot_held) << 6
-		| int(special_pressed) << 7 | int(parry_pressed) << 8 | int(lock_pressed) << 9]
+		| int(special_pressed) << 7 | int(parry_pressed) << 8 | int(lock_pressed) << 9
+		| int(parry_held) << 10 | int(heavy_held) << 11 | int(heavy_pressed) << 12
+		| int(secondary_pressed) << 13]
 
 
 func from_frame(f: Array) -> void:
@@ -140,6 +152,10 @@ func from_frame(f: Array) -> void:
 	special_pressed = b & 128 != 0
 	parry_pressed = b & 256 != 0
 	lock_pressed = b & 512 != 0
+	parry_held = b & 1024 != 0
+	heavy_held = b & 2048 != 0
+	heavy_pressed = b & 4096 != 0
+	secondary_pressed = b & 8192 != 0
 
 
 ## Noms des touches dans la disposition du clavier de l'utilisateur.
@@ -160,10 +176,10 @@ static func scheme_text(s: int) -> String:
 		for k in SCHEMES[s][i]:
 			keys.append(key_label(k))
 		if keys.is_empty():
-			keys.append("SOURIS" if i >= 10 and i < 14 else "-")
+			keys.append("CLIC G" if i == 8 else ("SOURIS" if i >= 10 and i < 14 else "-"))
 		lines.append("%s : %s" % [NAMES[i], " / ".join(keys)])
 	if s == 0:
-		lines.append("SOURIS : CLIC G tir, CLIC D melee,")
+		lines.append("SOURIS : CLIC D coup leger,")
 		lines.append("  molette verrouiller,")
-		lines.append("  boutons lateraux parade / special")
+		lines.append("  boutons lateraux parade / arme 2")
 	return "\n".join(lines)

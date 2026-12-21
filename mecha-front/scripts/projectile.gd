@@ -37,6 +37,31 @@ func setup(g, from: Mech, k: String, pos: Vector3, v: Vector3, dmg: float) -> vo
 			radius = 0.3
 			PS1.part(self, "box", Vector3(0.16, 0.16, 1.0), Vector3.ZERO, fx_mat)
 			effect = 0.35
+		"pellet":
+			life = 0.32
+			radius = 0.3
+			knock = 3.5
+			stun = 0.06
+			PS1.part(self, "box", Vector3(0.12, 0.12, 0.6), Vector3.ZERO, fx_mat)
+			effect = 0.15
+		"hook":
+			life = 0.38
+			radius = 0.55
+			knock = 0.0
+			stun = 0.55
+			PS1.part(self, "box", Vector3(0.35, 0.35, 0.5), Vector3.ZERO, PS1.material(Color(0.75, 0.75, 0.8), "metal"))
+			PS1.part(self, "prism", Vector3(0.5, 0.4, 0.2), Vector3(0, 0, 0.35), fx_mat, Vector3(90, 0, 0))
+			effect = 0.0
+		"grenade":
+			grav = 26.0
+			life = 1.5
+			radius = 0.45
+			splash = 4.5
+			knock = 12.0
+			stun = 0.5
+			PS1.part(self, "sphere", Vector3(0.25, 0.5, 0), Vector3.ZERO, PS1.material(Color(0.25, 0.3, 0.2), "metal"))
+			PS1.part(self, "box", Vector3(0.12, 0.12, 0.12), Vector3(0, 0.25, 0), fx_mat)
+			effect = 1.0
 		"heavy_bullet":
 			life = 1.0
 			radius = 0.25
@@ -99,7 +124,12 @@ func _physics_process(delta: float) -> void:
 	trail_t -= delta
 	if trail_t <= 0.0:
 		trail_t = 0.03
-		if kind == "mortar":
+		if kind == "hook" and is_instance_valid(shooter):
+			# câble : une traînée de maillons entre le bras et le crochet
+			var a := shooter.muzzle()
+			for i in 4:
+				game.fx.burst(a.lerp(global_position, randf()), Color(0.7, 0.7, 0.75), 1, 0.2, 0.08, 0.1, false)
+		if kind in ["mortar", "grenade"]:
 			game.fx.burst(global_position, color, 1, 1.0, 0.25, 0.3)
 			game.fx.burst(global_position, Color(0.3, 0.27, 0.28), 1, 0.6, 0.4, 0.6, false)
 		elif kind == "rail":
@@ -122,6 +152,18 @@ func _hit_mech(at: Vector3) -> void:
 		target = old
 		global_position = at + back * 1.0
 		return
+	if kind == "hook":
+		# Grappin : l'adversaire est tiré jusqu'au Brawler
+		var pull := shooter.global_position - target.global_position
+		pull.y = 0
+		var pv := pull.normalized() * clampf(pull.length() * 1.6, 10.0, 34.0) + Vector3.UP * 6.0
+		if target.take_hit(damage * shooter.power_mult(), pv, stun, shooter, at, dir, "hook"):
+			game.hitstop(0.1)
+			game.shake_at(at, 0.5)
+			game.fx.flash(at, color, 2.0)
+			game.sfx.play("clack", at, 3.0)
+		queue_free()
+		return
 	var k := Vector3(dir.x, 0, dir.z).normalized() * knock + Vector3.UP * knock * 0.25
 	if target.take_hit(damage * shooter.power_mult(), k, stun, shooter, at, dir):
 		shooter.apply_effect(target, effect)
@@ -129,6 +171,9 @@ func _hit_mech(at: Vector3) -> void:
 			game.hitstop(0.13)
 			game.shake_at(at, 1.0)
 			game.fx.flash(at, color, 3.0)
+		elif kind == "pellet":
+			game.hitstop(0.035)
+			game.shake_at(at, 0.15)
 		elif kind == "bullet":
 			game.hitstop(0.045)
 			game.shake_at(at, 0.25)

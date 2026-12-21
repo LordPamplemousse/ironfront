@@ -25,7 +25,7 @@ var mode_t := 0.0
 var versus := false
 var difficulty := 1
 var menu_i := 0
-var sel := [[0, 0], [2, 3]] # [famille, classe] par joueur
+var sel := [[0, 0], [0, 1]] # [inutilisé (ancienne famille), classe] par joueur
 var ready_p := [false, false]
 var ai_pick := [0, 0]
 var events := [["", 0.0], ["", 0.0]] # message de démembrement par joueur
@@ -223,6 +223,10 @@ func part_event(m: Mech, part: String) -> void:
 			theirs = "ENNEMI IMMOBILISE\n...MAIS TOUJOURS DANGEREUX"
 		"overheat":
 			mine = "SURCHAUFFE !"
+		"guard_break":
+			events[i] = ["GARDE BRISEE !", 1.4]
+			events[1 - i] = ["GARDE ENNEMIE BRISEE !", 1.4]
+			return
 		_:
 			var info: Array = MechData.PARTS[part]
 			mine = "%s DETRUIT\n%s" % [info[1], info[2]]
@@ -386,13 +390,13 @@ func _go_title() -> void:
 	_set_mode("title")
 	sfx.db_offset = -14.0
 	_set_views(1)
-	var fams: Array = MechData.FAMILIES.duplicate()
-	fams.shuffle()
+	var cl: Array = MechData.CLASSES.duplicate()
+	cl.shuffle()
 	var a := AIInput.new()
 	var b := AIInput.new()
 	a.level = 0.7
 	b.level = 0.7
-	_make_mechs([[fams[0], MechData.CLASSES.pick_random()], [fams[1], MechData.CLASSES.pick_random()]], [a, b])
+	_make_mechs([[MechData.frame_of(cl[0]), cl[0]], [MechData.frame_of(cl[1]), cl[1]]], [a, b])
 	fighting = true
 	message = ""
 
@@ -401,7 +405,7 @@ func _go_select() -> void:
 	_set_mode("select")
 	sfx.db_offset = 0.0
 	ready_p = [false, false]
-	ai_pick = [randi() % 3, randi() % 6]
+	ai_pick = [randi() % MechData.FAMILIES.size(), randi() % MechData.CLASSES.size()]
 	_set_views(1)
 	_make_preview()
 
@@ -420,7 +424,8 @@ func _picked_ids() -> Array:
 	var out := []
 	for p in 2:
 		var s: Array = sel[p] if (p == 0 or versus) else ai_pick
-		out.append([MechData.FAMILIES[s[0]], MechData.CLASSES[s[1]]])
+		var c: String = MechData.CLASSES[s[1]]
+		out.append([MechData.frame_of(c), c])
 	return out
 
 
@@ -551,6 +556,12 @@ func _process(delta: float) -> void:
 
 func _input(e: InputEvent) -> void:
 	if e is InputEventKey and e.pressed and not e.echo:
+		# Volume par le caractère tapé (- et +), quelle que soit la disposition du clavier
+		var ch: String = char(e.unicode) if e.unicode > 0 else ""
+		var numpad: bool = e.physical_keycode in [KEY_KP_ADD, KEY_KP_SUBTRACT]
+		if ch in ["-", "+", "="] and not (numpad and mode in ["intro", "fight", "ko"]):
+			_change_setting("volume", -1 if ch == "-" else 1)
+			return
 		_key(e.physical_keycode)
 	elif e is InputEventJoypadButton and e.pressed:
 		_pad_button(e.device, e.button_index)
@@ -570,8 +581,18 @@ func _input(e: InputEvent) -> void:
 			_mouse_click()
 		elif e.button_index == MOUSE_BUTTON_RIGHT:
 			_action("back_pad", 0)
-		elif mode == "select" and e.button_index in [MOUSE_BUTTON_WHEEL_UP, MOUSE_BUTTON_WHEEL_DOWN]:
-			_action("up" if e.button_index == MOUSE_BUTTON_WHEEL_UP else "down", 0)
+		elif e.button_index in [MOUSE_BUTTON_WHEEL_UP, MOUSE_BUTTON_WHEEL_DOWN]:
+			var up: bool = e.button_index == MOUSE_BUTTON_WHEEL_UP
+			var a := _hit_at()
+			var mi := -1
+			for pre in ["menu:", "menuL:", "menuR:"]:
+				if a.begins_with(pre):
+					mi = int(a.substr(pre.length()))
+			if mi >= 0 and MENU[mi] in ["diff", "volume", "sens"]:
+				# molette sur un réglage : monter / baisser
+				_change_setting(MENU[mi], 1 if up else -1)
+			elif mode == "select":
+				_action("up" if up else "down", 0)
 
 
 ## Zones cliquables enregistrées pendant le dessin (coordonnées virtuelles).
@@ -605,9 +626,12 @@ func _mouse_click() -> void:
 	if a.begins_with("menu:"):
 		menu_i = int(a.substr(5))
 		_action("right" if MENU[menu_i] in ["diff", "volume", "sens"] else "ok", 0)
-	elif a.begins_with("menuL:"):
-		menu_i = int(a.substr(6))
-		_action("left", 0)
+	elif a.begins_with("menuL:") or a.begins_with("menuR:"):
+		# boutons - et + des réglages (menu principal et pause)
+		var mi := int(a.substr(6))
+		if mode == "title":
+			menu_i = mi
+		_change_setting(MENU[mi], -1 if a.begins_with("menuL:") else 1)
 	elif a.begins_with("act:"):
 		_action(a.substr(4), 0)
 	elif a == "resume":
@@ -637,9 +661,9 @@ func _key(kc: int) -> void:
 			fullscreen = not fullscreen
 			_apply_settings()
 			_save_settings()
-		KEY_MINUS, KEY_KP_SUBTRACT:
+		KEY_PAGEDOWN:
 			_change_setting("volume", -1)
-		KEY_EQUAL, KEY_KP_ADD:
+		KEY_PAGEUP:
 			_change_setting("volume", 1)
 	if a != "":
 		_action(a, p)
@@ -745,10 +769,9 @@ func _action(a: String, p: int) -> void:
 				who = 0 if not versus else maxi(p, 0)
 			if a in ["left", "right", "up", "down"]:
 				if not ready_p[who]:
-					if a == "left" or a == "right":
-						sel[who][0] = (sel[who][0] + (2 if a == "left" else 1)) % 3
-					else:
-						sel[who][1] = (sel[who][1] + (5 if a == "up" else 1)) % 6
+					# une seule liste : chaque classe est un mecha
+					var back := a in ["left", "up"]
+					sel[who][1] = (sel[who][1] + (MechData.CLASSES.size() - 1 if back else 1)) % MechData.CLASSES.size()
 					sfx.play("menu")
 					_make_preview()
 			elif a == "ok":
@@ -855,7 +878,20 @@ func _draw_settings_line(size: Vector2, y: float) -> void:
 		ui.draw_rect(r, Color(0, 0, 0, 0.6))
 		if over:
 			ui.draw_rect(r, Color(1, 0.85, 0.3), false, 1.0)
-		_txt(Vector2(r.position.x, y + 13), _menu_label(ids[j]), 9, Color(1, 0.85, 0.3) if over else Color(0.85, 0.85, 0.9), HORIZONTAL_ALIGNMENT_CENTER, r.size.x)
+		var label := _menu_label(ids[j]).replace("< ", "").replace(" >", "").replace("SENSIBILITE VISEE", "VISEE")
+		_txt(Vector2(r.position.x, y + 13), label, 9, Color(1, 0.85, 0.3) if over else Color(0.85, 0.85, 0.9), HORIZONTAL_ALIGNMENT_CENTER, r.size.x)
+		if ids[j] != "full":
+			_pm_buttons(r, i)
+
+
+## Boutons - et + bien visibles, de chaque côté d'un réglage.
+func _pm_buttons(r: Rect2, i: int) -> void:
+	var s := r.size.y - 4.0
+	for side in [0, 1]:
+		var b := Rect2(r.position.x + 2 if side == 0 else r.end.x - 2 - s, r.position.y + 2, s, s)
+		var over := _hit(b, ("menuL:%d" if side == 0 else "menuR:%d") % i)
+		ui.draw_rect(b, Color(1, 0.85, 0.3, 0.9) if over else Color(0.25, 0.2, 0.3, 0.9))
+		_txt(Vector2(b.position.x, b.position.y + s - 3), "-" if side == 0 else "+", 11, Color(0, 0, 0) if over else Color.WHITE, HORIZONTAL_ALIGNMENT_CENTER, s)
 
 
 func _draw_title(size: Vector2) -> void:
@@ -863,21 +899,20 @@ func _draw_title(size: Vector2) -> void:
 	var y := 62.0
 	_txt(Vector2(3, y + 3), "MECHA FRONT", 46, Color(0.5, 0.1, 0.05), HORIZONTAL_ALIGNMENT_CENTER, size.x)
 	_txt(Vector2(0, y), "MECHA FRONT", 46, Color(1, 0.6, 0.15), HORIZONTAL_ALIGNMENT_CENTER, size.x)
-	_txt(Vector2(0, y + 18), "BIOMECANIQUE  //  ELECTRIQUE  //  THERMIQUE", 10, Color(0.85, 0.8, 0.9), HORIZONTAL_ALIGNMENT_CENTER, size.x)
+	_txt(Vector2(0, y + 18), "BRAWLER  //  GUNNER  //  STRIKER", 10, Color(0.85, 0.8, 0.9), HORIZONTAL_ALIGNMENT_CENTER, size.x)
 	for i in MENU.size():
 		var id: String = MENU[i]
 		var yy := 108.0 + i * 16.0
 		var r := Rect2(size.x / 2 - 120, yy - 12, 240, 16)
 		_hit(r, "menu:%d" % i)
-		if id in ["diff", "volume", "sens"]:
-			# moitié gauche = diminuer, moitié droite = augmenter
-			_hit(Rect2(r.position, Vector2(r.size.x * 0.4, r.size.y)), "menuL:%d" % i)
 		var sel_i := i == menu_i
+		if id in ["diff", "volume", "sens"]:
+			_pm_buttons(r, i)
 		var col := Color(1, 0.85, 0.3) if sel_i else Color(0.8, 0.78, 0.85)
 		if sel_i:
 			ui.draw_rect(r, Color(0.3, 0.15, 0.05, 0.55))
 		_txt(Vector2(0, yy), _menu_label(id), 12 if sel_i else 11, col, HORIZONTAL_ALIGNMENT_CENTER, size.x)
-	_txt(Vector2(0, size.y - 8), "SOURIS, CLAVIER OU MANETTE   -   F11 : PLEIN ECRAN   -   +/- : VOLUME", 9, Color(0.7, 0.65, 0.75), HORIZONTAL_ALIGNMENT_CENTER, size.x)
+	_txt(Vector2(0, size.y - 8), "SOURIS, CLAVIER OU MANETTE   -   F11 : PLEIN ECRAN   -   VOLUME : - / + OU MOLETTE", 9, Color(0.7, 0.65, 0.75), HORIZONTAL_ALIGNMENT_CENTER, size.x)
 
 
 func _draw_controls(size: Vector2) -> void:
@@ -885,22 +920,21 @@ func _draw_controls(size: Vector2) -> void:
 	_txt(Vector2(0, 26), "COMMANDES", 24, Color(1, 0.6, 0.15), HORIZONTAL_ALIGNMENT_CENTER, size.x)
 	var cols := [["JOUEUR 1 (clavier + souris)", PlayerInput.scheme_text(0)],
 		["JOUEUR 2 (clavier droit)", PlayerInput.scheme_text(1)],
-		["MANETTE", "STICK G   deplacement\nSTICK D   visee\nA         saut (maintenir : boost)\nLB        dash\nB         PARADE\nLT / L3   glissade\nX         melee\nR3        verrouiller\nRT        tir\nY / RB    special\nSTART     pause"]]
+		["MANETTE", "STICK G   deplacement\nSTICK D   visee\nA         saut (maintenir : boost)\nLB        dash\nB         parade (maintenir : garde)\nL3        glissade\nX         coup leger\nY         coup lourd (maintenir : charge)\nX + Y     projection\nR3        verrouiller\nRT        tir\nLT        arme 2\nRB        special\nSTART     pause"]]
 	for i in 3:
 		var x := 10.0 + i * (size.x - 20.0) / 3.0
 		_txt(Vector2(x, 50), cols[i][0], 10, P_COLORS[i % 2] if i < 2 else Color(0.7, 1, 0.5))
-		var ly := 62.0
+		var ly := 60.0
 		for line in str(cols[i][1]).split("\n"):
-			_txt(Vector2(x, ly), line, 7, Color(0.9, 0.9, 0.95))
-			ly += 9.0
-	var tips := ["VERROUILLAGE (molette / TAB / R3) : la camera suit l'ennemi. Sans : visee libre pour choisir la piece a arracher.",
-		"Une seule jauge EN : dash, propulseurs, parade et special. La vider bloque toute esquive un moment.",
-		"PARADE PARFAITE : parez juste avant l'impact. L'attaquant au corps a corps est sonne, les tirs sont renvoyes.",
-		"Sonne par un coup ? DASH ou PARADE pour vous degager. Au 3e coup recu a la suite, vous encaissez sans etre sonne.",
-		"Maintenir SAUT en l'air = propulseurs. Dash = invulnerable un court instant.",
-		"Glissade : passe sous les tirs. Melee en l'air = ecrasement. Melee x3 = combo, le 3e coup projette."]
+			_txt(Vector2(x, ly), line, 6, Color(0.9, 0.9, 0.95))
+			ly += 7.4
+	var tips := ["LEGER x3 = combo. LOURD : brise la garde (maintenir = charge). LEGER + LOURD = projection, passe la garde.",
+		"PARADE PARFAITE juste avant l'impact : l'attaquant est sonne, les tirs renvoyes. Maintenir PARADE = GARDE (coute de l'EN).",
+		"Sonne ? DASH ou PARADE pour vous degager. Au 3e coup recu a la suite, vous encaissez sans etre sonne.",
+		"Une seule jauge EN : dash, propulseurs, parade, charge, special. La vider bloque toute esquive un moment.",
+		"VERROUILLAGE : la camera suit l'ennemi. Sans : visee libre. Lourd en l'air = ecrasement. Glissade : sous les tirs."]
 	for i in tips.size():
-		_txt(Vector2(0, 214 + i * 9), tips[i], 7, Color(1, 0.85, 0.4), HORIZONTAL_ALIGNMENT_CENTER, size.x)
+		_txt(Vector2(0, 222 + i * 8.5), tips[i], 6, Color(1, 0.85, 0.4), HORIZONTAL_ALIGNMENT_CENTER, size.x)
 	_button(Rect2(size.x - 110, 12, 100, 16), "RETOUR", "act:back")
 
 
@@ -909,7 +943,8 @@ func _draw_select(size: Vector2) -> void:
 	for p in 2:
 		var x := 8.0 if p == 0 else size.x - 160.0
 		var s: Array = sel[p] if (p == 0 or versus) else ai_pick
-		var d: Dictionary = MechData.make(MechData.FAMILIES[s[0]], MechData.CLASSES[s[1]])
+		var cn: String = MechData.CLASSES[s[1]]
+		var d: Dictionary = MechData.make(MechData.frame_of(cn), cn)
 		var col: Color = P_COLORS[p]
 		var human := p == 0 or versus
 		var label := "J%d" % (p + 1) if human else "IA (%s)" % DIFF_NAMES[difficulty]
@@ -918,17 +953,14 @@ func _draw_select(size: Vector2) -> void:
 		_txt(Vector2(x, 40), label, 9, col)
 		if p == 0:
 			# flèches cliquables pour le joueur 1
-			_hit(Rect2(x - 4, 44, 76, 13), "act:left")
-			_hit(Rect2(x + 76, 44, 80, 13), "act:right")
-			_hit(Rect2(x - 4, 70, 76, 13), "act:up")
-			_hit(Rect2(x + 76, 70, 80, 13), "act:down")
-			for r in [Rect2(x - 4, 44, 160, 13), Rect2(x - 4, 70, 160, 13)]:
-				if r.has_point(mouse_v):
-					ui.draw_rect(r, Color(1, 1, 1, 0.08))
-		_txt(Vector2(x, 54), ("< %s >" if human else "%s") % d.family_name, 12, d.glow)
-		_txt(Vector2(x, 64), str(d.style), 8, Color(0.75, 0.75, 0.8))
-		_txt(Vector2(x, 80), ("< %s >" if human else "%s") % d.class_title, 13, Color.WHITE)
-		_txt(Vector2(x, 90), "%s : %s" % [d.role, d.arms], 8, Color(1, 0.8, 0.5))
+			_hit(Rect2(x - 4, 44, 76, 22), "act:left")
+			_hit(Rect2(x + 76, 44, 80, 22), "act:right")
+			var r := Rect2(x - 4, 44, 160, 22)
+			if r.has_point(mouse_v):
+				ui.draw_rect(r, Color(1, 1, 1, 0.08))
+		_txt(Vector2(x, 62), ("< %s >" if human else "%s") % d.class_title, 18, d.glow)
+		_txt(Vector2(x, 74), str(d.style), 8, Color(0.85, 0.85, 0.9))
+		_txt(Vector2(x, 86), d.arms, 8, Color(1, 0.8, 0.5))
 		var by := 98.0
 		for kk in d.bars:
 			_txt(Vector2(x, by + 6), kk, 8, Color(0.8, 0.8, 0.85))
@@ -939,6 +971,9 @@ func _draw_select(size: Vector2) -> void:
 		for line in str(d.desc).split("\n"):
 			_txt(Vector2(x, dy), line, 8, Color(0.85, 0.85, 0.9))
 			dy += 9.0
+		if str(d.get("secondary_name", "")) != "":
+			_txt(Vector2(x, dy + 3), "ARME 2 : " + str(d.secondary_name), 9, Color(1, 0.8, 0.5))
+			dy += 10.0
 		_txt(Vector2(x, dy + 5), "SPECIAL : " + d.special_name, 9, d.glow)
 		dy += 14.0
 		for line in str(d.special_desc).split("\n"):
@@ -948,8 +983,8 @@ func _draw_select(size: Vector2) -> void:
 			_txt(Vector2(x, 238), "PRET !", 12, Color(0.5, 1, 0.4))
 	_button(Rect2(size.x / 2 - 55, size.y - 44, 110, 18), "COMBATTRE", "act:ok_all" if versus else "act:ok", Color(0.6, 1, 0.4))
 	_button(Rect2(size.x / 2 - 40, size.y - 23, 80, 13), "RETOUR", "act:back")
-	var hint := "J1 : Q/D famille, Z/S classe, ESPACE    J2 : FLECHES + ENTREE" if versus else "CLIC SUR < > OU FLECHES / MOLETTE : FAMILLE ET CLASSE"
-	_txt(Vector2(0, size.y - 50), hint, 8, Color(0.8, 0.75, 0.85), HORIZONTAL_ALIGNMENT_CENTER, size.x)
+	var hint := "J1 : Q/D ou Z/S pour changer, ESPACE    J2 : FLECHES + ENTREE" if versus else "CLIC SUR < > OU FLECHES / MOLETTE : CHANGER DE MECHA"
+	_txt(Vector2(0, size.y - 2), hint, 7, Color(0.8, 0.75, 0.85), HORIZONTAL_ALIGNMENT_CENTER, size.x)
 
 
 const PART_COLOR_OK := Color(0.35, 0.9, 0.35)
@@ -1056,7 +1091,11 @@ func _draw_hud(size: Vector2) -> void:
 		var pc := Color(0.9, 0.95, 1) if m.parry_cd <= 0.0 else Color(0.35, 0.35, 0.4)
 		if m.state == "parry":
 			pc = Color(1, 1, 0.4)
-		_txt(Vector2(x0 + 6, by - 14), "PARADE", 8, pc)
+		_txt(Vector2(x0 + 6, by - 14), "GARDE" if m.guarding else "PARADE", 8, pc)
+		if m.state == "heavy" and m.heavy_charging:
+			var cc: Color = Color(1, 1, 1) if m.heavy_charge >= 1.0 and int(mode_t * 10) % 2 == 0 else m.data.glow
+			_txt(Vector2(x0 + w * 0.5 - 40, size.y * 0.5 + 34), "CHARGE", 7, cc, HORIZONTAL_ALIGNMENT_CENTER, 80)
+			_bar(Rect2(x0 + w * 0.5 - 20, size.y * 0.5 + 37, 40, 3), m.heavy_charge, m.heavy_charge, cc)
 		if m.riposte_t > 0.0:
 			_txt(Vector2(x0 + 42, by - 14), "RIPOSTE !", 8, Color(1, 0.85, 0.3))
 		if m.locked:
@@ -1084,6 +1123,13 @@ func _draw_hud(size: Vector2) -> void:
 			gy -= 11.0
 		var sp_ready := m.special_cd <= 0.0 and m.jam_t <= 0.0
 		var sx := x0 + w - 6 - 76
+		if str(m.data.get("secondary_name", "")) != "":
+			# Arme secondaire de classe, au-dessus de la spéciale
+			var s2_ready := m.sec_cd <= 0.0 and m.jam_t <= 0.0
+			var s2c := Color(1, 0.8, 0.5) if s2_ready else Color(0.5, 0.5, 0.55)
+			ui.draw_rect(Rect2(sx, by - 24, 76, 12), Color(0, 0, 0, 0.6))
+			ui.draw_rect(Rect2(sx, by - 14, 76 * (1.0 - m.sec_cd / m.data.secondary_cd), 2), Color(1, 0.7, 0.3))
+			_txt(Vector2(sx + 3, by - 16), str(m.data.secondary_name), 7, s2c)
 		ui.draw_rect(Rect2(sx, by - 10, 76, 22), Color(0, 0, 0, 0.6))
 		ui.draw_rect(Rect2(sx, by + 9, 76 * (1.0 - m.special_cd / m.data.special_cd), 3), m.data.glow)
 		_txt(Vector2(sx + 3, by), str(m.data.special_name), 8, m.data.glow if sp_ready else Color(0.5, 0.5, 0.55))
@@ -1096,10 +1142,12 @@ func _draw_hud(size: Vector2) -> void:
 			st = ev[0]
 		elif m.overheat > 0.0:
 			st = "SURCHAUFFE !"
+		elif m.held_by:
+			st = "PROJETE !"
 		elif m.stun_t > 0.0 and m.hard_stun:
-			st = "SONNE ! (PARE)"
+			st = "SONNE ! (OUVERT)"
 		elif m.stun_t > 0.0:
-			st = "SONNE - DASH OU PARADE POUR SE DEGAGER"
+			st = "SONNE : DASH OU PARADE !"
 		elif m.frenzy_t > 0.0:
 			st = "FRENESIE !"
 		elif m.jam_t > 0.5:

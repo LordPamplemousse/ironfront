@@ -15,6 +15,9 @@ var want_move := Vector2.ZERO
 var want_shoot := false
 var aim_err := Vector3.ZERO
 var parry_cd := 0.0
+var heavy_hold := 0.0 # durée de maintien du coup lourd (charge)
+var guard_hold := 0.0
+var sec_t := 0.0
 
 
 func poll(delta: float) -> void:
@@ -24,8 +27,15 @@ func poll(delta: float) -> void:
 	melee_pressed = false
 	special_pressed = false
 	parry_pressed = false
+	heavy_pressed = false
+	secondary_pressed = false
 	slide_held = false
 	jump_held = false
+	heavy_hold -= delta
+	guard_hold -= delta
+	sec_t -= delta
+	heavy_held = heavy_hold > 0.0
+	parry_held = guard_hold > 0.0
 	if me == null or not is_instance_valid(me.target):
 		move = Vector2.ZERO
 		shoot_held = false
@@ -78,6 +88,8 @@ func poll(delta: float) -> void:
 					special_pressed = d < 8.5 and randf() < 0.6
 				"therm":
 					special_pressed = d < 8.0 and me.heat < 50.0 and randf() < 0.5
+				"mil":
+					special_pressed = d > 7.0 and d < 35.0 and randf() < 0.5
 		# Vanguard : lève le bouclier quand l'ennemi tire de loin
 		if me.cls == "vanguard":
 			want_shoot = d > 6.0 and t.cls != "vanguard" and randf() < level
@@ -86,17 +98,42 @@ func poll(delta: float) -> void:
 			want_shoot = d < 4.0
 	move = want_move
 	shoot_held = want_shoot
+	if me.guarding:
+		move = Vector2(strafe * 0.3, -0.5)
 
-	# Corps à corps
-	if d < me.data.melee_range + 2.5 and melee_t <= 0.0:
-		melee_pressed = true
-		melee_t = lerpf(0.4, 0.16, level)
-	elif t.stun_t > 0.25 and d < 10.0 and melee_t <= 0.0 and randf() < level:
-		melee_pressed = true # punir à l'élan
+	# Corps à corps : léger, lourd, chargé, projection (contre la garde)
+	var busy := me.state in ["heavy", "throw", "parry", "dashstrike"]
+	if not busy and d < me.data.melee_range + 2.5 and melee_t <= 0.0:
+		melee_t = lerpf(0.45, 0.18, level)
+		var r := randf()
+		var vs_guard := t.state == "parry" and t.state_t > 0.2
+		if d < me.data.throw_range and (vs_guard and r < 0.6 * level or r < 0.12 + (0.1 if me.cls == "brawler" else 0.0)):
+			melee_pressed = true
+			heavy_pressed = true
+			heavy_hold = 0.05
+		elif vs_guard and r < 0.85 or r < 0.3:
+			heavy_pressed = true
+			heavy_hold = 0.05
+			melee_t += 0.3
+		else:
+			melee_pressed = true
+	elif not busy and t.stun_t > 0.35 and d < 10.0 and melee_t <= 0.0 and randf() < level:
 		melee_t = 0.3
+		if t.stun_t > 0.9 and randf() < 0.5:
+			heavy_pressed = true # coup chargé sur un adversaire sonné
+			heavy_hold = 0.9
+		else:
+			melee_pressed = true # punir à l'élan
 	# Plongeon-écrasement depuis les airs
 	if not me.is_on_floor() and d < 6.0 and me.global_position.y > t.global_position.y + 3.0 and randf() < 0.1:
-		melee_pressed = true
+		heavy_pressed = true
+	# Arme secondaire
+	if sec_t <= 0.0 and me.sec_cd <= 0.0 and not busy:
+		sec_t = randf_range(0.3, 1.0)
+		match me.data.secondary:
+			"grapple": secondary_pressed = d > 7.0 and d < 26.0 and randf() < 0.5 * level + 0.2
+			"grenade": secondary_pressed = d > 6.0 and d < 24.0 and randf() < 0.5 * level + 0.2
+			"dashstrike": secondary_pressed = d < 9.0 and me.en > 40.0 and me.aim_on_target() and randf() < 0.6 * level + 0.1
 
 	# Esquive des projectiles et des attaques
 	if dodge_cd <= 0.0:
@@ -114,6 +151,17 @@ func poll(delta: float) -> void:
 				parry_pressed = true
 				parry_cd = 1.0
 				danger = false
+			elif parry_cd <= 0.0 and t.state in ["melee", "slam"] and me.en > 35.0 and randf() < lerpf(0.1, 0.35, level):
+				# garde : on encaisse une partie du combo
+				parry_pressed = true
+				guard_hold = randf_range(0.4, 0.9)
+				parry_held = true
+				parry_cd = 1.4
+				danger = false
+		if t.state == "heavy" and t.heavy_strike < 0.0 and d < 7.0:
+			danger = true # un coup lourd ne se garde pas : on esquive
+		if t.state == "throw" and not t.throw_ok and d < 5.0:
+			danger = true
 		if danger and not parry_pressed:
 			dodge_cd = lerpf(0.9, 0.3, level)
 			if randf() < lerpf(0.25, 0.8, level):
@@ -134,5 +182,8 @@ func poll(delta: float) -> void:
 	if not me.is_on_floor() and me.velocity.y < 0.0 and randf() < 0.02:
 		jump_pressed = true
 	jump_held = jump_pressed
+	if parry_pressed:
+		parry_held = true
+	heavy_held = heavy_held or heavy_pressed
 	if me.state == "slide":
 		slide_held = randf() < 0.8

@@ -13,6 +13,8 @@ static var CLASS: Dictionary = DB.classes
 ## Pièces : [part de la structure totale, nom, conséquence si détruite]
 static var PARTS: Dictionary = DB.parts
 static var ENERGY: Dictionary = DB.energy
+## Corps à corps : temps de l'attaque lourde, de la charge, de la projection, de la garde
+static var COMBAT: Dictionary = DB.combat
 
 
 static func _load() -> Dictionary:
@@ -34,15 +36,22 @@ static func _load() -> Dictionary:
 	return d
 
 
+## Châssis d'une classe (forme, passif, spéciale). Chaque classe a le sien.
+static func frame_of(cls: String) -> String:
+	return str(CLASS[cls].get("frame", FAMILIES[0]))
+
+
 static func make(fam: String, cls: String) -> Dictionary:
-	var f: Dictionary = FAMILY[fam]
 	var c: Dictionary = CLASS[cls]
+	if c.has("frame"):
+		fam = c.frame
+	var f: Dictionary = FAMILY[fam]
 	var d := f.duplicate(true)
 	for k in c:
 		d[k] = c[k]
 	d["family_name"] = f.name
 	d["class_title"] = c.name
-	d["name"] = "%s %s" % [f.short, c.name]
+	d["name"] = c.name if c.has("frame") else "%s %s" % [f.short, c.name]
 	d["hp"] = f.hp * c.hp
 	d["speed"] = f.speed * c.speed
 	d["mass"] = f.mass * c.mass

@@ -22,29 +22,21 @@ Tout est généré par le code : modèles, textures, arène et bruitages. Il n'y
 - **2 joueurs** en écran partagé, au clavier ou à la manette.
 - Matchs en 2 manches gagnantes, 99 secondes par manche.
 
-## 3 familles × 6 classes = 18 mechas
+## 3 mechas : Brawler, Gunner, Striker
 
-À l'écran de choix : **gauche/droite** change la famille, **haut/bas** change la classe.
+Il n'y a plus de familles à choisir : **chaque classe est un mecha à part**, avec sa propre silhouette, ses couleurs, son passif, son arme secondaire et sa spéciale. À l'écran de choix, **gauche/droite** (ou haut/bas) change de mecha.
 
-### Familles : technologie, passif et spéciale
-
-| | Biomécanique | Électrique | Thermique |
+| | Brawler | Gunner | Striker |
 |---|---|---|---|
-| Style | Prédateur : agressif, imprévisible | Rapide, précis, technique | Puissance et résistance |
-| Passif | Armure organique (−10 % dégâts), régénération après 3 s sans être touché, vol de vie au corps à corps | Propulseurs : le plus rapide, recharge d'énergie plus rapide | Blindage lourd (−20 % dégâts). Chaleur > 60 % : +30 % de dégâts. 100 % : surchauffe |
-| Effet de ses armes | Poison | Brouillage (dash bloqué) | Brûlure |
-| Spéciale | **Sacrifice** : s'arrache 12 % de structure pour 6 s de frénésie (mêlée +60 %, bras-lame qui repousse sur un moignon) | **Brouillage IEM** : paralyse, puis ni dash, ni spéciale, ni rechargement, radar HS pendant 3,5 s | **Lance-flammes** : jet de 2 s à courte portée, enflamme, fait grimper la chaleur |
+| Style | Cogneur blindé : poings, flammes, chaleur | Soldat : feu nourri, explosifs | Duelliste : vitesse et lames |
+| Allure | Châssis lourd et massif, gros poings, orange | Châssis militaire trapu, casque à visière, kaki | Châssis fin, ailerons de propulsion, bleu |
+| Passif | Blindage lourd (−20 % dégâts). Chaleur > 60 % : +30 % de dégâts. 100 % : surchauffe. Ses coups brûlent | Blindage moyen (−12 % dégâts), stable | Le plus rapide, énergie qui remonte vite. Ses coups brouillent (dash bloqué) |
+| Tir | Fusil à pompe 2 coups, 6 plombs | Fusil d’assaut 7 coups | Pistolet 4 coups |
+| Mêlée | Gros poings, meilleure projection (portée et dégâts) | Crosse, la mêlée la plus faible | Lames, coups plus rapides, dash moins cher |
+| Arme 2 | **Grappin** : tire l'adversaire jusqu'à vous | **Grenade** : lancée en cloche, explose au sol ou au contact | **Dash-tranchant** : traverse l'adversaire en le tranchant |
+| Spéciale | **Lance-flammes** : jet de 2 s à courte portée, enflamme | **Salve de missiles** : 3 missiles en cloche sur l'ennemi | **Brouillage IEM** : paralyse, puis ni dash, ni spéciale, ni rechargement, radar HS pendant 3,5 s |
 
-### Classes : rôle et armement
-
-| Classe | Fonction | Armement (tir / mêlée) |
-|---|---|---|
-| Assault | Combat polyvalent | Fusil 6 coups / épée |
-| Vanguard | Corps-à-corps | Bouclier (tir = parer de face) / doubles lames, grande ruée |
-| Sniper | Longue distance | Railgun 1 coup, 160 dégâts, énorme recul / couteau |
-| Heavy | Tank / soutien | Mitrailleuse rotative 32 coups / gros poing, dash plus coûteux, très lourd |
-| Recon | Reconnaissance | Drones d'attaque qui tournent autour de l'ennemi et l'électrocutent / lame, dash moins coûteux |
-| Artillery | Suppression | Salves de 3 mortiers en cloche / poing |
+Les anciennes classes (Assault, Vanguard, Sniper, Heavy, Recon, Artillery) restent dans `data/mechs.json` pour plus tard, mais ne sont plus proposées. Dans ce fichier, la clé `frame` de chaque classe choisit son châssis.
 
 ## Tirs qui tabassent
 
@@ -56,7 +48,7 @@ Chaque pièce a sa propre résistance, et l'endroit touché compte : tête en ha
 
 | Pièce | Conséquence | Et ensuite |
 |---|---|---|
-| Bras gauche | Arme de mêlée perdue | Coups de pied (le Biomécanique peut faire repousser un bras-lame avec Sacrifice) |
+| Bras gauche | Arme de mêlée perdue | Coups de pied |
 | Bras droit | Arme de tir perdue | Une **lame secondaire** sort du moignon : le bouton de tir donne une estocade |
 | Une jambe | Mobilité réduite | Il boite, saute moins haut, plus de saut mural |
 | Deux jambes | Immobilisé | Il rampe et bondit aux **propulseurs**. **Mode tourelle** : +30 % de dégâts et rechargement plus rapide, il reste dangereux |
@@ -64,7 +56,7 @@ Chaque pièce a sa propre résistance, et l'endroit touché compte : tête en ha
 | Torse | Blindage réduit | Il prend nettement plus de dégâts |
 | Réacteur | Puissance et énergie réduites | −20 % de dégâts, la jauge d'énergie se recharge deux fois moins vite : il faut l'économiser |
 
-Les moignons fuient (goo vert, étincelles ou feu). Au K.O., le mecha explose en morceaux, et les débris restent dans l'arène jusqu'à la manche suivante.
+Les moignons fuient (étincelles, feu ou huile noire). Au K.O., le mecha explose en morceaux, et les débris restent dans l'arène jusqu'à la manche suivante.
 
 ## Mouvements et combat
 
@@ -73,8 +65,13 @@ Les moignons fuient (goo vert, étincelles ou feu). Au K.O., le mecha explose en
 - **Propulseurs** : maintenir saut en l'air, après le double saut.
 - **Double saut** et **saut mural**, jusqu'à 2 rebonds par saut, contre les murs et les piliers.
 - **Glissade** : passe sous les tirs. Sauter pendant la glissade donne un saut glissé rapide. En l'air, la glissade devient un plongeon.
-- **Mêlée** : combo de 3 coups, ruée vers l'ennemi s'il est devant vous. Le 3e coup projette et applique l'effet de famille. En l'air, c'est un écrasement au sol.
-- **Parade parfaite** : parer juste avant l'impact sonne l'attaquant au corps-à-corps, renvoie les tirs et donne une riposte à +60 %. Une parade ratée laisse une longue récupération.
+- **Coup léger** : combo de 3 coups, ruée vers l'ennemi s'il est devant vous. Le 3e coup projette et applique l'effet du mecha (brûlure, brouillage).
+- **Coup lourd** : lent à armer (visible), il **brise la garde**, envoie loin et abîme davantage les pièces. Un dash pendant l'armement l'annule (feinte). En l'air, c'est un écrasement au sol.
+- **Coup chargé** : maintenir le coup lourd. La charge coûte de l'énergie et peut doubler les dégâts.
+- **Projection** : coup léger + coup lourd ensemble, au contact. Elle passe à travers la parade et la garde. Ratée, elle vous laisse ouvert.
+- **Parade parfaite** : parer juste avant l'impact sonne l'attaquant au corps-à-corps, renvoie les tirs et donne une riposte à +60 %.
+- **Garde** : maintenir la parade. Elle ne laisse passer qu'un tiers des dégâts, mais chaque coup paré coûte de l'énergie et l'énergie ne se recharge pas. Un coup lourd ou une jauge vide **brise la garde** (sonné, ouvert). Relâcher sans avoir rien paré laisse une courte récupération.
+- **Arme secondaire** : une par classe (grappin, grenade, dash-tranchant), avec son propre temps de recharge.
 - **Pas d'enchaînement infini** : l'étourdissement diminue à chaque coup reçu d'affilée, le 3e coup ne sonne plus, et un dash ou une parade dégage d'un étourdissement normal.
 - **Visée** : libre à la souris ou au stick droit, viseur au centre de l'écran (rouge sur l'ennemi). Le **verrouillage** (molette, Tab ou R3) garde l'ennemi en vue ; la souris reste utilisable pour viser une pièce.
 - **Poids** : chaque mecha a une masse (inertie, pas lourds, atterrissages qui écrasent).
@@ -89,23 +86,26 @@ Le clavier est lu par **position des touches** : sur AZERTY, les touches WASD ci
 | Viser | Souris | Pavé 4 6 8 5 | Stick droit |
 | Saut / propulseurs | Espace | Pavé 0 | A |
 | Dash | Maj gauche | Entrée du pavé | LB |
-| Glissade | C | Pavé . | LT ou L3 |
-| Mêlée | F ou clic droit | Pavé 1 | X |
-| Tir (Vanguard : bouclier) | R ou clic gauche | Pavé 2 | RT |
-| Spéciale | E ou bouton souris 5 | Pavé 3 | Y ou RB |
-| Parade | A (Q en QWERTY) ou bouton souris 4 | Pavé 7 | B |
+| Glissade | C | Pavé . | L3 |
+| Coup léger | F ou clic droit | Pavé 1 | X |
+| Coup lourd (maintenir : charge) | R | Pavé + | Y |
+| Projection | léger + lourd | Pavé 1 + Pavé + | X + Y |
+| Tir | clic gauche | Pavé 2 | RT |
+| Arme 2 | G ou bouton souris 5 | Pavé − | LT |
+| Spéciale | E | Pavé 3 | RB |
+| Parade (maintenir : garde) | A (Q en QWERTY) ou bouton souris 4 | Pavé 7 | B |
 | Verrouiller | Tab ou clic molette | Pavé 9 | R3 |
 | Pause | Échap | Échap | Start |
 
-Les menus se jouent aussi à la souris. Le volume, la sensibilité de visée et le plein écran se règlent dans le menu principal (et sont sauvegardés). **F11** : plein écran, **+ / −** : volume.
+Les menus se jouent aussi à la souris. Le volume, la sensibilité de visée et le plein écran se règlent dans le menu principal (et sont sauvegardés). **F11** : plein écran. Volume : boutons **−** et **+** du menu (principal ou pause), touches **−** et **+**, ou molette sur la ligne du volume.
 
 ## Organisation du code
 
 - `scripts/main.gd` : menus, écran partagé, caméras, manches, interface.
 - `scripts/mech.gd` : déplacements, combat, dégâts par pièce, démembrement, animation procédurale.
-- `data/mechs.json` : **tous les réglages** (familles, classes, pièces, jauge d'énergie). On équilibre en modifiant ce fichier, sans toucher au code.
+- `data/mechs.json` : **tous les réglages** (châssis, classes, pièces, jauge d'énergie, temps du coup lourd, de la charge, de la projection et de la garde). On équilibre en modifiant ce fichier, sans toucher au code.
 - `scripts/mech_data.gd` : lecture de ce fichier.
-- `scripts/mech_model.gd` : modèles low-poly (corps par famille, bras par classe).
+- `scripts/mech_model.gd` : modèles low-poly (un châssis et des bras propres à chaque mecha).
 - `scripts/projectile.gd`, `scripts/drone.gd`, `scripts/fx.gd`, `scripts/sfx.gd` : tirs, drones, effets, sons synthétisés.
 - `scripts/ai_input.gd`, `scripts/player_input.gd`, `scripts/replay_input.gd` : IA, commandes, rejeu de commandes enregistrées.
 - `scripts/arena.gd` : l'arène « Fonderie 7 ».
