@@ -1,10 +1,10 @@
-# Mecha Front
+# DEADFRAME
 
 Jeu de combat de mechas **PvP** en arène, nerveux, au look **PS1** (basse résolution, sommets qui tremblent, textures qui ondulent, couleurs 15 bits tramées, brouillard). Fait avec **Godot 4.3** (moteur « Compatibility », tourne sur presque toutes les machines).
 
 ## Jouer tout de suite (Windows)
 
-Téléchargez **[MechaFront.exe](https://github.com/LordPamplemousse/ironfront/raw/claude/zealous-albattani-8oi606/mecha-front/MechaFront.exe)** et lancez-le. Il n'y a rien à installer : le jeu tient dans ce seul fichier.
+Téléchargez **[DEADFRAME.exe](https://github.com/LordPamplemousse/ironfront/raw/claude/zealous-albattani-8oi606/mecha-front/DEADFRAME.exe)** et lancez-le. Il n'y a rien à installer : le jeu tient dans ce seul fichier.
 
 Windows peut afficher « Windows a protégé votre ordinateur » : *Informations complémentaires* → *Exécuter quand même*.
 
@@ -20,6 +20,7 @@ Tout est généré par le code : modèles, textures, arène et bruitages. Il n'y
 
 - **1 joueur** contre l'IA (facile, normale, difficile).
 - **2 joueurs** en écran partagé, au clavier ou à la manette.
+- **En ligne** à deux : par adresse IP, ou par un salon Steam (voir plus bas).
 - Matchs en 2 manches gagnantes, 99 secondes par manche.
 
 ## 3 mechas : Brawler, Gunner, Striker
@@ -40,11 +41,13 @@ Les anciennes classes (Assault, Vanguard, Sniper, Heavy, Recon, Artillery) reste
 
 ## Tirs qui tabassent
 
-Chargeurs courts, gros dégâts par tir et long rechargement : chaque tir repousse le mecha, fait sauter la caméra et lance un flash au bout du canon. Chargeur vide : 2 à 4 secondes pour recharger. C'est le moment d'aller au contact ou d'esquiver.
+Gros calibres, cadence lente, chargeurs courts : chaque tir repousse le mecha, fait sauter la caméra, éjecte une grosse douille et frappe fort à l'impact (gel d'image, flash). Chargeur vide : 1,5 à 2,5 secondes pour recharger, et on peut **recharger à tout moment** (T). C'est le moment d'aller au contact ou d'esquiver.
+
+Au corps-à-corps, chaque coup a trois temps : l'**armement** (le châssis se tord en arrière), la **frappe** (le poids est jeté en avant, avec de l'élan) et la **poursuite** (le mecha continue sur sa lancée avant de se poser). Plus le mecha est lourd, plus il met de temps à prendre et à perdre son élan.
 
 ## Pas de barre de vie : démembrement localisé
 
-Chaque pièce a sa propre résistance, et l'endroit touché compte : tête en haut, bras sur les côtés, jambes en bas, **réacteur dans le dos**. Un petit schéma montre l'état de vos pièces et de celles de l'ennemi (vert, jaune, rouge, croix). Une pièce détruite s'arrache et vole dans l'arène. **Le combat continue :**
+Chaque pièce a sa propre résistance, et l'endroit touché compte : tête en haut, bras sur les côtés, jambes en bas, **réacteur dans le dos**. Un petit schéma montre l'état de **vos** pièces (vert, jaune, rouge, croix) ; celui de l'ennemi ne s'affiche pas, il faut le juger à l'œil (pièces arrachées, fuites, fumée). Une pièce détruite s'arrache et vole dans l'arène. **Le combat continue :**
 
 | Pièce | Conséquence | Et ensuite |
 |---|---|---|
@@ -53,7 +56,7 @@ Chaque pièce a sa propre résistance, et l'endroit touché compte : tête en ha
 | Une jambe | Mobilité réduite | Il boite, saute moins haut, plus de saut mural |
 | Deux jambes | Immobilisé | Il rampe et bondit aux **propulseurs**. **Mode tourelle** : +30 % de dégâts et rechargement plus rapide, il reste dangereux |
 | Tête | Radar et verrouillage perturbés | Visée imprécise, réticule qui tremble, écran parasité |
-| Torse | Blindage réduit | Il prend nettement plus de dégâts |
+| Torse | **Le mecha explose** | Manche perdue : protégez le torse |
 | Réacteur | Puissance et énergie réduites | −20 % de dégâts, la jauge d'énergie se recharge deux fois moins vite : il faut l'économiser |
 
 Les moignons fuient (étincelles, feu ou huile noire). Au K.O., le mecha explose en morceaux, et les débris restent dans l'arène jusqu'à la manche suivante.
@@ -92,12 +95,31 @@ Le clavier est lu par **position des touches** : sur AZERTY, les touches WASD ci
 | Projection | léger + lourd | Pavé 1 + Pavé + | X + Y |
 | Tir | clic gauche | Pavé 2 | RT |
 | Arme 2 | G ou bouton souris 5 | Pavé − | LT |
+| Recharger | T | Pavé / | Croix haut |
 | Spéciale | E | Pavé 3 | RB |
 | Parade (maintenir : garde) | A (Q en QWERTY) ou bouton souris 4 | Pavé 7 | B |
-| Verrouiller | Tab ou clic molette | Pavé 9 | R3 |
+| Verrouiller (3 s, recharge 10 s) | Tab ou clic molette | Pavé 9 | R3 |
 | Pause | Échap | Échap | Start |
 
-Les menus se jouent aussi à la souris. Le volume, la sensibilité de visée et le plein écran se règlent dans le menu principal (et sont sauvegardés). **F11** : plein écran. Volume : boutons **−** et **+** du menu (principal ou pause), touches **−** et **+**, ou molette sur la ligne du volume.
+**Toutes les touches clavier se changent** dans l'écran **Commandes** : cliquez sur une action, puis appuyez sur la nouvelle touche (Échap annule, Retour arrière efface, « Par défaut » remet tout). Les touches sont sauvegardées.
+
+Les menus se jouent aussi à la souris. La **musique** a son propre volume dans le menu. Le volume, la sensibilité de visée et le plein écran se règlent dans le menu principal (et sont sauvegardés). **F11** : plein écran. Volume : boutons **−** et **+** du menu (principal ou pause), touches **−** et **+**, ou molette sur la ligne du volume.
+
+## Jeu en ligne
+
+Menu **EN LIGNE**. Les deux joueurs doivent avoir **la même version** du jeu.
+
+**Par IP**
+1. Un joueur clique **HEBERGER** : son adresse IP s'affiche.
+2. L'autre la tape dans la case (ou CTRL+V) et clique **REJOINDRE**.
+3. Chacun choisit son mecha et clique **PRET !** : le combat se lance.
+
+Sur le même réseau (même box), ça marche directement. Par Internet, l'hôte doit ouvrir le **port 7777 en UDP** sur sa box et donner son IP publique, ou les deux joueurs utilisent un réseau privé virtuel (Radmin VPN, ZeroTier…).
+
+**Par Steam (Spacewar, AppID 480)**
+Steam ouvert, cliquez **CREER UN SALON ET INVITER UN AMI**, puis invitez un ami dans la fenêtre Steam ; il accepte l'invitation depuis Steam. Cela demande l'extension **GodotSteam** dans le jeu : sans elle, le menu indique « Indisponible » et seul le jeu par IP fonctionne.
+
+**Comment ça marche** : chaque PC n'envoie que les commandes de son joueur, et les deux PC calculent le même combat (simulation déterministe). Les commandes sont jouées avec un petit délai (3 à 9 images, choisi d'après le ping) pour laisser le temps aux paquets d'arriver. Si les commandes de l'adversaire manquent, le jeu attend (« ATTENTE DE L'ADVERSAIRE »). Une empreinte de l'état est comparée toutes les 2 secondes pour détecter une désynchronisation. Pas de pause en ligne : Échap deux fois pour abandonner.
 
 ## Organisation du code
 
@@ -108,6 +130,8 @@ Les menus se jouent aussi à la souris. Le volume, la sensibilité de visée et 
 - `scripts/mech_model.gd` : modèles low-poly (un châssis et des bras propres à chaque mecha).
 - `scripts/projectile.gd`, `scripts/drone.gd`, `scripts/fx.gd`, `scripts/sfx.gd` : tirs, drones, effets, sons synthétisés.
 - `scripts/ai_input.gd`, `scripts/player_input.gd`, `scripts/replay_input.gd` : IA, commandes, rejeu de commandes enregistrées.
+- `scripts/net.gd`, `scripts/net_input.gd` : jeu en ligne (IP et Steam), échange des commandes.
+- `audio/music.mp3` : musique du jeu.
 - `scripts/arena.gd` : l'arène « Fonderie 7 ».
 - `scripts/ps1.gd` : shader et matériaux PS1.
 

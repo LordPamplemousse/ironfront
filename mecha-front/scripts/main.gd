@@ -1,12 +1,12 @@
 extends Node
-## Mecha Front : menus, écran partagé, caméras, manches et interface.
+## DEADFRAME : menus, écran partagé, caméras, manches et interface.
 
 const ROUND_TIME := 99.0
 const WINS_NEEDED := 2
 const P_COLORS := [Color(1.0, 0.6, 0.15), Color(0.3, 0.8, 1.0)]
 const DIFF_NAMES := ["FACILE", "NORMALE", "DIFFICILE"]
 const DIFF_LEVEL := [0.15, 0.55, 0.95]
-const MENU := ["solo", "versus", "online", "diff", "volume", "sens", "full", "controls", "quit"]
+const MENU := ["solo", "versus", "online", "diff", "volume", "music", "sens", "full", "controls", "quit"]
 const VIRTUAL_H := 270.0 # l'interface est pensée en 480x270 puis agrandie (texte net)
 const SHRINK := 3 # la 3D est rendue en basse résolution (look PS1)
 
@@ -78,6 +78,12 @@ func _ready() -> void:
 	world.add_child(fx)
 	sfx = Sfx.new()
 	add_child(sfx)
+	_start_music()
+	net = Net.new()
+	add_child(net)
+	net.connected.connect(_on_net_connected)
+	net.disconnected.connect(_on_net_lost)
+	net.message.connect(_on_net_message)
 	view_root = Control.new()
 	view_root.set_anchors_preset(Control.PRESET_FULL_RECT)
 	view_root.mouse_filter = Control.MOUSE_FILTER_IGNORE
@@ -98,21 +104,49 @@ func _load_settings() -> void:
 	var c := ConfigFile.new()
 	if c.load("user://settings.cfg") == OK:
 		volume = int(c.get_value("audio", "volume", 5))
+		music_vol = int(c.get_value("audio", "music", 6))
 		sens = int(c.get_value("input", "sens", 5))
 		fullscreen = bool(c.get_value("video", "fullscreen", true))
+		ip_text = str(c.get_value("net", "ip", ""))
+		PlayerInput.binds_from_save(c.get_value("input", "binds", null))
 	_apply_settings()
 
 
 func _save_settings() -> void:
 	var c := ConfigFile.new()
 	c.set_value("audio", "volume", volume)
+	c.set_value("audio", "music", music_vol)
 	c.set_value("input", "sens", sens)
 	c.set_value("video", "fullscreen", fullscreen)
+	c.set_value("net", "ip", ip_text)
+	c.set_value("input", "binds", PlayerInput.binds_to_save())
 	c.save("user://settings.cfg")
+
+
+var music_vol := 6
+var music: AudioStreamPlayer
+
+
+## Musique du jeu, en boucle (lue directement depuis le fichier MP3).
+func _start_music() -> void:
+	var path := "res://audio/music.mp3"
+	if not FileAccess.file_exists(path):
+		return
+	var st := AudioStreamMP3.new()
+	st.data = FileAccess.get_file_as_bytes(path)
+	st.loop = true
+	music = AudioStreamPlayer.new()
+	music.stream = st
+	music.process_mode = Node.PROCESS_MODE_ALWAYS
+	add_child(music)
+	_apply_settings()
+	music.play()
 
 
 func _apply_settings() -> void:
 	AudioServer.set_bus_volume_db(0, linear_to_db(maxf(volume / 10.0, 0.0001)) if volume > 0 else -80.0)
+	if music:
+		music.volume_db = linear_to_db(music_vol / 10.0) - 8.0 if music_vol > 0 else -80.0
 	PlayerInput.mouse_sens = 0.0026 * sens / 5.0
 	PlayerInput.stick_sens = 3.2 * (0.5 + sens / 10.0)
 	var want := DisplayServer.WINDOW_MODE_FULLSCREEN if fullscreen else DisplayServer.WINDOW_MODE_WINDOWED
@@ -165,7 +199,7 @@ func _update_cams(delta: float) -> void:
 		v.shake = maxf(0.0, v.shake - delta * 2.5)
 		v.kick = maxf(0.0, v.kick - delta * 5.0)
 		var shake: Vector3 = Vector3(randf_range(-1, 1), randf_range(-1, 1), randf_range(-1, 1)) * v.shake * 0.5
-		if mode in ["title", "controls"]:
+		if mode in ["title", "controls", "online"]:
 			var a := mode_t * 0.12
 			cam.global_position = Vector3(cos(a) * 32.0, 13.0 + sin(a * 0.7) * 3.0, sin(a) * 32.0)
 			cam.look_at(Vector3(0, 2, 0))
@@ -213,7 +247,7 @@ func spawn_projectile(owner: Mech, kind: String, pos: Vector3, v: Vector3, dmg: 
 ## Une pièce vient d'être arrachée : message pour la victime et l'attaquant.
 func part_event(m: Mech, part: String) -> void:
 	var i := mechs.find(m)
-	if i < 0 or mode in ["title", "controls", "select"]:
+	if i < 0 or mode in ["title", "controls", "select", "online"]:
 		return
 	var mine := ""
 	var theirs := ""
@@ -243,7 +277,7 @@ func part_event(m: Mech, part: String) -> void:
 
 func parry_event(defender: Mech, attacker: Mech) -> void:
 	var i := mechs.find(defender)
-	if i < 0 or mode in ["title", "controls", "select"]:
+	if i < 0 or mode in ["title", "controls", "select", "online"]:
 		return
 	events[i] = ["PARADE PARFAITE !\nRIPOSTE : DEGATS +60%", 1.6]
 	if attacker and attacker.state in ["melee", "slam"]:
@@ -274,7 +308,7 @@ func hitstop(t: float) -> void:
 
 
 func frozen() -> bool:
-	return freeze > 0
+	return freeze > 0 or net_stall
 
 
 var hit_log := {}
@@ -300,7 +334,7 @@ func on_mech_died(m: Mech) -> void:
 	sfx.play("ko")
 	var loser := mechs.find(m)
 	var w := 1 - loser
-	if mode in ["title", "controls"]:
+	if mode in ["title", "controls", "online"]:
 		get_tree().create_timer(2.5).timeout.connect(_demo_reset)
 		return
 	if mode != "fight":
@@ -309,7 +343,7 @@ func on_mech_died(m: Mech) -> void:
 
 
 func _demo_reset() -> void:
-	if mode in ["title", "controls"]:
+	if mode in ["title", "controls", "online"]:
 		_reset_positions()
 
 
@@ -330,7 +364,9 @@ func _pname(i: int) -> String:
 	if i < 0 or i >= mechs.size():
 		return ""
 	var who := "J%d" % (i + 1)
-	if not versus and i == 1:
+	if net_on:
+		who = "VOUS :" if i == net_me else "ADVERSAIRE :"
+	elif not versus and i == 1:
 		who = "IA"
 	return "%s %s" % [who, mechs[i].data.name]
 
@@ -387,7 +423,15 @@ func _reset_positions() -> void:
 func _go_title() -> void:
 	get_tree().paused = false
 	paused = false
+	if net_on:
+		net_on = false
+		net.close()
 	_set_mode("title")
+	_demo_world()
+
+
+## Combat IA contre IA en fond des menus.
+func _demo_world() -> void:
 	sfx.db_offset = -14.0
 	_set_views(1)
 	var cl: Array = MechData.CLASSES.duplicate()
@@ -404,7 +448,11 @@ func _go_title() -> void:
 func _go_select() -> void:
 	_set_mode("select")
 	sfx.db_offset = 0.0
-	ready_p = [false, false]
+	if net_on:
+		ready_p[net_me] = false # l'adversaire a peut-être déjà choisi
+		_send_pick()
+	else:
+		ready_p = [false, false]
 	ai_pick = [randi() % MechData.FAMILIES.size(), randi() % MechData.CLASSES.size()]
 	_set_views(1)
 	_make_preview()
@@ -453,6 +501,26 @@ func _start_match(seed := -1) -> void:
 			in1.pad = pads[0]
 		in2 = AIInput.new()
 		(in2 as AIInput).level = DIFF_LEVEL[difficulty]
+	if net_on:
+		# En ligne : les deux mechas lisent les commandes synchronisées
+		var n0 := NetInput.new()
+		var n1 := NetInput.new()
+		n0.game = self
+		n1.game = self
+		n0.index = 0
+		n1.index = 1
+		in1.pad = pads[0] if pads.size() > 0 else -1
+		net.begin_match(match_seed, net_delay, in1)
+		net_tick = 0
+		net_cur = 0
+		ready_p = [false, false]
+		_set_views(1)
+		_make_mechs(ids, [n0, n1])
+		views[0].follow = net_me
+		wins = [0, 0]
+		round_n = 1
+		_start_round()
+		return
 	_set_views(2 if versus else 1)
 	_make_mechs(ids, [in1, in2])
 	wins = [0, 0]
@@ -480,6 +548,21 @@ func _start_round() -> void:
 func _physics_process(_delta: float) -> void:
 	if paused:
 		return
+	if net_on and mode in ["intro", "fight", "ko"]:
+		# En ligne : on ne joue l'image que si les commandes des deux joueurs sont là
+		net_stall = not net.ready_for(net_tick, 1.0 / TICK_RATE)
+		if net_stall:
+			stall_t += 1.0 / TICK_RATE
+			return
+		stall_t = 0.0
+		net_cur = net_tick
+		net_tick += 1
+		if net_cur % 120 == 0:
+			net.forget_before(net_cur)
+			if mode == "fight":
+				net.post_hash(net_cur, state_dump().hash())
+	else:
+		net_stall = false
 	tick += 1
 	if freeze > 0:
 		freeze -= 1
@@ -525,7 +608,7 @@ func replay_frame(idx: int):
 func state_dump() -> String:
 	var a := [tick, round_n, timer, freeze, rng.state, wins]
 	for m in mechs:
-		a.append([m.global_position, m.velocity, m.hp, m.en, m.state, m.state_t, m.aim_yaw, m.aim_pitch, m.yaw, m.part_hp.values(), m.lost.keys(), m.ammo, m.stun_t, m.locked])
+		a.append([m.global_position, m.velocity, m.hp, m.en, m.state, m.state_t, m.aim_yaw, m.aim_pitch, m.yaw, m.part_hp.values(), m.lost.keys(), m.ammo, m.stun_t, m.locked, m.lock_t, m.lock_cd])
 	for p in get_tree().get_nodes_in_group("projectile"):
 		a.append([p.kind, p.global_position])
 	return var_to_str(a)
@@ -535,6 +618,9 @@ func _process(delta: float) -> void:
 	var rd := delta
 	if paused:
 		rd = 0.0
+	quit_ask = maxf(0.0, quit_ask - delta)
+	if net:
+		net.scanning = mode == "online" and net.transport == ""
 	mode_t += rd
 	msg_t -= rd
 	for i in 2:
@@ -555,6 +641,21 @@ func _process(delta: float) -> void:
 # ================================================================ entrées des menus
 
 func _input(e: InputEvent) -> void:
+	if e is InputEventKey and e.pressed and not e.echo and bind_wait.size() == 2:
+		# Écran COMMANDES : la touche pressée devient celle de l'action choisie
+		if e.physical_keycode == KEY_ESCAPE:
+			pass
+		elif e.physical_keycode in [KEY_BACKSPACE, KEY_DELETE]:
+			PlayerInput.set_bind(bind_wait[0], bind_wait[1], 0)
+		else:
+			PlayerInput.set_bind(bind_wait[0], bind_wait[1], e.physical_keycode)
+		bind_wait = []
+		_save_settings()
+		sfx.play("ok")
+		get_viewport().set_input_as_handled()
+		return
+	if e is InputEventKey and e.pressed and _ip_key(e):
+		return
 	if e is InputEventKey and e.pressed and not e.echo:
 		# Volume par le caractère tapé (- et +), quelle que soit la disposition du clavier
 		var ch: String = char(e.unicode) if e.unicode > 0 else ""
@@ -588,7 +689,7 @@ func _input(e: InputEvent) -> void:
 			for pre in ["menu:", "menuL:", "menuR:"]:
 				if a.begins_with(pre):
 					mi = int(a.substr(pre.length()))
-			if mi >= 0 and MENU[mi] in ["diff", "volume", "sens"]:
+			if mi >= 0 and MENU[mi] in ["diff", "volume", "music", "sens"]:
 				# molette sur un réglage : monter / baisser
 				_change_setting(MENU[mi], 1 if up else -1)
 			elif mode == "select":
@@ -623,9 +724,24 @@ func _mouse_click() -> void:
 		if mode == "controls":
 			_action("back", 0)
 		return
+	if a.begins_with("lan:"):
+		lan_pick = a.substr(4)
+		_online_action("join_lan")
+		return
+	if a.begins_with("bind:"):
+		var parts := a.substr(5).split(":")
+		bind_wait = [int(parts[0]), int(parts[1])]
+		sfx.play("menu")
+		return
+	if a == "binds_reset":
+		PlayerInput.reset_binds()
+		bind_wait = []
+		_save_settings()
+		sfx.play("ok")
+		return
 	if a.begins_with("menu:"):
 		menu_i = int(a.substr(5))
-		_action("right" if MENU[menu_i] in ["diff", "volume", "sens"] else "ok", 0)
+		_action("right" if MENU[menu_i] in ["diff", "volume", "music", "sens"] else "ok", 0)
 	elif a.begins_with("menuL:") or a.begins_with("menuR:"):
 		# boutons - et + des réglages (menu principal et pause)
 		var mi := int(a.substr(6))
@@ -673,6 +789,7 @@ func _change_setting(id: String, d: int) -> void:
 	match id:
 		"diff": difficulty = (difficulty + 3 + d) % 3
 		"volume": volume = clampi(volume + d, 0, 10)
+		"music": music_vol = clampi(music_vol + d, 0, 10)
 		"sens": sens = clampi(sens + d, 1, 10)
 		"full": fullscreen = not fullscreen
 	_apply_settings()
@@ -719,6 +836,15 @@ func _pad_axis(device: int, axis: int, v: float) -> void:
 
 
 func _action(a: String, p: int) -> void:
+	if mode in ["fight", "intro", "ko"] and net_on:
+		# En ligne, pas de pause : ECHAP deux fois pour abandonner
+		if a in ["back", "quit"]:
+			if quit_ask > 0.0:
+				_go_online()
+				net_msg = "PARTIE ABANDONNEE"
+			else:
+				quit_ask = 2.0
+		return
 	if mode in ["fight", "intro", "ko"]:
 		if a == "back" and mode != "ko":
 			paused = not paused
@@ -740,7 +866,7 @@ func _action(a: String, p: int) -> void:
 			elif a == "down":
 				menu_i = (menu_i + 1) % MENU.size()
 				sfx.play("menu")
-			elif id in ["diff", "volume", "sens", "full"] and a in ["left", "right", "ok"]:
+			elif id in ["diff", "volume", "music", "sens", "full"] and a in ["left", "right", "ok"]:
 				_change_setting(id, -1 if a == "left" else 1)
 			elif a == "ok":
 				sfx.play("ok")
@@ -759,6 +885,7 @@ func _action(a: String, p: int) -> void:
 						get_tree().quit()
 		"controls":
 			if a in ["ok", "back", "back_pad", "quit"]:
+				bind_wait = []
 				_set_mode("title")
 				sfx.play("menu")
 		"online":
@@ -767,6 +894,8 @@ func _action(a: String, p: int) -> void:
 			var who := p
 			if not versus or who < 0:
 				who = 0 if not versus else maxi(p, 0)
+			if net_on:
+				who = net_me
 			if a in ["left", "right", "up", "down"]:
 				if not ready_p[who]:
 					# une seule liste : chaque classe est un mecha
@@ -774,6 +903,13 @@ func _action(a: String, p: int) -> void:
 					sel[who][1] = (sel[who][1] + (MechData.CLASSES.size() - 1 if back else 1)) % MechData.CLASSES.size()
 					sfx.play("menu")
 					_make_preview()
+					if net_on:
+						_send_pick()
+			elif a == "ok" and net_on:
+				ready_p[who] = true
+				sfx.play("ok")
+				_send_pick()
+				_net_try_start()
 			elif a == "ok":
 				ready_p[who] = true
 				sfx.play("ok")
@@ -786,12 +922,20 @@ func _action(a: String, p: int) -> void:
 			elif a in ["back", "back_pad", "quit"]:
 				if ready_p[who]:
 					ready_p[who] = false
+					if net_on:
+						_send_pick()
+				elif net_on:
+					_go_online()
 				else:
 					_go_title()
 				sfx.play("menu")
 		"result":
-			if a == "ok":
+			if a == "ok" and net_on:
+				_go_select() # revanche : on choisit à nouveau, puis l'hôte relance
+			elif a == "ok":
 				_start_match()
+			elif a in ["back", "back_pad", "quit"] and net_on:
+				_go_online()
 			elif a in ["back", "back_pad", "quit"]:
 				_go_title()
 
@@ -859,9 +1003,10 @@ func _menu_label(id: String) -> String:
 	match id:
 		"solo": return "1 JOUEUR  -  CONTRE L'IA"
 		"versus": return "2 JOUEURS  -  ECRAN PARTAGE"
-		"online": return "EN LIGNE  -  STEAM / IP"
+		"online": return "EN LIGNE  -  STEAM / LAN / IP"
 		"diff": return "IA : < %s >" % DIFF_NAMES[difficulty]
 		"volume": return "VOLUME : < %d / 10 >" % volume
+		"music": return "MUSIQUE : < %d / 10 >" % music_vol
 		"sens": return "SENSIBILITE VISEE : < %d / 10 >" % sens
 		"full": return "PLEIN ECRAN : %s" % ("OUI" if fullscreen else "NON")
 		"controls": return "COMMANDES"
@@ -870,15 +1015,15 @@ func _menu_label(id: String) -> String:
 
 
 func _draw_settings_line(size: Vector2, y: float) -> void:
-	var ids := ["volume", "sens", "full"]
-	for j in 3:
+	var ids := ["volume", "music", "sens", "full"]
+	for j in 4:
 		var i: int = MENU.find(ids[j])
-		var r := Rect2(size.x / 2 - 210 + j * 142, y, 136, 18)
+		var r := Rect2(size.x / 2 - 226 + j * 114, y, 110, 18)
 		var over := _hit(r, "menu:%d" % i)
 		ui.draw_rect(r, Color(0, 0, 0, 0.6))
 		if over:
 			ui.draw_rect(r, Color(1, 0.85, 0.3), false, 1.0)
-		var label := _menu_label(ids[j]).replace("< ", "").replace(" >", "").replace("SENSIBILITE VISEE", "VISEE")
+		var label := _menu_label(ids[j]).replace("< ", "").replace(" >", "").replace("SENSIBILITE VISEE", "VISEE").replace(" / 10", "")
 		_txt(Vector2(r.position.x, y + 13), label, 9, Color(1, 0.85, 0.3) if over else Color(0.85, 0.85, 0.9), HORIZONTAL_ALIGNMENT_CENTER, r.size.x)
 		if ids[j] != "full":
 			_pm_buttons(r, i)
@@ -897,16 +1042,16 @@ func _pm_buttons(r: Rect2, i: int) -> void:
 func _draw_title(size: Vector2) -> void:
 	ui.draw_rect(Rect2(0, 0, size.x, size.y), Color(0.05, 0.02, 0.06, 0.35))
 	var y := 62.0
-	_txt(Vector2(3, y + 3), "MECHA FRONT", 46, Color(0.5, 0.1, 0.05), HORIZONTAL_ALIGNMENT_CENTER, size.x)
-	_txt(Vector2(0, y), "MECHA FRONT", 46, Color(1, 0.6, 0.15), HORIZONTAL_ALIGNMENT_CENTER, size.x)
+	_txt(Vector2(3, y + 3), "DEADFRAME", 46, Color(0.5, 0.1, 0.05), HORIZONTAL_ALIGNMENT_CENTER, size.x)
+	_txt(Vector2(0, y), "DEADFRAME", 46, Color(1, 0.6, 0.15), HORIZONTAL_ALIGNMENT_CENTER, size.x)
 	_txt(Vector2(0, y + 18), "BRAWLER  //  GUNNER  //  STRIKER", 10, Color(0.85, 0.8, 0.9), HORIZONTAL_ALIGNMENT_CENTER, size.x)
 	for i in MENU.size():
 		var id: String = MENU[i]
-		var yy := 108.0 + i * 16.0
-		var r := Rect2(size.x / 2 - 120, yy - 12, 240, 16)
+		var yy := 104.0 + i * 15.0
+		var r := Rect2(size.x / 2 - 120, yy - 11.5, 240, 15)
 		_hit(r, "menu:%d" % i)
 		var sel_i := i == menu_i
-		if id in ["diff", "volume", "sens"]:
+		if id in ["diff", "volume", "music", "sens"]:
 			_pm_buttons(r, i)
 		var col := Color(1, 0.85, 0.3) if sel_i else Color(0.8, 0.78, 0.85)
 		if sel_i:
@@ -918,13 +1063,36 @@ func _draw_title(size: Vector2) -> void:
 func _draw_controls(size: Vector2) -> void:
 	ui.draw_rect(Rect2(0, 0, size.x, size.y), Color(0.04, 0.02, 0.05, 0.85))
 	_txt(Vector2(0, 26), "COMMANDES", 24, Color(1, 0.6, 0.15), HORIZONTAL_ALIGNMENT_CENTER, size.x)
-	var cols := [["JOUEUR 1 (clavier + souris)", PlayerInput.scheme_text(0)],
-		["JOUEUR 2 (clavier droit)", PlayerInput.scheme_text(1)],
-		["MANETTE", "STICK G   deplacement\nSTICK D   visee\nA         saut (maintenir : boost)\nLB        dash\nB         parade (maintenir : garde)\nL3        glissade\nX         coup leger\nY         coup lourd (maintenir : charge)\nX + Y     projection\nR3        verrouiller\nRT        tir\nLT        arme 2\nRB        special\nSTART     pause"]]
-	for i in 3:
+	_txt(Vector2(0, 40), "Cliquez sur une action puis appuyez sur la nouvelle touche (ECHAP : annuler, RETOUR ARRIERE : effacer)", 7, Color(0.75, 0.8, 0.9), HORIZONTAL_ALIGNMENT_CENTER, size.x)
+	_button(Rect2(10, 12, 100, 16), "PAR DEFAUT", "binds_reset")
+	var cw := (size.x - 20.0) / 3.0
+	for s in 2:
+		var x := 10.0 + s * cw
+		_txt(Vector2(x, 52), ["JOUEUR 1 (clavier + souris)", "JOUEUR 2 (clavier droit)"][s], 10, P_COLORS[s])
+		for i in PlayerInput.NAMES.size():
+			var r := Rect2(x, 55.0 + i * 8.2, cw - 8.0, 7.9)
+			var id := "bind:%d:%d" % [s, i]
+			var over := _hit(r, id)
+			var waiting: bool = bind_wait.size() == 2 and bind_wait[0] == s and bind_wait[1] == i
+			if waiting or over:
+				ui.draw_rect(r, Color(1, 0.85, 0.3, 0.25) if waiting else Color(1, 1, 1, 0.08))
+			var keys := []
+			for k in PlayerInput.SCHEMES[s][i]:
+				keys.append(PlayerInput.key_label(k))
+			var kt := " / ".join(keys)
+			if kt == "":
+				kt = "CLIC G" if (s == 0 and i == 8) else ("SOURIS" if (s == 0 and i >= 10 and i <= 13) else "-")
+			if waiting:
+				kt = "TOUCHE ?" if int(mode_t * 3) % 2 == 0 else ""
+			_txt(Vector2(r.position.x + 2, r.position.y + 6.5), PlayerInput.NAMES[i], 6, Color(0.8, 0.8, 0.85))
+			_txt(Vector2(r.position.x + 62, r.position.y + 6.5), kt, 6, Color(1, 0.85, 0.3) if (waiting or over) else Color.WHITE)
+	_txt(Vector2(10, 213), "SOURIS (J1) : CLIC G tir, CLIC D coup leger, molette verrouiller, boutons lateraux parade / arme 2", 6, Color(0.75, 0.8, 0.9))
+	var cols := [["", ""], ["", ""],
+		["MANETTE", "STICK G   deplacement\nSTICK D   visee\nA         saut (maintenir : boost)\nLB        dash\nB         parade (maintenir : garde)\nL3        glissade\nX         coup leger\nY         coup lourd (maintenir : charge)\nX + Y     projection\nR3        verrouiller\nRT        tir\nCROIX H   recharger\nLT        arme 2\nRB        special\nSTART     pause"]]
+	for i in range(2, 3):
 		var x := 10.0 + i * (size.x - 20.0) / 3.0
-		_txt(Vector2(x, 50), cols[i][0], 10, P_COLORS[i % 2] if i < 2 else Color(0.7, 1, 0.5))
-		var ly := 60.0
+		_txt(Vector2(x, 52), cols[i][0], 10, P_COLORS[i % 2] if i < 2 else Color(0.7, 1, 0.5))
+		var ly := 62.0
 		for line in str(cols[i][1]).split("\n"):
 			_txt(Vector2(x, ly), line, 6, Color(0.9, 0.9, 0.95))
 			ly += 7.4
@@ -932,7 +1100,7 @@ func _draw_controls(size: Vector2) -> void:
 		"PARADE PARFAITE juste avant l'impact : l'attaquant est sonne, les tirs renvoyes. Maintenir PARADE = GARDE (coute de l'EN).",
 		"Sonne ? DASH ou PARADE pour vous degager. Au 3e coup recu a la suite, vous encaissez sans etre sonne.",
 		"Une seule jauge EN : dash, propulseurs, parade, charge, special. La vider bloque toute esquive un moment.",
-		"VERROUILLAGE : la camera suit l'ennemi. Sans : visee libre. Lourd en l'air = ecrasement. Glissade : sous les tirs."]
+		"VERROUILLAGE (3 s, recharge 10 s) : la camera suit l'ennemi. Sinon visee libre. Lourd en l'air = ecrasement. Glissade : sous les tirs."]
 	for i in tips.size():
 		_txt(Vector2(0, 222 + i * 8.5), tips[i], 6, Color(1, 0.85, 0.4), HORIZONTAL_ALIGNMENT_CENTER, size.x)
 	_button(Rect2(size.x - 110, 12, 100, 16), "RETOUR", "act:back")
@@ -948,11 +1116,14 @@ func _draw_select(size: Vector2) -> void:
 		var col: Color = P_COLORS[p]
 		var human := p == 0 or versus
 		var label := "J%d" % (p + 1) if human else "IA (%s)" % DIFF_NAMES[difficulty]
+		if net_on:
+			label = ("VOUS" if p == net_me else "ADVERSAIRE") + (" (HOTE)" if p == 0 else "")
+			human = p == net_me
 		ui.draw_rect(Rect2(x - 4, 28, 160, 214), Color(0, 0, 0, 0.62))
 		ui.draw_rect(Rect2(x - 4, 28, 160, 2), col)
 		_txt(Vector2(x, 40), label, 9, col)
-		if p == 0:
-			# flèches cliquables pour le joueur 1
+		if p == (net_me if net_on else 0):
+			# flèches cliquables pour le joueur 1 (en ligne : pour soi)
 			_hit(Rect2(x - 4, 44, 76, 22), "act:left")
 			_hit(Rect2(x + 76, 44, 80, 22), "act:right")
 			var r := Rect2(x - 4, 44, 160, 22)
@@ -981,7 +1152,11 @@ func _draw_select(size: Vector2) -> void:
 			dy += 9.0
 		if ready_p[p]:
 			_txt(Vector2(x, 238), "PRET !", 12, Color(0.5, 1, 0.4))
-	_button(Rect2(size.x / 2 - 55, size.y - 44, 110, 18), "COMBATTRE", "act:ok_all" if versus else "act:ok", Color(0.6, 1, 0.4))
+	_button(Rect2(size.x / 2 - 55, size.y - 44, 110, 18), "PRET !" if net_on else "COMBATTRE", "act:ok_all" if versus and not net_on else "act:ok", Color(0.6, 1, 0.4))
+	if net_on:
+		var wait := "EN ATTENTE DE L'ADVERSAIRE..." if ready_p[net_me] and not ready_p[1 - net_me] else ("L'ADVERSAIRE EST PRET" if ready_p[1 - net_me] else "")
+		_txt(Vector2(0, size.y - 50), wait, 9, Color(0.6, 1, 0.5), HORIZONTAL_ALIGNMENT_CENTER, size.x)
+		_txt(Vector2(0, 30), "PING %d ms" % int(net.rtt * 1000.0), 8, Color(0.7, 0.8, 0.9), HORIZONTAL_ALIGNMENT_CENTER, size.x)
 	_button(Rect2(size.x / 2 - 40, size.y - 23, 80, 13), "RETOUR", "act:back")
 	var hint := "J1 : Q/D ou Z/S pour changer, ESPACE    J2 : FLECHES + ENTREE" if versus else "CLIC SUR < > OU FLECHES / MOLETTE : CHANGER DE MECHA"
 	_txt(Vector2(0, size.y - 2), hint, 7, Color(0.8, 0.75, 0.85), HORIZONTAL_ALIGNMENT_CENTER, size.x)
@@ -1068,8 +1243,7 @@ func _draw_hud(size: Vector2) -> void:
 		for kk in WINS_NEEDED:
 			ui.draw_rect(Rect2(nx + 1 + kk * 9, 17, 7, 7), Color(1, 0.85, 0.3) if wins[i] > kk else Color(0.15, 0.12, 0.18))
 		_draw_parts(m, Vector2(x0 + 8, 36), 2.0, "VOUS", col)
-		var ex := x0 + w - (58.0 if n > 1 and vi == 0 else 40.0)
-		_draw_parts(e, Vector2(ex, 22 if n == 1 else 34), 2.0, "ENNEMI", Color(1, 0.5, 0.45))
+		# Pas d'état de l'ennemi à l'écran : on juge ses dégâts à l'œil (pièces arrachées, fuites)
 		# Bas : dash, parade, boost, munitions, énergie, spéciale
 		var by := size.y - 24.0
 		# Jauge d'énergie unique : dash, propulseurs, parade, spéciale
@@ -1099,7 +1273,9 @@ func _draw_hud(size: Vector2) -> void:
 		if m.riposte_t > 0.0:
 			_txt(Vector2(x0 + 42, by - 14), "RIPOSTE !", 8, Color(1, 0.85, 0.3))
 		if m.locked:
-			_txt(Vector2(x0 + w * 0.5 - 40, size.y * 0.5 + 24), "VERROUILLE", 7, Color(1, 0.35, 0.25), HORIZONTAL_ALIGNMENT_CENTER, 80)
+			_txt(Vector2(x0 + w * 0.5 - 40, size.y * 0.5 + 24), "VERROUILLE %.1f" % maxf(m.lock_t, 0.0), 7, Color(1, 0.35, 0.25), HORIZONTAL_ALIGNMENT_CENTER, 80)
+		elif m.lock_cd > 0.0:
+			_txt(Vector2(x0 + w * 0.5 - 40, size.y * 0.5 + 24), "VERROU : %d s" % ceili(m.lock_cd), 7, Color(0.6, 0.6, 0.65), HORIZONTAL_ALIGNMENT_CENTER, 80)
 		if m.lost.has("arm_r"):
 			_txt(Vector2(x0 + 6, by + 10), "LAME SECONDAIRE (TIR)", 8, Color(1, 0.7, 0.4))
 		elif m.cls == "vanguard":
@@ -1169,26 +1345,222 @@ func _draw_hud(size: Vector2) -> void:
 	var tc := Color(1, 1, 1) if timer > 10.0 else Color(1, 0.3, 0.2)
 	ui.draw_rect(Rect2(size.x / 2 - 14, 0, 28, 18), Color(0, 0, 0, 0.75))
 	_txt(Vector2(size.x / 2 - 14, 14), "%02d" % ceili(timer), 14, tc, HORIZONTAL_ALIGNMENT_CENTER, 28)
+	if net_on:
+		_txt(Vector2(size.x / 2 - 40, 26), "PING %d ms  DELAI %d" % [int(net.rtt * 1000.0), net_delay], 7, Color(0.7, 0.8, 0.9), HORIZONTAL_ALIGNMENT_CENTER, 80)
+		if stall_t > 0.25:
+			_txt(Vector2(0, size.y * 0.3), "ATTENTE DE L'ADVERSAIRE...", 12, Color(1, 0.85, 0.4), HORIZONTAL_ALIGNMENT_CENTER, size.x)
+		if quit_ask > 0.0:
+			_txt(Vector2(0, size.y * 0.3 + 14), "ECHAP ENCORE POUR ABANDONNER", 10, Color(1, 0.5, 0.4), HORIZONTAL_ALIGNMENT_CENTER, size.x)
+		if net.desync_tick >= 0:
+			_txt(Vector2(0, 40), "DESYNCHRONISATION DETECTEE (image %d)" % net.desync_tick, 8, Color(1, 0.3, 0.3), HORIZONTAL_ALIGNMENT_CENTER, size.x)
 
 
-# ================================================================ en ligne (en cours)
+# ================================================================ en ligne
 
-var net_on := false
+var net: Net
+var net_on := false # un match ou un choix en ligne est en cours
 var net_me := 0
+var net_tick := 0 # image de simulation synchronisée
+var net_cur := 0
+var net_stall := false
+var net_delay := 4
+var stall_t := 0.0
+var quit_ask := 0.0
+var net_msg := ""
+var ip_text := ""
+var ip_focus := false
+var lan_pick := ""
+var bind_wait := [] # [joueur, action] en attente d'une touche
 
 
 func _go_online() -> void:
+	if net_on:
+		net_on = false
+	net.close()
+	get_tree().paused = false
+	paused = false
 	_set_mode("online")
+	_demo_world()
+	ip_focus = false
+
+
+func _on_net_connected() -> void:
+	# Liaison établie : on passe au choix des mechas, à deux
+	net_on = true
+	net_me = net.me
+	versus = true
+	net_msg = ""
+	ready_p = [false, false]
+	sfx.play("ok")
+	_go_select()
+
+
+func _on_net_lost(reason: String) -> void:
+	var was_on := net_on
+	net_on = false
+	net_msg = reason
+	if was_on or mode in ["select", "intro", "fight", "ko", "result"]:
+		_go_online()
+	net_msg = reason
+	sfx.play("ko")
+
+
+func _send_pick() -> void:
+	net.send(["pick", sel[net_me][1], ready_p[net_me]])
+
+
+func _on_net_message(msg: Array) -> void:
+	match str(msg[0]):
+		"pick":
+			var o := 1 - net_me
+			sel[o][1] = clampi(int(msg[1]), 0, MechData.CLASSES.size() - 1)
+			ready_p[o] = bool(msg[2])
+			if mode == "select":
+				_make_preview()
+				_net_try_start()
+		"start":
+			if net.is_host:
+				return
+			# l'hôte lance le match : même graine, mêmes mechas, même délai
+			sel[0][1] = int(msg[2])
+			sel[1][1] = int(msg[3])
+			net_delay = int(msg[4])
+			_start_match(int(msg[1]))
+		"steam_joining":
+			if mode != "online":
+				_go_online()
+
+
+## L'hôte lance le match quand les deux joueurs sont prêts.
+func _net_try_start() -> void:
+	if not net.is_host or mode != "select" or not (ready_p[0] and ready_p[1]):
+		return
+	var seed := randi() % 1000000000
+	net_delay = net.suggested_delay()
+	net.send(["start", seed, sel[0][1], sel[1][1], net_delay])
+	_start_match(seed)
 
 
 func _online_action(a: String) -> void:
-	if a in ["ok", "back", "back_pad", "quit"]:
-		_set_mode("title")
+	if a in ["back", "back_pad", "quit"]:
+		if net.transport != "":
+			net.close()
+			net.status = ""
+		else:
+			_go_title()
 		sfx.play("menu")
+	match a:
+		"host_ip":
+			net_msg = ""
+			net.enet_host()
+			sfx.play("ok")
+		"join_ip", "join_lan":
+			net_msg = ""
+			var ip := ip_text.strip_edges()
+			if a == "join_lan":
+				ip = lan_pick
+			if ip == "":
+				ip_focus = true
+				net_msg = "TAPEZ L'ADRESSE IP DE L'HOTE"
+				return
+			_save_settings()
+			net.enet_join(ip)
+			sfx.play("ok")
+		"ip_field":
+			ip_focus = true
+		"steam_host":
+			if net.steam_ok:
+				net_msg = ""
+				net.steam_host()
+				sfx.play("ok")
+		"steam_invite":
+			net.steam_invite()
+		"cancel":
+			net.close()
+			net.status = ""
+			sfx.play("menu")
+
+
+## Saisie de l'adresse IP (chiffres, points, deux-points, lettres d'un nom).
+func _ip_key(e: InputEventKey) -> bool:
+	if mode != "online" or net.transport != "":
+		return false
+	if e.keycode == KEY_V and e.ctrl_pressed:
+		ip_text = DisplayServer.clipboard_get().strip_edges().substr(0, 60)
+		ip_focus = true
+		return true
+	if not ip_focus:
+		return false
+	if e.physical_keycode == KEY_BACKSPACE:
+		ip_text = ip_text.substr(0, maxi(0, ip_text.length() - 1))
+		return true
+	if e.physical_keycode in [KEY_ENTER, KEY_KP_ENTER]:
+		_online_action("join_ip")
+		return true
+	if e.physical_keycode == KEY_ESCAPE:
+		ip_focus = false
+		return true
+	var ch := char(e.unicode) if e.unicode > 0 else ""
+	if ch != "" and ch.length() == 1 and (ch.is_valid_int() or ch in [".", ":", "-"] or (ch.to_lower() >= "a" and ch.to_lower() <= "z")):
+		if ip_text.length() < 60:
+			ip_text += ch
+		return true
+	return false
 
 
 func _draw_online(size: Vector2) -> void:
-	ui.draw_rect(Rect2(0, 0, size.x, size.y), Color(0.04, 0.02, 0.05, 0.85))
-	_txt(Vector2(0, 60), "EN LIGNE", 24, Color(1, 0.6, 0.15), HORIZONTAL_ALIGNMENT_CENTER, size.x)
-	_txt(Vector2(0, 110), "Multijoueur Steam (Spacewar) et par IP : en cours de developpement.", 10, Color(0.9, 0.9, 0.95), HORIZONTAL_ALIGNMENT_CENTER, size.x)
-	_button(Rect2(size.x / 2 - 50, size.y - 40, 100, 18), "RETOUR", "act:back")
+	ui.draw_rect(Rect2(0, 0, size.x, size.y), Color(0.04, 0.02, 0.05, 0.8))
+	_txt(Vector2(0, 34), "EN LIGNE", 24, Color(1, 0.6, 0.15), HORIZONTAL_ALIGNMENT_CENTER, size.x)
+	var cx := size.x / 2
+	if net.transport != "":
+		# Attente : hébergement, connexion, salon Steam
+		var dots := ".".repeat(int(mode_t * 2) % 4)
+		_txt(Vector2(0, 90), net.status + dots, 12, Color(1, 0.85, 0.4), HORIZONTAL_ALIGNMENT_CENTER, size.x)
+		if net.transport == "enet" and net.is_host:
+			var ips := Net.local_ips()
+			_txt(Vector2(0, 112), "Donnez a l'autre joueur votre adresse IP :", 9, Color(0.85, 0.85, 0.9), HORIZONTAL_ALIGNMENT_CENTER, size.x)
+			_txt(Vector2(0, 128), "  /  ".join(ips) if not ips.is_empty() else "(aucune adresse locale)", 13, Color.WHITE, HORIZONTAL_ALIGNMENT_CENTER, size.x)
+			_txt(Vector2(0, 146), "Meme reseau : cette adresse suffit. Par Internet : votre IP publique, et le port %d" % Net.PORT, 8, Color(0.7, 0.7, 0.75), HORIZONTAL_ALIGNMENT_CENTER, size.x)
+			_txt(Vector2(0, 157), "(UDP) ouvert sur votre box. Plus simple par Internet : le salon Steam.", 8, Color(0.7, 0.7, 0.75), HORIZONTAL_ALIGNMENT_CENTER, size.x)
+		if net.transport == "steam" and net.is_host and net.lobby_id != 0:
+			_button(Rect2(cx - 70, 120, 140, 18), "INVITER UN AMI STEAM", "act:steam_invite", Color(0.5, 0.8, 1))
+		_button(Rect2(cx - 50, size.y - 40, 100, 18), "ANNULER", "act:cancel")
+		return
+	var y := 56.0
+	# Steam
+	_txt(Vector2(0, y), "STEAM (SPACEWAR)", 11, Color(0.5, 0.8, 1), HORIZONTAL_ALIGNMENT_CENTER, size.x)
+	if net.steam_ok:
+		_button(Rect2(cx - 90, y + 6, 180, 16), "CREER UN SALON ET INVITER UN AMI", "act:steam_host", Color(0.5, 0.8, 1))
+		_txt(Vector2(0, y + 31), "Connecte : %s. Pour rejoindre : acceptez l'invitation d'un ami dans Steam." % net.steam_name, 7, Color(0.75, 0.75, 0.8), HORIZONTAL_ALIGNMENT_CENTER, size.x)
+	else:
+		_txt(Vector2(0, y + 12), "Indisponible : Steam doit etre ouvert, et cette version du jeu", 8, Color(0.6, 0.6, 0.65), HORIZONTAL_ALIGNMENT_CENTER, size.x)
+		_txt(Vector2(0, y + 22), "doit contenir l'extension Steam (voir le README).", 8, Color(0.6, 0.6, 0.65), HORIZONTAL_ALIGNMENT_CENTER, size.x)
+	# LAN : parties annoncées sur le réseau local
+	y = 102.0
+	_txt(Vector2(0, y), "RESEAU LOCAL (LAN)", 11, Color(0.6, 1, 0.5), HORIZONTAL_ALIGNMENT_CENTER, size.x)
+	var games: Array = net.lan_games.keys()
+	if games.is_empty():
+		_txt(Vector2(0, y + 13), "Recherche de parties" + ".".repeat(int(mode_t * 2) % 4) + "  (l'autre joueur clique HEBERGER ci-dessous)", 8, Color(0.6, 0.65, 0.6), HORIZONTAL_ALIGNMENT_CENTER, size.x)
+	for gi in mini(games.size(), 2):
+		var gip: String = games[gi]
+		_button(Rect2(cx - 110, y + 5 + gi * 19, 220, 16), "REJOINDRE  %s  (%s)" % [net.lan_games[gip].name, gip], "lan:" + gip, Color(0.6, 1, 0.5))
+	# IP
+	y = 152.0
+	_txt(Vector2(0, y), "CONNEXION DIRECTE (IP)", 11, Color(1, 0.8, 0.5), HORIZONTAL_ALIGNMENT_CENTER, size.x)
+	_button(Rect2(cx - 150, y + 8, 120, 18), "HEBERGER", "act:host_ip", Color(1, 0.8, 0.5))
+	var fr := Rect2(cx - 20, y + 8, 110, 18)
+	var over := _hit(fr, "act:ip_field")
+	ui.draw_rect(fr, Color(0.1, 0.08, 0.12, 0.95))
+	ui.draw_rect(fr, Color(1, 0.85, 0.3) if (ip_focus or over) else Color(0.5, 0.45, 0.4), false, 1.0)
+	var shown := ip_text
+	if ip_focus and int(mode_t * 2.5) % 2 == 0:
+		shown += "_"
+	if shown == "":
+		_txt(Vector2(fr.position.x + 4, fr.position.y + 12), "adresse IP de l'hote", 8, Color(0.5, 0.5, 0.55))
+	else:
+		_txt(Vector2(fr.position.x + 4, fr.position.y + 12), shown, 9, Color.WHITE)
+	_button(Rect2(cx + 95, y + 8, 60, 18), "REJOINDRE", "act:join_ip", Color(1, 0.8, 0.5))
+	_txt(Vector2(0, y + 40), "Cliquez sur la case et tapez l'adresse (CTRL+V pour coller). Port %d (UDP)." % Net.PORT, 8, Color(0.75, 0.75, 0.8), HORIZONTAL_ALIGNMENT_CENTER, size.x)
+	if net_msg != "" or net.status != "":
+		_txt(Vector2(0, y + 62), net_msg if net_msg != "" else net.status, 10, Color(1, 0.45, 0.35), HORIZONTAL_ALIGNMENT_CENTER, size.x)
+	_button(Rect2(cx - 50, size.y - 32, 100, 18), "RETOUR", "act:back")

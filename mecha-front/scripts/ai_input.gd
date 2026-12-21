@@ -29,6 +29,7 @@ func poll(delta: float) -> void:
 	parry_pressed = false
 	heavy_pressed = false
 	secondary_pressed = false
+	reload_pressed = false
 	slide_held = false
 	jump_held = false
 	heavy_hold -= delta
@@ -42,6 +43,9 @@ func poll(delta: float) -> void:
 		return
 	var t := me.target
 	var d := me.dist_to_target()
+	# Recharge à l'abri de la distance quand le chargeur est presque vide
+	if me.reload_t <= 0.0 and me.ammo <= 1 and me.ammo < me.data.mag and d > 16.0:
+		reload_pressed = true
 	# Visée : l'IA vise le corps de l'ennemi, avec une erreur qui dépend du niveau
 	aim_err = aim_err.lerp(Vector3(randf_range(-1, 1), randf_range(-0.6, 0.8), randf_range(-1, 1)) * lerpf(2.2, 0.5, level), delta * 3.0)
 	aim_at = t.hurt_center() + t.velocity * lerpf(0.0, 0.08, level) + aim_err

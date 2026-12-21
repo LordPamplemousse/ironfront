@@ -79,7 +79,9 @@ var riposte_t := 0.0
 var aim_yaw := 0.0
 var aim_pitch := 0.0
 var ai_turn := 4.0
-var locked := false # verrouillage manuel sur l'adversaire
+var locked := false # verrouillage manuel sur l'adversaire (3 s, puis 10 s de recharge)
+var lock_t := 0.0
+var lock_cd := 0.0
 # Poids
 var mass := 1.0
 var boosting := false
@@ -188,6 +190,8 @@ func reset_round(pos: Vector3, face: Vector3) -> void:
 	aim_yaw = yaw
 	aim_pitch = 0.0
 	locked = false
+	lock_t = 0.0
+	lock_cd = 0.0
 	squash = 0.0
 	_rebuild_model()
 	model.rotation = Vector3(0, yaw, 0)
@@ -380,15 +384,26 @@ func aim_on_target() -> bool:
 	return aim_point().distance_to(target.hurt_center()) < 1.4
 
 
+func _unlock() -> void:
+	locked = false
+	lock_t = 0.0
+	lock_cd = float(MechData.COMBAT.get("lock_cd", 10.0))
+	game.sfx.play("menu", global_position, -8.0)
+
+
 func _update_aim(delta: float) -> void:
+	lock_cd = maxf(0.0, lock_cd - delta)
 	if input.lock_pressed:
 		if locked:
-			locked = false
-		elif is_instance_valid(target) and not target.dead and dist_to_target() < 80.0:
+			_unlock()
+		elif lock_cd <= 0.0 and is_instance_valid(target) and not target.dead and dist_to_target() < 80.0:
 			locked = true
-		game.sfx.play("menu", global_position, -4.0)
-	if locked and (not is_instance_valid(target) or target.dead or dist_to_target() > 90.0):
-		locked = false
+			lock_t = float(MechData.COMBAT.get("lock_time", 3.0))
+			game.sfx.play("menu", global_position, -4.0)
+	if locked:
+		lock_t -= delta
+		if lock_t <= 0.0 or not is_instance_valid(target) or target.dead or dist_to_target() > 90.0:
+			_unlock()
 	if locked:
 		# Verrouillé : la visée suit l'adversaire (instable si le radar est HS)
 		var to := target.hurt_center() - cam_origin()
@@ -693,14 +708,18 @@ func take_hit(dmg: float, knock: Vector3, stun: float, from: Mech, at := Vector3
 	game.on_hit(self, dmg)
 	if part_hp[part] <= 0.0 and not lost.has(part) and hp > 0.0:
 		_break(part, knock)
-	if hp <= 0.0:
-		hp = 0.0
-		dead = true
-		state = "dead"
-		velocity = knock * 1.5 + Vector3.UP * 10.0
-		_explode_apart(knock)
-		game.on_mech_died(self)
+	if hp <= 0.0 and not dead:
+		_die(knock)
 	return true
+
+
+func _die(knock: Vector3) -> void:
+	hp = 0.0
+	dead = true
+	state = "dead"
+	velocity = knock * 1.5 + Vector3.UP * 10.0
+	_explode_apart(knock)
+	game.on_mech_died(self)
 
 
 func _pick_part(at: Vector3, dir: Vector3) -> String:
@@ -769,6 +788,13 @@ func _break(part: String, knock: Vector3) -> void:
 		"leg_l", "leg_r":
 			if legless():
 				game.part_event(self, "legless")
+		"torso":
+			# Torse détruit : le cœur du mecha lâche, il explose
+			if not dead:
+				var c := global_position + Vector3.UP * 2.0
+				game.fx.explosion(c, 6.0, Color(1, 0.85, 0.4))
+				game.shake_at(c, 1.4)
+				_die(knock + Vector3.UP * 6.0)
 
 
 func _stump_of(part: String) -> Node3D:
@@ -992,6 +1018,11 @@ func _timers(delta: float) -> void:
 	dash_lock = maxf(0.0, dash_lock - delta)
 	jam_t = maxf(0.0, jam_t - delta)
 	frenzy_t = maxf(0.0, frenzy_t - delta)
+	# Rechargement manuel (chargeur pas plein, bras armé encore là)
+	if input.reload_pressed and reload_t <= 0.0 and ammo < data.mag and not lost.has("arm_r"):
+		ammo = 0
+		reload_t = data.reload
+		game.sfx.play("clack", global_position)
 	if reload_t > 0.0 and jam_t <= 0.0:
 		reload_t -= delta * (1.4 if legless() else 1.0)
 		if reload_t <= 0.0:
@@ -1293,15 +1324,28 @@ func _st_melee(delta: float, on_floor: bool) -> void:
 	if combo == 0 and state_t < MechData.COMBAT.throw_window and input.heavy_pressed and is_on_floor():
 		_start_throw()
 		return
-	if state_t < 0.13 / ms and lunge and d > rng * 0.75 and legs_lost() < 2:
+	var hit_at := 0.11 / ms
+	if state_t < hit_at * 0.35:
+		# armement : le mecha se ramasse, perd un peu de vitesse
+		_friction(delta, 6.0 if on_floor else 1.5)
+	elif state_t < hit_at + 0.04 and lunge and d > rng * 0.75 and legs_lost() < 2:
+		# élan : le poids du châssis est jeté en avant (accélération, pas un téléport)
 		var dir := (target.global_position - global_position)
 		dir.y = 0
-		var ls := 26.0 * (0.6 if legs_lost() == 1 else 1.0)
-		velocity.x = dir.normalized().x * ls
-		velocity.z = dir.normalized().z * ls
+		var ls := 28.0 * (0.6 if legs_lost() == 1 else 1.0)
+		var want := dir.normalized() * ls
+		var k := clampf(16.0 * delta / maxf(data.mass, 0.6), 0.0, 1.0)
+		velocity.x = lerpf(velocity.x, want.x, k)
+		velocity.z = lerpf(velocity.z, want.z, k)
+	elif state_t < hit_at + 0.04:
+		# pas d'élan : petit pas en avant quand même
+		var f := facing() * 6.0
+		velocity.x = lerpf(velocity.x, f.x, 10.0 * delta)
+		velocity.z = lerpf(velocity.z, f.z, 10.0 * delta)
 	else:
-		_friction(delta, 9.0 if on_floor else 2.0)
-	if not melee_hit and state_t >= 0.11 / ms:
+		# après le coup : le châssis continue sur sa lancée puis se pose
+		_friction(delta, (4.5 if on_floor else 1.5) / maxf(data.mass, 0.6))
+	if not melee_hit and state_t >= hit_at:
 		melee_hit = true
 		_melee_check(d, rng)
 	if input.melee_pressed and state_t > 0.08 and melee_kind == "normal":
@@ -1346,8 +1390,12 @@ func _melee_check(d: float, rng: float) -> void:
 	if target.take_hit(dmg, knock, stun, self, hit_pos, to.normalized()):
 		if finisher:
 			apply_effect(target, 1.0)
-		game.hitstop(0.17 if finisher else 0.085)
-		game.shake_at(hit_pos, 0.95 if finisher else 0.45)
+		game.hitstop(0.2 if finisher else 0.11)
+		game.shake_at(hit_pos, 1.1 if finisher else 0.55)
+		game.kick(self, 0.55 if finisher else 0.3)
+		# le coup traverse : l'attaquant est freiné net au contact
+		velocity.x *= 0.35
+		velocity.z *= 0.35
 		game.fx.flash(hit_pos, data.glow, 2.5 if finisher else 1.5)
 		if finisher:
 			game.fx.ring(hit_pos, 2.5, data.glow, 0.25)
@@ -1653,12 +1701,14 @@ func _weapons() -> void:
 			game.sfx.play("boom", mz, -3.0)
 		"gunner":
 			dir = (dir + _spread(0.012)).normalized()
-			_spawn("bullet", mz, dir * 115.0, data.shot_dmg)
-			game.sfx.play("rail", mz, -6.0)
+			_spawn("slug", mz, dir * 120.0, data.shot_dmg)
+			game.sfx.play("boom", mz, -4.0)
+			game.sfx.play("rail", mz, -8.0)
 		"striker":
 			dir = (dir + _spread(0.01)).normalized()
-			_spawn("bullet", mz, dir * 125.0, data.shot_dmg)
-			game.sfx.play("zap", mz, -3.0)
+			_spawn("slug", mz, dir * 125.0, data.shot_dmg)
+			game.sfx.play("boom", mz, -5.0)
+			game.sfx.play("zap", mz, -6.0)
 		"assault":
 			dir = (dir + _spread(0.015)).normalized()
 			_spawn("bullet", mz, dir * 110.0, 26.0)
@@ -1701,10 +1751,15 @@ func _weapons() -> void:
 	velocity += back * kick * (0.3 if legless() else 1.0)
 	if not is_on_floor():
 		velocity.y += kick * 0.35
-	game.fx.flash(mz, data.glow, 0.5 + kick * 0.07)
+	game.fx.flash(mz, Color(1, 0.85, 0.5), 0.6 + kick * 0.06)
+	game.fx.burst(mz, Color(1, 0.8, 0.4), 6, 14.0, 0.22, 0.12)
 	if kick > 2.0:
-		game.fx.burst(mz, Color(0.35, 0.3, 0.3), 5, 3.0, 0.35, 0.5, false)
-	game.kick(self, kick / 11.0)
+		game.fx.burst(mz, Color(0.35, 0.3, 0.3), 8, 3.0, 0.45, 0.7, false)
+	# Grosse douille éjectée sur le côté
+	var side := aim_flat().cross(Vector3.UP).normalized()
+	game.fx.shell(mz - aim_flat() * 0.6, side * randf_range(4.0, 6.0) + Vector3.UP * randf_range(5.0, 7.0) + velocity * 0.5, cls == "brawler")
+	game.kick(self, kick / 9.0)
+	game.shake_at(mz, 0.12 + kick * 0.03)
 	ammo -= 1
 	if ammo <= 0:
 		reload_t = data.reload
@@ -1877,14 +1932,32 @@ func _process(delta: float) -> void:
 			arm_l_x = 0.8
 		"melee":
 			var t := clampf(state_t / 0.22, 0.0, 1.0)
+			# Trois temps : armement (anticipation), frappe (fouet), poursuite (le poids continue)
+			var hat: float = 0.11 / data.melee_speed
+			var wu := _ease_in(clampf(state_t / (hat * 0.8), 0.0, 1.0))
+			var st := _ease_out(clampf((state_t - hat * 0.8) / 0.06, 0.0, 1.0))
+			var fo := _ease_out(clampf((state_t - hat * 0.8 - 0.06) / 0.22, 0.0, 1.0))
 			match melee_kind:
 				"normal":
-					torso_y = lerpf(-1.2, 1.0, t) * (1.0 if combo != 1 else -1.0)
-					arm_l_x = lerpf(-2.6, -0.6, t) if combo != 2 else lerpf(-3.0, 0.4, t)
+					var sgn := 1.0 if combo != 1 else -1.0
+					# torse : se tord en arrière, fouette au-delà, revient lentement
+					torso_y = (lerpf(0.0, -1.3, wu) + st * 2.75 - fo * 0.75) * sgn
+					if combo != 2:
+						arm_l_x = lerpf(-0.3, 0.6, wu) - st * 3.2 + fo * 1.3
+					else:
+						# coup final : bras levé haut, abattu de tout le poids
+						arm_l_x = lerpf(-0.3, -3.1, wu) + st * 3.6 - fo * 0.5
+						body_y -= 0.3 * st * (1.0 - fo)
+					lean_x = lerpf(-0.12, -0.2, wu) + st * 0.65 - fo * 0.3
+					body_y -= 0.12 * wu * (1.0 - st)
+					leg_a_l = 0.55 * st * (1.0 - fo * 0.5)
+					leg_a_r = -0.45 * st * (1.0 - fo * 0.5)
+					knee_l_a = 0.25 + 0.35 * wu
+					knee_r_a = 0.25 + 0.5 * st
 					if cls == "brawler" and combo == 1:
 						# Brawler : le 2e coup part du poing droit
 						arm_l_x = -0.4
-						arm_r_x = lerpf(-0.4, -1.9, t)
+						arm_r_x = lerpf(-0.3, 0.5, wu) - st * 2.6 + fo * 0.9
 				"kick":
 					leg_a_r = lerpf(0.0, 1.6, t)
 					knee_r_a = lerpf(1.2, 0.0, t)
@@ -1892,8 +1965,6 @@ func _process(delta: float) -> void:
 				"stab":
 					torso_y = lerpf(0.9, -0.4, t)
 					arm_r_x = lerpf(-0.6, -1.7, t)
-			if melee_kind == "normal":
-				lean_x = 0.25
 		"parry":
 			# bras croisés devant le cockpit (garde : plus bas, plus ramassé)
 			arm_l_x = -1.5
@@ -2020,3 +2091,11 @@ func _process(delta: float) -> void:
 		shadow.scale = Vector3(s, 1, s)
 	else:
 		shadow.visible = false
+
+
+static func _ease_in(x: float) -> float:
+	return x * x
+
+
+static func _ease_out(x: float) -> float:
+	return 1.0 - (1.0 - x) * (1.0 - x)

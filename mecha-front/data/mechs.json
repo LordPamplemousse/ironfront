@@ -379,9 +379,9 @@
    "mass": 1.25,
    "weapon": "scatter",
    "mag": 2,
-   "shot_cd": 0.6,
+   "shot_cd": 1.0,
    "reload": 2.2,
-   "recoil": 8.0,
+   "recoil": 13.0,
    "heat": 14.0,
    "melee_dmg": [
     36.0,
@@ -404,7 +404,7 @@
     "MELEE": 5,
     "TIR": 1
    },
-   "shot_dmg": 13.0,
+   "shot_dmg": 16.0,
    "secondary_dmg": 14.0,
    "frame": "therm",
    "style": "Cogneur blinde : poings, flammes, chaleur",
@@ -421,10 +421,10 @@
    "dash_cost": 1.0,
    "mass": 1.05,
    "weapon": "rifle",
-   "mag": 7,
-   "shot_cd": 0.16,
-   "reload": 2.2,
-   "recoil": 3.0,
+   "mag": 5,
+   "shot_cd": 0.5,
+   "reload": 2.4,
+   "recoil": 8.0,
    "heat": 8.0,
    "melee_dmg": [
     24.0,
@@ -447,7 +447,7 @@
     "MELEE": 2,
     "TIR": 5
    },
-   "shot_dmg": 23.0,
+   "shot_dmg": 44.0,
    "secondary_dmg": 85.0,
    "frame": "mil",
    "style": "Soldat : feu nourri, explosifs",
@@ -464,10 +464,10 @@
    "dash_cost": 0.7,
    "mass": 0.8,
    "weapon": "pistol",
-   "mag": 4,
-   "shot_cd": 0.2,
-   "reload": 1.4,
-   "recoil": 2.0,
+   "mag": 3,
+   "shot_cd": 0.55,
+   "reload": 1.6,
+   "recoil": 7.0,
    "heat": 6.0,
    "melee_dmg": [
     32.0,
@@ -490,7 +490,7 @@
     "MELEE": 4,
     "TIR": 2
    },
-   "shot_dmg": 24.0,
+   "shot_dmg": 42.0,
    "secondary_dmg": 88.0,
    "frame": "elec",
    "style": "Duelliste : vitesse et lames",
@@ -526,9 +526,9 @@
    "MOBILITE REDUITE"
   ],
   "torso": [
-   0.45,
+   0.55,
    "TORSE",
-   "BLINDAGE REDUIT"
+   "TORSE DETRUIT : LE MECA EXPLOSE"
   ],
   "reactor": [
    0.3,
@@ -565,7 +565,9 @@
   "throw_whiff": 0.55,
   "guard_mult": 0.35,
   "guard_break_stun": 1.1,
-  "parry_release_cd": 0.55
+  "parry_release_cd": 0.55,
+  "lock_time": 3.0,
+  "lock_cd": 10.0
  },
  "_doc_frames": "Chaque classe a son propre mecha : 'frame' choisit le chassis (forme, passif, effet des tirs, speciale). Les familles ne sont plus choisies par le joueur."
 }

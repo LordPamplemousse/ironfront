@@ -37,6 +37,14 @@ func setup(g, from: Mech, k: String, pos: Vector3, v: Vector3, dmg: float) -> vo
 			radius = 0.3
 			PS1.part(self, "box", Vector3(0.16, 0.16, 1.0), Vector3.ZERO, fx_mat)
 			effect = 0.35
+		"slug":
+			# gros calibre : traceur épais, impact lourd
+			life = 1.0
+			radius = 0.38
+			knock = 6.0
+			stun = 0.12
+			PS1.part(self, "box", Vector3(0.3, 0.3, 1.5), Vector3.ZERO, fx_mat)
+			effect = 0.35
 		"pellet":
 			life = 0.32
 			radius = 0.3
@@ -177,6 +185,11 @@ func _hit_mech(at: Vector3) -> void:
 		elif kind == "bullet":
 			game.hitstop(0.045)
 			game.shake_at(at, 0.25)
+		elif kind == "slug":
+			game.hitstop(0.09)
+			game.shake_at(at, 0.55)
+			game.fx.flash(at, Color(1, 0.85, 0.5), 2.0)
+			game.sfx.play("hit_big", at, -4.0)
 		game.fx.burst(at, Color(1, 0.95, 0.7), 5, 9.0, 0.12, 0.18)
 	game.sfx.play("hit" if kind != "heavy_bullet" else "zap", at, -4.0 if kind == "heavy_bullet" else 0.0)
 	game.fx.burst(at, color, 10 if kind == "rail" else 5, 8.0, 0.2, 0.3)

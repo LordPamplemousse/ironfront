@@ -20,6 +20,7 @@ var parry_held := false # parade maintenue = garde
 var heavy_held := false # attaque lourde (maintenir = attaque chargée)
 var heavy_pressed := false
 var secondary_pressed := false
+var reload_pressed := false
 
 var scheme := 0 # 0 = clavier gauche + souris, 1 = clavier droit, -1 = aucun
 var pad := -1
@@ -32,16 +33,19 @@ static var stick_sens := 3.2
 
 # Touches physiques : [haut, bas, gauche, droite, saut, dash, glissade, coup léger, tir, spécial,
 #                      viser gauche, viser droite, viser haut, viser bas, parade/garde, verrouillage,
-#                      coup lourd, arme secondaire]
-const SCHEMES := [
+#                      coup lourd, arme secondaire, recharger]
+const DEFAULTS := [
 	[[KEY_W], [KEY_S], [KEY_A], [KEY_D], [KEY_SPACE], [KEY_SHIFT], [KEY_C], [KEY_F], [], [KEY_E],
-		[], [], [], [], [KEY_Q], [KEY_TAB], [KEY_R], [KEY_G]],
+		[], [], [], [], [KEY_Q], [KEY_TAB], [KEY_R], [KEY_G], [KEY_T]],
 	[[KEY_UP], [KEY_DOWN], [KEY_LEFT], [KEY_RIGHT],
 		[KEY_KP_0], [KEY_KP_ENTER], [KEY_KP_PERIOD], [KEY_KP_1], [KEY_KP_2], [KEY_KP_3],
-		[KEY_KP_4], [KEY_KP_6], [KEY_KP_8], [KEY_KP_5], [KEY_KP_7], [KEY_KP_9], [KEY_KP_ADD], [KEY_KP_SUBTRACT]],
+		[KEY_KP_4], [KEY_KP_6], [KEY_KP_8], [KEY_KP_5], [KEY_KP_7], [KEY_KP_9], [KEY_KP_ADD], [KEY_KP_SUBTRACT], [KEY_KP_DIVIDE]],
 ]
+## Touches en vigueur (modifiables dans l'écran COMMANDES, sauvegardées).
+static var SCHEMES: Array = DEFAULTS.duplicate(true)
+
 const NAMES := ["AVANCER", "RECULER", "GAUCHE", "DROITE", "SAUT/BOOST", "DASH", "GLISSADE", "COUP LEGER", "TIR", "SPECIAL",
-	"VISER G", "VISER D", "VISER H", "VISER B", "PARADE/GARDE", "VERROUILLER", "COUP LOURD", "ARME 2"]
+	"VISER G", "VISER D", "VISER H", "VISER B", "PARADE/GARDE", "VERROUILLER", "COUP LOURD", "ARME 2", "RECHARGER"]
 
 
 func add_mouse(rel: Vector2) -> void:
@@ -125,6 +129,7 @@ func poll(delta: float) -> void:
 	lock_pressed = _edge("lock", lock)
 	heavy_pressed = _edge("heavy", heavy_held)
 	secondary_pressed = _edge("second", second)
+	reload_pressed = _edge("reload", _key(18) or _btn(JOY_BUTTON_DPAD_UP))
 
 
 ## Commandes de cette image, pour l'enregistrement (rejeu, et plus tard le réseau).
@@ -134,7 +139,7 @@ func to_frame() -> Array:
 		| int(slide_pressed) << 4 | int(melee_pressed) << 5 | int(shoot_held) << 6
 		| int(special_pressed) << 7 | int(parry_pressed) << 8 | int(lock_pressed) << 9
 		| int(parry_held) << 10 | int(heavy_held) << 11 | int(heavy_pressed) << 12
-		| int(secondary_pressed) << 13]
+		| int(secondary_pressed) << 13 | int(reload_pressed) << 14]
 
 
 func from_frame(f: Array) -> void:
@@ -156,10 +161,38 @@ func from_frame(f: Array) -> void:
 	heavy_held = b & 2048 != 0
 	heavy_pressed = b & 4096 != 0
 	secondary_pressed = b & 8192 != 0
+	reload_pressed = b & 16384 != 0
+
+
+static func reset_binds() -> void:
+	SCHEMES = DEFAULTS.duplicate(true)
+
+
+## Une seule touche par action ; une touche déjà prise par une autre action
+## du même joueur lui est retirée.
+static func set_bind(s: int, i: int, k: int) -> void:
+	for j in SCHEMES[s].size():
+		SCHEMES[s][j] = SCHEMES[s][j].filter(func(x): return x != k)
+	SCHEMES[s][i] = [k] if k != 0 else []
+
+
+static func binds_to_save() -> Array:
+	return SCHEMES.duplicate(true)
+
+
+static func binds_from_save(v) -> void:
+	if typeof(v) != TYPE_ARRAY or v.size() != DEFAULTS.size():
+		return
+	for s in v.size():
+		if typeof(v[s]) != TYPE_ARRAY or v[s].size() != NAMES.size():
+			return
+	SCHEMES = v.duplicate(true)
 
 
 ## Noms des touches dans la disposition du clavier de l'utilisateur.
 static func key_label(k: int) -> String:
+	if k >= KEY_KP_MULTIPLY and k <= KEY_KP_9:
+		return OS.get_keycode_string(k).to_upper() # pavé numérique : nom fixe
 	var kc := DisplayServer.keyboard_get_keycode_from_physical(k)
 	var s := OS.get_keycode_string(kc)
 	return s.to_upper() if s != "" else OS.get_keycode_string(k)
