@@ -635,7 +635,7 @@ func _process(delta: float) -> void:
 			var r: float = mechs[i].hp / mechs[i].max_hp
 			hp_show[i] = r if r > hp_show[i] else move_toward(hp_show[i], r, rd * 0.5)
 	# Souris capturée pendant le combat, libre dans les menus et la pause
-	var want_cap := mode in ["intro", "fight", "ko"] and not paused and DisplayServer.window_is_focused()
+	var want_cap := mode in ["intro", "fight", "ko"] and not paused and quit_ask <= 0.0 and DisplayServer.window_is_focused()
 	var mm := Input.MOUSE_MODE_CAPTURED if want_cap else Input.MOUSE_MODE_VISIBLE
 	if Input.mouse_mode != mm and DisplayServer.get_name() != "headless":
 		Input.mouse_mode = mm
@@ -675,9 +675,13 @@ func _input(e: InputEvent) -> void:
 		_pad_axis(e.device, e.axis, e.axis_value)
 	elif e is InputEventMouseMotion:
 		if Input.mouse_mode == Input.MOUSE_MODE_CAPTURED:
-			for m in mechs:
-				if m.input:
-					m.input.add_mouse(e.relative)
+			if net_on and net.local_input:
+				# en ligne : la souris pilote nos commandes locales (envoyées au réseau)
+				net.local_input.add_mouse(e.relative)
+			else:
+				for m in mechs:
+					if m.input:
+						m.input.add_mouse(e.relative)
 		else:
 			mouse_v = e.position / k
 			_mouse_hover()
