@@ -187,7 +187,7 @@ func _set_views(n: int) -> void:
 		cam.far = 160.0
 		vp.add_child(cam)
 		cam.current = true
-		views.append({"cont": c, "vp": vp, "cam": cam, "follow": i, "yaw": 0.0, "pos": Vector3.ZERO, "shake": 0.0, "kick": 0.0, "snap": true, "hurt": 0.0})
+		views.append({"cont": c, "vp": vp, "cam": cam, "follow": i, "yaw": 0.0, "pos": Vector3.ZERO, "shake": 0.0, "kick": 0.0, "snap": true, "hurt": 0.0, "speed": 0.0})
 	_layout_views()
 
 
@@ -240,8 +240,13 @@ func _update_cams(delta: float) -> void:
 		var kick: float = v.kick * v.kick
 		cam.global_position = v.pos + shake - fwd * kick * 1.2 + Vector3.UP * kick * 0.3
 		cam.look_at(cam.global_position + adir * 20.0 + shake * 0.6 + Vector3.UP * kick * 2.5, Vector3.UP)
-		var fast := m.state in ["dash", "slide", "charge"]
-		cam.fov = lerpf(cam.fov, 82.0 if fast else 72.0, clampf(8.0 * delta, 0.0, 1.0)) + kick * 1.5
+		# Champ de vision qui s'ouvre avec la vitesse réelle : on sent l'accélération
+		var hv := Vector3(m.velocity.x, 0, m.velocity.z).length()
+		var want_fov := 70.0 + clampf((hv - 8.0) * 0.55, 0.0, 16.0)
+		if m.state in ["dash", "dashstrike", "ram"]:
+			want_fov += 6.0
+		v.speed = hv
+		cam.fov = lerpf(cam.fov, want_fov, clampf(10.0 * delta, 0.0, 1.0)) + kick * 1.5
 
 
 # ================================================================ services pour les mechas
@@ -584,8 +589,8 @@ func _physics_process(_delta: float) -> void:
 				sfx.play("fight")
 				_set_mode("fight")
 		"fight":
-			timer -= 1.0 / TICK_RATE
-			if timer <= 0.0:
+			# Pas de limite de temps : la manche se joue jusqu'à la destruction.
+			if false:
 				timer = 0.0
 				var r0 := mechs[0].hp / mechs[0].max_hp
 				var r1 := mechs[1].hp / mechs[1].max_hp
@@ -1224,6 +1229,31 @@ func _draw_hud(size: Vector2) -> void:
 		var x0 := vi * w
 		var col: Color = P_COLORS[i]
 		var cam: Camera3D = v.cam
+		# Lignes de vitesse sur les bords de l'écran
+		var vsp: float = v.get("speed", 0.0)
+		var fast_k := clampf((vsp - 14.0) / 22.0, 0.0, 1.0)
+		if m.state in ["dash", "dashstrike", "ram"]:
+			fast_k = maxf(fast_k, 0.8)
+		if fast_k > 0.0 and not m.dead:
+			var c := Vector2(x0 + w * 0.5, size.y * 0.5)
+			var lc := Color(1, 1, 1, 0.22 * fast_k)
+			for li in int(10 + 22 * fast_k):
+				var ang := randf() * TAU
+				var dirv := Vector2(cos(ang), sin(ang))
+				var r0 := randf_range(0.42, 0.55) * maxf(w, size.y)
+				var r1 := r0 + randf_range(20.0, 60.0) * fast_k
+				ui.draw_line(c + dirv * r0, c + dirv * r1, lc, randf_range(1.0, 2.0))
+		# Nom des capacités utilisées, au-dessus de chaque mecha
+		for om in mechs:
+			if om.callout_t > 0.0 and not cam.is_position_behind(om.global_position + Vector3.UP * 4.5):
+				var sp2 := cam.unproject_position(om.global_position + Vector3.UP * 4.5) * SHRINK / k + Vector2(x0, 0)
+				if sp2.x > x0 and sp2.x < x0 + w:
+					var ca := clampf(om.callout_t * 3.0, 0.0, 1.0)
+					var cc: Color = om.data.glow
+					cc.a = ca
+					var rise := (1.3 - om.callout_t) * 6.0
+					ui.draw_rect(Rect2(sp2.x - 50, sp2.y - 9 - rise, 100, 12), Color(0, 0, 0, 0.55 * ca))
+					_txt(Vector2(sp2.x - 50, sp2.y - rise), om.callout, 8, cc, HORIZONTAL_ALIGNMENT_CENTER, 100)
 		# Voile rouge quand on encaisse
 		if v.hurt > 0.0:
 			ui.draw_rect(Rect2(x0, 0, w, size.y), Color(0.8, 0.05, 0.0, v.hurt * 0.3))
@@ -1364,9 +1394,7 @@ func _draw_hud(size: Vector2) -> void:
 	if n > 1:
 		ui.draw_rect(Rect2(size.x / 2 - 1, 0, 2, size.y), Color(0, 0, 0))
 	# Chrono
-	var tc := Color(1, 1, 1) if timer > 10.0 else Color(1, 0.3, 0.2)
-	ui.draw_rect(Rect2(size.x / 2 - 14, 0, 28, 18), Color(0, 0, 0, 0.75))
-	_txt(Vector2(size.x / 2 - 14, 14), "%02d" % ceili(timer), 14, tc, HORIZONTAL_ALIGNMENT_CENTER, 28)
+	# (plus de chrono : pas de limite de temps)
 	if net_on:
 		_txt(Vector2(size.x / 2 - 40, 26), "PING %d ms  DELAI %d" % [int(net.rtt * 1000.0), net_delay], 7, Color(0.7, 0.8, 0.9), HORIZONTAL_ALIGNMENT_CENTER, 80)
 		if stall_t > 0.25:

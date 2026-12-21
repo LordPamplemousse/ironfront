@@ -21,7 +21,7 @@ Tout est généré par le code : modèles, textures, arène et bruitages. Il n'y
 - **1 joueur** contre l'IA (facile, normale, difficile).
 - **2 joueurs** en écran partagé, au clavier ou à la manette.
 - **En ligne** à deux : par adresse IP, ou par un salon Steam (voir plus bas).
-- Matchs en 2 manches gagnantes, 99 secondes par manche.
+- Matchs en 2 manches gagnantes, sans limite de temps : la manche dure jusqu'à la destruction d'un mecha.
 
 ## 7 mechas
 

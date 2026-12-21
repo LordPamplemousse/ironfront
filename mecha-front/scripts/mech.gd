@@ -70,6 +70,16 @@ var overdrive_t := 0.0 # Hybrid : surcharge
 var barrage_t := -1.0 # Artillery : barrage en préparation
 var barrage_at := Vector3.ZERO
 var ram_dir := Vector3.ZERO
+var melee_track := false # le coup s'oriente vers l'adversaire (aimantation)
+var slash_done := false # visuel : arc de la lame déjà tracé pour ce coup
+var pad_cd := 0.0 # tremplin : délai avant de pouvoir être relancé
+var trail_t := 0.0 # visuel : cadence des traînées de vitesse
+var aura: MeshInstance3D # visuel : bulle de Forteresse / aura de Surcharge
+var aura_mat: ShaderMaterial
+var plate: MeshInstance3D # visuel : écran de contre du Blade
+var plate_mat: ShaderMaterial
+var callout := "" # nom de capacité affiché au-dessus du mecha
+var callout_t := 0.0
 var ram_hit := false
 var flame_t := 0.0 # thermique : lance-flammes
 var flame_tick := 0.0
@@ -184,6 +194,7 @@ func reset_round(pos: Vector3, face: Vector3) -> void:
 	jam_t = 0.0
 	frenzy_t = 0.0
 	counter_t = 0.0
+	pad_cd = 0.0
 	fortress_t = 0.0
 	overdrive_t = 0.0
 	barrage_t = -1.0
@@ -602,6 +613,8 @@ func parry_state(from: Mech) -> int:
 		if tf.length() < 0.1 or tf.normalized().dot(facing()) > -0.1:
 			counter_t = 0.0
 			riposte_t = maxf(riposte_t, 1.2)
+			shout("CONTRE !", 1.0)
+			game.fx.ring(hurt_center(), 4.0, Color(1, 1, 1), 0.25)
 			return 1
 	if state != "parry":
 		return 0
@@ -1031,6 +1044,23 @@ func _physics_process(delta: float) -> void:
 	if not now_floor:
 		fall_speed = maxf(0.0, -velocity.y)
 	was_on_floor = now_floor
+	# Tremplins de l'arène : propulsion vers les tours et le Creuset
+	if pad_cd <= 0.0 and not dead and game.arena and global_position.y < 1.0:
+		for pd in game.arena.pads:
+			var off: Vector3 = global_position - pd[0]
+			off.y = 0
+			if off.length() < pd[1]:
+				var l: Vector3 = pd[2]
+				velocity = Vector3(l.x + velocity.x * 0.3, l.y * (0.8 if legless() else 1.0), l.z + velocity.z * 0.3)
+				pad_cd = 0.8
+				air_jumps = 1
+				if state in ["slide", "dash"]:
+					_set_state("move")
+				game.fx.ring(pd[0] + Vector3.UP * 0.2, 3.5, Color(0.4, 1.0, 0.5), 0.3)
+				game.fx.burst(pd[0] + Vector3.UP * 0.3, Color(0.5, 1.0, 0.6), 14, 9.0, 0.2, 0.35)
+				game.sfx.play("jump", global_position, 4.0)
+				game.sfx.play("dash", global_position, 0.0)
+				break
 	if now_floor:
 		pass
 	if global_position.y < -25.0:
@@ -1058,6 +1088,7 @@ func _timers(delta: float) -> void:
 	jam_t = maxf(0.0, jam_t - delta)
 	frenzy_t = maxf(0.0, frenzy_t - delta)
 	counter_t = maxf(0.0, counter_t - delta)
+	pad_cd = maxf(0.0, pad_cd - delta)
 	fortress_t = maxf(0.0, fortress_t - delta)
 	overdrive_t = maxf(0.0, overdrive_t - delta)
 	if counter_t > 0.0 and game.rng.randf() < 0.4:
@@ -1139,7 +1170,7 @@ func _st_move(delta: float, on_floor: bool) -> void:
 	var h := Vector3(velocity.x, 0, velocity.z)
 	var accel := (GROUND_ACCEL if on_floor else AIR_ACCEL) / mass
 	if wish.length() < 0.1 and on_floor:
-		accel *= 1.4 # freinage un peu plus franc que l'accélération
+		accel *= 2.4 # freinage franc : le mecha plante ses pieds au lieu de glisser
 	if h.length() > spd + 0.5:
 		# Élan (glissade, dash, saut) : on le perd lentement, surtout en l'air.
 		var keep := 22.0 if on_floor else 4.0
@@ -1352,7 +1383,12 @@ func _start_melee(kind: String) -> void:
 	combo_queued = false
 	var to_t := target.global_position - global_position if is_instance_valid(target) else Vector3.ZERO
 	to_t.y = 0
-	lunge = to_t.length() > 0.1 and to_t.normalized().dot(aim_flat()) > 0.75 and dist_to_target() < (data.lunge if melee_kind == "normal" else 6.0)
+	# Aimantation : si l'adversaire est à peu près devant et à portée d'élan,
+	# le coup se tourne vers lui et le mecha fonce dessus.
+	var reach: float = data.lunge if melee_kind == "normal" else 6.0
+	melee_track = to_t.length() > 0.1 and to_t.normalized().dot(aim_flat()) > 0.35 and dist_to_target() < reach + 2.0
+	lunge = melee_track and dist_to_target() < reach + 2.0
+	slash_done = false
 	game.sfx.play("swing", global_position)
 
 
@@ -1382,7 +1418,7 @@ func _st_melee(delta: float, on_floor: bool) -> void:
 		# élan : le poids du châssis est jeté en avant (accélération, pas un téléport)
 		var dir := (target.global_position - global_position)
 		dir.y = 0
-		var ls := 28.0 * (0.6 if legs_lost() == 1 else 1.0)
+		var ls := 32.0 * (0.6 if legs_lost() == 1 else 1.0)
 		var want := dir.normalized() * ls
 		var k := clampf(16.0 * delta / maxf(data.mass, 0.6), 0.0, 1.0)
 		velocity.x = lerpf(velocity.x, want.x, k)
@@ -1419,7 +1455,7 @@ func _melee_check(d: float, rng: float) -> void:
 		return
 	var to := (target.global_position - global_position)
 	to.y = 0
-	if to.length() > 0.1 and to.normalized().dot(facing()) < 0.3:
+	if to.length() > 0.1 and to.normalized().dot(facing()) < 0.1:
 		return
 	var dmg: float = data.melee_dmg[combo]
 	var finisher := combo == 2 and melee_kind == "normal"
@@ -1695,6 +1731,7 @@ func _secondary() -> bool:
 		"counter":
 			# Posture de contre : le prochain coup de face est paré parfaitement
 			counter_t = 0.8
+			shout("CONTRE", 0.8)
 			game.fx.ring(hurt_center() + facing() * 0.6, 2.0, data.glow, 0.25)
 			game.sfx.play("guard", global_position, 2.0)
 		"ram":
@@ -1703,19 +1740,24 @@ func _secondary() -> bool:
 			ram_dir = to_target_flat() if (locked and is_instance_valid(target)) else aim_flat()
 			ram_hit = false
 			_set_state("ram")
+			shout("CHARGE D'EPAULE !", 1.0)
 			game.sfx.play("dash", global_position, 4.0)
 			game.shake_at(global_position, 0.3)
 		"mine":
 			var mp := global_position + Vector3.UP * 0.6 - facing() * 0.4
 			_spawn("mine", mp, -facing() * 3.0 + Vector3.UP * 4.0, data.secondary_dmg)
+			shout("MINE POSEE", 0.8)
 			game.sfx.play("clack", mp, 2.0)
 		"rail":
 			if lost.has("arm_r"):
 				return false
 			var rz := muzzle()
-			_spawn("rail", rz, (aim_point() - rz).normalized() * 240.0, data.secondary_dmg * power_mult())
+			var ap := aim_point()
+			_spawn("rail", rz, (ap - rz).normalized() * 240.0, data.secondary_dmg * power_mult())
 			game.sfx.play("rail", rz, 2.0)
-			game.fx.arc(rz, rz + aim_dir() * 6.0, data.glow)
+			game.fx.beam(rz, rz + (ap - rz).normalized() * minf(rz.distance_to(ap), 90.0), data.glow, 0.45, 0.4)
+			game.fx.flash(rz, data.glow, 1.4)
+			shout("TIR RAIL", 0.8)
 			velocity -= aim_flat() * 10.0
 			game.kick(self, 0.9)
 		_:
@@ -1947,7 +1989,9 @@ func _special() -> void:
 		"tank":
 			# Forteresse : le blindage se verrouille, plus rien ne l'ébranle
 			fortress_t = 5.0
+			shout("FORTERESSE !")
 			game.fx.ring(global_position + Vector3.UP * 0.4, 5.0, data.glow, 0.35)
+			game.fx.ring(global_position + Vector3.UP * 2.0, 3.5, Color(1, 0.9, 0.4), 0.5)
 			game.fx.burst(global_position + Vector3.UP * 1.6, Color(0.9, 0.9, 0.95), 16, 6.0, 0.3, 0.4)
 			game.sfx.play("guard", global_position, 4.0)
 			game.sfx.play("land", global_position, 4.0)
@@ -1956,11 +2000,13 @@ func _special() -> void:
 			# Barrage : marque la zone de l'ennemi, la pluie d'obus tombe 1 s après
 			barrage_at = target.global_position if is_instance_valid(target) else global_position + facing() * 18.0
 			barrage_t = 1.0
-			game.fx.ring(barrage_at + Vector3.UP * 0.2, 5.5, Color(1, 0.25, 0.15), 1.0)
-			game.fx.ring(barrage_at + Vector3.UP * 0.2, 3.0, Color(1, 0.6, 0.2), 1.0)
+			shout("BARRAGE !")
+			game.fx.marker(barrage_at, 5.5, Color(1, 0.2, 0.1), 1.3)
+			game.fx.streak(global_position + Vector3.UP * 3.0, Vector3.UP, 12.0, Color(1, 0.4, 0.2), 0.5, 0.25)
 			game.sfx.play("charge", global_position, 2.0)
 		"knight":
 			overdrive_t = 5.0
+			shout("SURCHARGE !")
 			game.fx.ring(global_position + Vector3.UP * 1.2, 4.0, data.glow, 0.3)
 			game.fx.burst(global_position + Vector3.UP * 1.6, data.glow, 20, 9.0, 0.25, 0.35)
 			game.sfx.play("emp", global_position, -2.0)
@@ -2010,6 +2056,11 @@ func _flame(delta: float) -> void:
 ## Orientation du châssis (simulation : sert aux parades et au corps à corps).
 func _update_yaw(delta: float) -> void:
 	var want := aim_yaw
+	if state in ["melee", "heavy"] and melee_track and is_instance_valid(target) and not target.dead:
+		var tt := target.global_position - global_position
+		want = atan2(tt.x, tt.z)
+		yaw = lerp_angle(yaw, want, clampf(30.0 * delta, 0.0, 1.0))
+		return
 	if look_dir != Vector3.ZERO:
 		want = atan2(look_dir.x, look_dir.z)
 	if radar_down() and look_dir == Vector3.ZERO:
@@ -2027,11 +2078,16 @@ func _process(delta: float) -> void:
 	var h := Vector3(velocity.x, 0, velocity.z)
 	var local := h.rotated(Vector3.UP, -yaw)
 	var spd := h.length()
+	callout_t = maxf(0.0, callout_t - delta)
+	_slash_fx()
+	_speed_trails(delta, h, spd)
+	_auras(delta)
 	var lean_x := clampf(local.z * 0.012, -0.35, 0.35)
 	var lean_z := clampf(-local.x * 0.012, -0.35, 0.35)
 	var on_floor := is_on_floor()
 	var old_phase := walk_phase
-	walk_phase += delta * spd * 0.55 * (1.0 if local.z >= 0.0 else -1.0)
+	var stride := 2.2 * (1.15 if mass > 1.3 else 1.0)
+	walk_phase += delta * spd * PI / stride * (1.0 if local.z >= 0.0 else -1.0)
 	# Pas lourds : un « boum » à chaque pied posé
 	if on_floor and spd > 2.0 and floori(walk_phase / PI) != floori(old_phase / PI) and state == "move" and legs_lost() < 2 and game:
 		game.sfx.play("step", global_position, -12.0 + mass * 6.0)
@@ -2039,12 +2095,15 @@ func _process(delta: float) -> void:
 			game.shake_at(global_position, 0.06 * mass)
 		if randf() < 0.6:
 			game.fx.burst(global_position + Vector3.UP * 0.1, Color(0.5, 0.45, 0.4), 2, 2.0, 0.3, 0.3, false)
-	var swing := sin(walk_phase) * clampf(spd / 8.0, 0.0, 1.0) * 0.75
-	var body_y := absf(sin(walk_phase)) * 0.12 * clampf(spd / 8.0, 0.0, 1.0)
+	var gait := clampf(spd / 6.0, 0.0, 1.0) if on_floor else 0.0
+	var swing := sin(walk_phase) * gait * 0.85
+	# le corps descend à chaque appui : poids sur la jambe
+	var body_y := -absf(cos(walk_phase)) * 0.16 * gait + 0.08 * gait
 	var leg_a_l := swing
 	var leg_a_r := -swing
-	var knee_l_a := maxf(0.0, -sin(walk_phase)) * 0.8 * clampf(spd / 8.0, 0.0, 1.0)
-	var knee_r_a := maxf(0.0, sin(walk_phase)) * 0.8 * clampf(spd / 8.0, 0.0, 1.0)
+	# genou plié quand la jambe revient (pied levé), tendu à l'appui
+	var knee_l_a := maxf(0.0, cos(walk_phase)) * 1.0 * gait
+	var knee_r_a := maxf(0.0, -cos(walk_phase)) * 1.0 * gait
 	var arm_l_x := -0.2 + swing * 0.3
 	var arm_r_x := -1.45 - recoil * 0.9
 	if reload_t > 0.0:
@@ -2250,3 +2309,133 @@ static func _ease_in(x: float) -> float:
 
 static func _ease_out(x: float) -> float:
 	return 1.0 - (1.0 - x) * (1.0 - x)
+
+
+## Nom de capacité affiché au-dessus du mecha, visible par les deux joueurs.
+func shout(t: String, dur := 1.3) -> void:
+	callout = t
+	callout_t = dur
+
+
+## Traînées de vitesse : plus on va vite, plus il y en a.
+func _speed_trails(delta: float, h: Vector3, spd: float) -> void:
+	if game == null or dead:
+		return
+	var fast: bool = state in ["dash", "dashstrike", "ram"] or boosting or (state == "slide") or spd > data.speed * 1.3
+	if not fast:
+		return
+	trail_t -= delta
+	if trail_t > 0.0:
+		return
+	trail_t = 0.025
+	var v := velocity
+	if v.length() < 4.0:
+		return
+	var d := v.normalized()
+	var side := d.cross(Vector3.UP).normalized()
+	if side.length() < 0.1:
+		side = Vector3.RIGHT
+	var ln := clampf(v.length() * 0.09, 1.0, 4.5)
+	var col: Color = data.glow
+	# pieds, épaules, réacteur
+	for p in [global_position + Vector3.UP * 0.3 + side * 0.5, global_position + Vector3.UP * 0.3 - side * 0.5,
+			hurt_center() + side * 1.0 + Vector3.UP * 0.6, hurt_center() - side * 1.0 + Vector3.UP * 0.6]:
+		fx_streak(p, d, ln, col)
+	if state in ["dash", "dashstrike", "ram"]:
+		game.fx.streak(hurt_center() + Vector3(randf_range(-0.6, 0.6), randf_range(-0.8, 0.8), randf_range(-0.6, 0.6)), d, ln * 1.2, Color(1, 1, 1), 0.1, 0.04)
+
+
+func fx_streak(p: Vector3, d: Vector3, ln: float, col: Color) -> void:
+	game.fx.streak(p, d, ln, col, 0.14, 0.06)
+
+
+## Effets persistants des capacités : bulle de Forteresse, aura de Surcharge,
+## écran de contre, frénésie.
+func _auras(delta: float) -> void:
+	if game == null:
+		return
+	var want := fortress_t > 0.0 or overdrive_t > 0.0 or frenzy_t > 0.0
+	if want and aura == null:
+		aura = MeshInstance3D.new()
+		var sm := SphereMesh.new()
+		sm.radius = 1.0
+		sm.height = 2.0
+		sm.radial_segments = 8
+		sm.rings = 5
+		aura.mesh = sm
+		aura_mat = PS1.fx_material(data.glow)
+		aura.material_override = aura_mat
+		add_child(aura)
+	if aura:
+		aura.visible = want and not dead
+		if aura.visible:
+			var t := Time.get_ticks_msec() / 1000.0
+			var col: Color
+			var r := 2.6
+			if fortress_t > 0.0:
+				col = Color(1.0, 0.75, 0.1, 0.1 + 0.05 * sin(t * 10.0))
+				r = 2.7
+				if fortress_t < 1.0 and int(t * 12.0) % 2 == 0:
+					col.a = 0.05 # clignote avant de s'éteindre
+			elif overdrive_t > 0.0:
+				col = Color(1.0, 0.25, 0.2, 0.08 + 0.06 * absf(sin(t * 16.0)))
+				r = 2.4 + 0.15 * sin(t * 20.0)
+				if randf() < 0.5:
+					game.fx.streak(global_position + Vector3(randf_range(-1, 1), 0.2, randf_range(-1, 1)), Vector3.UP, randf_range(1.0, 2.5), Color(1, 0.5, 0.3), 0.2, 0.07)
+			else:
+				col = Color(0.9, 0.1, 0.15, 0.07 + 0.05 * sin(t * 8.0))
+			aura_mat.set_shader_parameter("albedo", col)
+			aura.position = Vector3(0, 1.9 if not legless() else 1.0, 0)
+			aura.scale = Vector3(r, r * 1.05, r)
+			aura.rotation.y += delta * 1.5
+	# écran de contre : plaque lumineuse devant le Blade
+	if counter_t > 0.0 and plate == null:
+		plate = MeshInstance3D.new()
+		var bm := BoxMesh.new()
+		bm.size = Vector3(2.0, 2.6, 0.08)
+		plate.mesh = bm
+		plate_mat = PS1.fx_material(data.glow)
+		plate.material_override = plate_mat
+		add_child(plate)
+	if plate:
+		plate.visible = counter_t > 0.0 and not dead
+		if plate.visible:
+			var f := facing()
+			plate.global_position = global_position + Vector3.UP * 2.0 + f * 1.3
+			plate.look_at(plate.global_position + f, Vector3.UP)
+			var a := 0.35 + 0.25 * absf(sin(Time.get_ticks_msec() / 40.0))
+			plate_mat.set_shader_parameter("albedo", Color(data.glow, a))
+
+
+## Arc lumineux de la lame / du poing au moment du coup : on voit le geste.
+func _slash_fx() -> void:
+	if game == null or state != "melee" or slash_done:
+		return
+	var hit_at: float = 0.11 / data.melee_speed
+	if state_t < hit_at * 0.6:
+		return
+	slash_done = true
+	var f := facing()
+	var side := f.cross(Vector3.UP).normalized()
+	var c := global_position + Vector3.UP * 2.0
+	var col: Color = data.glow
+	var finisher := combo == 2
+	var n := 9
+	var r := _melee_range() * 0.85
+	var prev := Vector3.ZERO
+	for i in n + 1:
+		var t := float(i) / n
+		var p: Vector3
+		if finisher:
+			# coup final : arc vertical de haut en bas
+			var a := lerpf(-1.1, 1.3, t)
+			p = c + f * (cos(a) * r) + Vector3.UP * (sin(-a) * r * 0.9)
+		else:
+			# coups 1 et 2 : arcs horizontaux alternés
+			var a2 := lerpf(-1.2, 1.2, t) * (1.0 if combo == 0 else -1.0)
+			p = c + f * (cos(a2) * r) + side * (sin(a2) * r) + Vector3.UP * (0.4 - t * 0.6) * (1.0 if combo == 0 else -1.0)
+		if i > 0:
+			var seg := p - prev
+			game.fx.streak(p, seg, seg.length() + 0.1, col, 0.16 + t * 0.06, 0.22 if finisher else 0.16)
+			game.fx.streak(p, seg, seg.length() + 0.1, Color(1, 1, 1), 0.1 + t * 0.04, 0.07)
+		prev = p

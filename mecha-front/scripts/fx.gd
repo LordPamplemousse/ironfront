@@ -3,6 +3,7 @@ extends Node3D
 ## Particules low-poly (cubes qui volent et rétrécissent), explosions, ondes.
 
 var parts := [] # [MeshInstance3D, vel, life, max_life, size, gravity]
+var streaks := [] # [MeshInstance3D, life, max_life, épaisseur]
 var _box: BoxMesh
 var _mats := {}
 
@@ -138,15 +139,104 @@ func arc(a: Vector3, b: Vector3, col: Color) -> void:
 		prev = p
 
 
+## Traînée de vitesse : trait lumineux étiré dans le sens du mouvement.
+func streak(pos: Vector3, dir: Vector3, length: float, col: Color, life := 0.18, thick := 0.09) -> void:
+	if streaks.size() > 160 or dir.length() < 0.01:
+		return
+	var mi := MeshInstance3D.new()
+	mi.mesh = _box
+	mi.material_override = _mat(col, true)
+	mi.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+	add_child(mi)
+	var d := dir.normalized()
+	mi.global_position = pos - d * length * 0.5
+	mi.look_at(mi.global_position + d, Vector3.UP if absf(d.y) < 0.98 else Vector3.RIGHT)
+	mi.scale = Vector3(thick, thick, length)
+	streaks.append([mi, life, life, thick])
+
+
+## Faisceau droit et épais (tir rail) qui s'amincit en disparaissant.
+func beam(a: Vector3, b: Vector3, col: Color, thick := 0.5, life := 0.35) -> void:
+	var ln := a.distance_to(b)
+	if ln < 0.1:
+		return
+	var d := (b - a) / ln
+	var mi := MeshInstance3D.new()
+	mi.mesh = _box
+	mi.material_override = _mat(col, true)
+	add_child(mi)
+	mi.global_position = (a + b) * 0.5
+	mi.look_at(b, Vector3.UP if absf(d.y) < 0.98 else Vector3.RIGHT)
+	mi.scale = Vector3(thick, thick, ln)
+	streaks.append([mi, life, life, thick])
+	# cœur blanc
+	var core := MeshInstance3D.new()
+	core.mesh = _box
+	core.material_override = _mat(Color(1, 1, 1), true)
+	add_child(core)
+	core.global_transform = mi.global_transform
+	core.scale = Vector3(thick * 0.35, thick * 0.35, ln)
+	streaks.append([core, life * 0.6, life * 0.6, thick * 0.35])
+
+
+## Zone d'impact annoncée au sol : cercle d'alerte + disque qui se remplit
+## jusqu'à l'impact (au bout de t secondes).
+func marker(pos: Vector3, radius: float, col: Color, t: float) -> void:
+	var p := Vector3(pos.x, maxf(pos.y, 0.0) + 0.08, pos.z)
+	var edge := MeshInstance3D.new()
+	var tm := TorusMesh.new()
+	tm.inner_radius = 0.92
+	tm.outer_radius = 1.0
+	tm.rings = 20
+	tm.ring_segments = 3
+	edge.mesh = tm
+	var em := PS1.fx_material(col)
+	edge.material_override = em
+	add_child(edge)
+	edge.global_position = p
+	edge.scale = Vector3(radius, 0.3, radius)
+	var fill := MeshInstance3D.new()
+	var cm := CylinderMesh.new()
+	cm.top_radius = 1.0
+	cm.bottom_radius = 1.0
+	cm.height = 0.04
+	cm.radial_segments = 20
+	fill.mesh = cm
+	var fm := PS1.fx_material(Color(col, 0.35))
+	fill.material_override = fm
+	add_child(fill)
+	fill.global_position = p
+	fill.scale = Vector3(0.05, 1.0, 0.05)
+	var tw := create_tween()
+	tw.set_parallel(true)
+	tw.tween_property(fill, "scale", Vector3(radius, 1.0, radius), t)
+	tw.tween_method(func(a): em.set_shader_parameter("albedo", Color(col, 0.5 + 0.5 * absf(sin(a * 18.0)))), 0.0, t, t)
+	tw.chain().tween_callback(edge.queue_free)
+	tw.tween_callback(fill.queue_free)
+
+
 func clear() -> void:
 	for p in parts:
 		p[0].queue_free()
 	parts.clear()
+	for s in streaks:
+		s[0].queue_free()
+	streaks.clear()
 
 
 func _process(delta: float) -> void:
 	if get_parent().get_parent().has_method("frozen") and get_parent().get_parent().frozen():
 		return
+	for i in range(streaks.size() - 1, -1, -1):
+		var s = streaks[i]
+		s[1] -= delta
+		if s[1] <= 0.0:
+			s[0].queue_free()
+			streaks.remove_at(i)
+			continue
+		var k: float = s[1] / s[2]
+		s[0].scale.x = s[3] * k
+		s[0].scale.y = s[3] * k
 	for i in range(parts.size() - 1, -1, -1):
 		var p = parts[i]
 		var mi: MeshInstance3D = p[0]
