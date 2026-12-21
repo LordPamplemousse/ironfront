@@ -94,6 +94,12 @@ func poll(delta: float) -> void:
 					special_pressed = d < 8.0 and me.heat < 50.0 and randf() < 0.5
 				"mil":
 					special_pressed = d > 7.0 and d < 35.0 and randf() < 0.5
+				"tank":
+					special_pressed = d < 12.0 and randf() < 0.5
+				"siege":
+					special_pressed = d > 8.0 and d < 45.0 and randf() < 0.6
+				"knight":
+					special_pressed = d < 14.0 and randf() < 0.5
 		# Vanguard : lève le bouclier quand l'ennemi tire de loin
 		if me.cls == "vanguard":
 			want_shoot = d > 6.0 and t.cls != "vanguard" and randf() < level
@@ -138,6 +144,10 @@ func poll(delta: float) -> void:
 			"grapple": secondary_pressed = d > 7.0 and d < 26.0 and randf() < 0.5 * level + 0.2
 			"grenade": secondary_pressed = d > 6.0 and d < 24.0 and randf() < 0.5 * level + 0.2
 			"dashstrike": secondary_pressed = d < 9.0 and me.en > 40.0 and me.aim_on_target() and randf() < 0.6 * level + 0.1
+			"ram": secondary_pressed = d > 3.0 and d < 11.0 and me.en > 40.0 and me.aim_on_target() and randf() < 0.5 * level + 0.1
+			"mine": secondary_pressed = d < 9.0 and randf() < 0.6
+			"rail": secondary_pressed = d > 8.0 and d < 40.0 and me.aim_on_target() and randf() < 0.5 * level + 0.2
+			"counter": secondary_pressed = d < 6.0 and (t.state in ["melee", "heavy", "dashstrike", "ram"] or randf() < 0.3) and randf() < 0.6 * level + 0.2
 
 	# Esquive des projectiles et des attaques
 	if dodge_cd <= 0.0:

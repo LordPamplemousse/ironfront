@@ -30,7 +30,13 @@ static func build(m: Mech) -> void:
 		"elec":
 			leg_w = 0.28
 			leg_x = 0.38
-	if m.cls in ["heavy", "brawler"]:
+		"tank":
+			leg_w = 0.6
+			leg_x = 0.68
+		"knight":
+			leg_w = 0.34
+			leg_x = 0.42
+	if m.cls in ["heavy", "brawler"] and fam != "tank":
 		leg_w *= 1.2
 	elif m.cls == "striker":
 		leg_w *= 0.85
@@ -44,6 +50,16 @@ static func build(m: Mech) -> void:
 		PS1.part(knee, "box", Vector3(leg_w * 1.3, 0.14, leg_w * 2.2), Vector3(0, -0.66, 0.12), dark)
 		if fam == "elec":
 			PS1.part(knee, "box", Vector3(leg_w * 0.6, 0.2, 0.1), Vector3(0, -0.5, -leg_w * 0.6), glow)
+		elif fam == "tank":
+			# chenillettes / patins lourds
+			PS1.part(knee, "box", Vector3(leg_w * 1.4, 0.3, leg_w * 2.4), Vector3(0, -0.58, 0.05), dark)
+			for zz in [-0.3, 0.0, 0.3]:
+				PS1.part(knee, "box", Vector3(leg_w * 1.45, 0.06, 0.08), Vector3(0, -0.42, zz), steel)
+		elif fam == "siege":
+			# vérins de stabilisation
+			PS1.part(knee, "cyl", Vector3(0.08, 0.6, 0), Vector3(0, -0.3, -leg_w * 0.8), steel)
+		elif fam == "knight":
+			PS1.part(knee, "prism", Vector3(leg_w * 1.1, 0.35, 0.2), Vector3(0, 0.05, leg_w * 0.7), c2)
 		if side == m.leg_l:
 			m.knee_l = knee
 		else:
@@ -99,6 +115,43 @@ static func build(m: Mech) -> void:
 			PS1.part(m.reactor, "box", Vector3(0.7, 0.12, 0.08), Vector3(0, 0.3, -0.29), glow)
 			PS1.part(m.reactor, "cyl", Vector3(0.12, 0.5, 0), Vector3(0.38, 0.55, -0.1), dark)
 			head_pos = Vector3(0, 1.4, 0.15)
+		"tank":
+			# caisson massif, rayures de danger, réacteur à deux cheminées
+			PS1.part(t, "box", Vector3(1.9, 1.2, 1.2), Vector3(0, 0.7, 0), c1)
+			PS1.part(t, "box", Vector3(2.1, 0.35, 1.3), Vector3(0, 1.35, 0), dark)
+			PS1.part(m.chest, "box", Vector3(1.6, 0.8, 0.3), Vector3(0, 0.05, 0.65), c1)
+			for i in 4:
+				PS1.part(m.chest, "box", Vector3(0.18, 0.75, 0.05), Vector3(-0.6 + i * 0.4, 0.05, 0.81), dark, Vector3(0, 0, 30))
+			PS1.part(m.chest, "box", Vector3(0.6, 0.12, 0.06), Vector3(0, 0.38, 0.82), glow)
+			PS1.part(m.reactor, "box", Vector3(1.3, 0.9, 0.55), Vector3(0, 0, -0.1), dark)
+			for x in [-0.45, 0.45]:
+				PS1.part(m.reactor, "cyl", Vector3(0.24, 1.0, 0), Vector3(x, 0.8, -0.2), dark)
+				PS1.part(m.reactor, "cyl", Vector3(0.16, 0.1, 0), Vector3(x, 1.32, -0.2), glow)
+			head_pos = Vector3(0, 1.45, 0.35)
+		"siege":
+			# châssis de batterie : buste incliné, caissons latéraux, antenne
+			PS1.part(t, "box", Vector3(1.3, 0.8, 0.9), Vector3(0, 0.55, 0), c1)
+			PS1.part(t, "prism", Vector3(1.4, 0.55, 0.9), Vector3(0, 1.15, 0), c2)
+			for x in [-0.78, 0.78]:
+				PS1.part(t, "box", Vector3(0.28, 0.6, 0.7), Vector3(x, 0.55, 0), c2)
+			PS1.part(m.chest, "box", Vector3(1.1, 0.55, 0.2), Vector3(0, 0.0, 0.5), c1)
+			PS1.part(m.chest, "box", Vector3(0.25, 0.25, 0.06), Vector3(0.3, 0.05, 0.61), glow)
+			PS1.part(m.reactor, "box", Vector3(1.0, 0.7, 0.5), Vector3(0, 0, -0.05), dark)
+			PS1.part(m.reactor, "cyl", Vector3(0.03, 1.4, 0), Vector3(-0.4, 0.9, -0.1), steel)
+			head_pos = Vector3(0, 1.4, 0.2)
+		"knight":
+			# armure de chevalier : plastron bombé, jupe de plaques, croix lumineuse
+			PS1.part(t, "box", Vector3(1.15, 0.8, 0.7), Vector3(0, 0.55, 0), c1)
+			PS1.part(t, "prism", Vector3(1.35, 0.5, 0.75), Vector3(0, 1.15, 0), c1)
+			for x in [-0.35, 0.35]:
+				PS1.part(t, "box", Vector3(0.45, 0.4, 0.1), Vector3(x, 0.0, 0.35), c2, Vector3(15, 0, 0))
+			PS1.part(m.chest, "sphere", Vector3(0.5, 0.7, 0), Vector3(0, 0.05, 0.3), c1)
+			PS1.part(m.chest, "box", Vector3(0.1, 0.55, 0.05), Vector3(0, 0.05, 0.62), glow)
+			PS1.part(m.chest, "box", Vector3(0.4, 0.1, 0.05), Vector3(0, 0.15, 0.62), glow)
+			PS1.part(m.reactor, "box", Vector3(0.8, 0.7, 0.4), Vector3(0, 0, 0), c2)
+			for x in [-0.3, 0.3]:
+				PS1.part(m.reactor, "cyl", Vector3(0.12, 0.3, 0), Vector3(x, -0.4, -0.15), glow)
+			head_pos = Vector3(0, 1.4, 0.1)
 	m.head = PS1.pivot(t, head_pos)
 	var h := m.head
 	match fam:
@@ -120,6 +173,20 @@ static func build(m: Mech) -> void:
 			PS1.part(h, "box", Vector3(0.56, 0.12, 0.2), Vector3(0, 0.02, 0.22), dark)
 			PS1.part(h, "box", Vector3(0.42, 0.06, 0.04), Vector3(0, 0.02, 0.33), glow)
 			PS1.part(h, "cyl", Vector3(0.02, 0.6, 0), Vector3(0.2, 0.4, -0.15), dark)
+		"tank":
+			# tête basse enfoncée dans les épaules, fente de visée
+			PS1.part(h, "box", Vector3(0.7, 0.3, 0.5), Vector3.ZERO, dark)
+			PS1.part(h, "box", Vector3(0.55, 0.06, 0.05), Vector3(0, 0.02, 0.26), glow)
+		"siege":
+			# tête-périscope : optique avancée
+			PS1.part(h, "box", Vector3(0.4, 0.3, 0.4), Vector3.ZERO, c2)
+			PS1.part(h, "cyl", Vector3(0.12, 0.35, 0), Vector3(0, 0.0, 0.3), dark, Vector3(90, 0, 0))
+			PS1.part(h, "cyl", Vector3(0.09, 0.05, 0), Vector3(0, 0.0, 0.48), glow, Vector3(90, 0, 0))
+		"knight":
+			# heaume à crête
+			PS1.part(h, "box", Vector3(0.42, 0.45, 0.45), Vector3.ZERO, c1)
+			PS1.part(h, "box", Vector3(0.36, 0.05, 0.05), Vector3(0, 0.03, 0.23), glow)
+			PS1.part(h, "box", Vector3(0.06, 0.25, 0.55), Vector3(0, 0.32, -0.02), c2)
 	match m.cls:
 		"sniper":
 			PS1.part(h, "cyl", Vector3(0.07, 0.3, 0), Vector3(0.25, 0.05, 0.2), steel, Vector3(90, 0, 0))
@@ -129,7 +196,9 @@ static func build(m: Mech) -> void:
 
 	# Bras : gauche = arme de mêlée, droit = arme de tir (ou bouclier)
 	var sh_x := 0.85 if fam != "therm" else 1.05
-	if m.cls in ["heavy", "brawler"]:
+	if fam == "tank":
+		sh_x = 1.25
+	elif m.cls == "brawler":
 		sh_x += 0.1
 	m.arm_l = PS1.pivot(t, Vector3(-sh_x, 0.95, 0))
 	m.arm_r = PS1.pivot(t, Vector3(sh_x, 0.95, 0))
@@ -149,6 +218,11 @@ static func build(m: Mech) -> void:
 				PS1.part(m.reactor, "box", Vector3(0.12, 0.06, 0.12), Vector3(x, 0.66, 0.0), glow)
 		"heavy":
 			PS1.part(m.reactor, "box", Vector3(0.9, 0.6, 0.5), Vector3(0.0, -0.1, -0.3), steel)
+		"assault":
+			# fourreau dorsal et propulseurs
+			PS1.part(m.reactor, "box", Vector3(0.12, 1.3, 0.2), Vector3(0.35, 0.3, -0.25), dark, Vector3(0, 0, -25))
+			for x in [-0.25, 0.25]:
+				PS1.part(m.reactor, "cyl", Vector3(0.1, 0.3, 0), Vector3(x, -0.45, -0.25), mt_glow_hack(m))
 		"brawler":
 			# épaulières blindées et bloc d'enrouleur du grappin
 			for x in [-1, 1]:
@@ -183,8 +257,20 @@ static func blade(parent: Node3D, m: Mech, organic: bool) -> Node3D:
 	return n
 
 
+static func mt_glow_hack(m: Mech) -> ShaderMaterial:
+	return _mat(m, m.data.glow, "metal", 1.4)
+
+
 static func _shoulder(arm: Node3D, fam: String, mt: Dictionary) -> void:
 	match fam:
+		"tank":
+			PS1.part(arm, "cyl", Vector3(0.45, 0.55, 0), Vector3(0, 0.05, 0), mt.c1, Vector3(0, 0, 90))
+			PS1.part(arm, "box", Vector3(0.8, 0.12, 0.7), Vector3(0, 0.35, 0), mt.dark)
+		"siege":
+			PS1.part(arm, "box", Vector3(0.4, 0.4, 0.45), Vector3.ZERO, mt.c2)
+		"knight":
+			PS1.part(arm, "sphere", Vector3(0.32, 0.5, 0), Vector3(0, 0.05, 0), mt.c1)
+			PS1.part(arm, "box", Vector3(0.5, 0.08, 0.45), Vector3(0, 0.3, 0), mt.c2)
 		"bio": PS1.part(arm, "sphere", Vector3(0.3, 0.55, 0), Vector3.ZERO, mt.c2)
 		"elec":
 			PS1.part(arm, "box", Vector3(0.3, 0.3, 0.3), Vector3.ZERO, mt.c2)
@@ -197,8 +283,10 @@ static func _shoulder(arm: Node3D, fam: String, mt: Dictionary) -> void:
 
 static func _melee_arm(m: Mech, a: Node3D, mt: Dictionary) -> void:
 	var w := 0.28 if m.id != "therm" else 0.38
-	if m.cls in ["heavy", "brawler"]:
+	if m.cls == "brawler":
 		w *= 1.3
+	elif m.cls == "heavy":
+		w = 0.5
 	PS1.part(a, "box", Vector3(w, 0.95, w), Vector3(0, -0.55, 0), mt.c1)
 	match m.cls:
 		"brawler":
@@ -219,7 +307,13 @@ static func _melee_arm(m: Mech, a: Node3D, mt: Dictionary) -> void:
 			for z in [-0.1, 0.1]:
 				PS1.part(a, "box", Vector3(0.05, 1.7, 0.16), Vector3(z * 2.0, -1.9, z), mt.steel, Vector3(0, 0, z * 40.0))
 			PS1.part(a, "box", Vector3(0.3, 0.2, 0.3), Vector3(0, -1.05, 0), mt.glow)
-		"heavy", "artillery":
+		"heavy":
+			# poing-masse : bloc d'acier hydraulique
+			PS1.part(a, "box", Vector3(w * 1.5, 0.7, w * 1.5), Vector3(0, -1.3, 0), mt.dark)
+			PS1.part(a, "box", Vector3(w * 1.6, 0.12, w * 1.6), Vector3(0, -1.0, 0), mt.glow)
+			for x in [-0.2, 0.2]:
+				PS1.part(a, "cyl", Vector3(0.06, 0.5, 0), Vector3(x, -0.8, w * 0.6), mt.steel)
+		"artillery":
 			PS1.part(a, "box", Vector3(w * 1.6, 0.5, w * 1.6), Vector3(0, -1.2, 0), mt.dark)
 			PS1.part(a, "box", Vector3(w * 1.2, 0.1, w * 1.7), Vector3(0, -1.0, 0), mt.glow)
 		_:
@@ -242,9 +336,48 @@ static func _fist(a: Node3D, w: float, mt: Dictionary) -> void:
 
 static func _gun_arm(m: Mech, a: Node3D, mt: Dictionary) -> void:
 	var w := 0.26 if m.id != "therm" else 0.36
+	if m.id == "tank":
+		w = 0.4
 	PS1.part(a, "box", Vector3(w, 0.8, w), Vector3(0, -0.45, 0), mt.c1)
 	m.muzzle_len = 1.3
+	# Les armes font partie du bras (avant-bras-canon), jamais tenues en main.
 	match m.cls:
+		"gunner":
+			# avant-bras-canon blindé, chargeur intégré sur le côté
+			PS1.part(a, "box", Vector3(0.4, 1.0, 0.45), Vector3(0, -1.15, 0.02), mt.c1)
+			PS1.part(a, "box", Vector3(0.42, 0.12, 0.47), Vector3(0, -0.75, 0.02), mt.dark)
+			PS1.part(a, "cyl", Vector3(0.11, 0.75, 0), Vector3(0, -1.95, 0.05), mt.steel)
+			PS1.part(a, "cyl", Vector3(0.14, 0.12, 0), Vector3(0, -2.3, 0.05), mt.dark)
+			PS1.part(a, "box", Vector3(0.2, 0.5, 0.25), Vector3(-0.28, -1.1, 0.0), mt.c2)
+			PS1.part(a, "box", Vector3(0.06, 0.35, 0.06), Vector3(0.22, -1.2, 0.2), mt.glow)
+			m.muzzle_len = 2.35
+			return
+		"striker":
+			# lanceur de poignet : deux canons courts sous l'avant-bras
+			PS1.part(a, "box", Vector3(0.3, 0.7, 0.34), Vector3(0, -1.05, 0), mt.c1)
+			for x in [-0.08, 0.08]:
+				PS1.part(a, "cyl", Vector3(0.06, 0.5, 0), Vector3(x, -1.55, 0.12), mt.steel)
+			for i in 3:
+				PS1.part(a, "box", Vector3(0.32, 0.04, 0.36), Vector3(0, -0.85 - i * 0.18, 0), mt.glow)
+			m.muzzle_len = 1.75
+			return
+		"assault":
+			# fusil intégré : canon long le long de l'avant-bras, garde blindée
+			PS1.part(a, "box", Vector3(0.34, 0.85, 0.38), Vector3(0, -1.05, 0), mt.c1)
+			PS1.part(a, "box", Vector3(0.36, 0.3, 0.4), Vector3(0, -0.8, 0), mt.c2)
+			PS1.part(a, "cyl", Vector3(0.08, 0.9, 0), Vector3(0, -1.85, 0.1), mt.steel)
+			PS1.part(a, "box", Vector3(0.05, 0.5, 0.05), Vector3(0, -1.2, 0.22), mt.glow)
+			m.muzzle_len = 2.3
+			return
+		"heavy":
+			# le bras EST le canon : fût énorme et frein de bouche
+			PS1.part(a, "cyl", Vector3(0.36, 0.9, 0), Vector3(0, -1.1, 0), mt.dark)
+			PS1.part(a, "cyl", Vector3(0.2, 1.0, 0), Vector3(0, -1.95, 0), mt.steel)
+			PS1.part(a, "box", Vector3(0.5, 0.25, 0.5), Vector3(0, -2.5, 0), mt.dark)
+			PS1.part(a, "box", Vector3(0.52, 0.05, 0.3), Vector3(0, -2.5, 0), mt.glow)
+			PS1.part(a, "box", Vector3(0.3, 0.45, 0.3), Vector3(0.4, -0.95, -0.05), mt.c1)
+			m.muzzle_len = 2.6
+			return
 		"brawler":
 			_fist(a, w * 1.3, mt)
 			for x in [-0.09, 0.09]:

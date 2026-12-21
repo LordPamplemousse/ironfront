@@ -64,6 +64,13 @@ var heat := 0.0 # thermique
 var overheat := 0.0
 var jam_t := 0.0 # brouillage subi
 var frenzy_t := 0.0 # bio : sacrifice
+var counter_t := 0.0 # Blade : posture de contre (parade parfaite automatique)
+var fortress_t := 0.0 # Heavy : forteresse (dégâts réduits, inébranlable)
+var overdrive_t := 0.0 # Hybrid : surcharge
+var barrage_t := -1.0 # Artillery : barrage en préparation
+var barrage_at := Vector3.ZERO
+var ram_dir := Vector3.ZERO
+var ram_hit := false
 var flame_t := 0.0 # thermique : lance-flammes
 var flame_tick := 0.0
 var blocking := false
@@ -176,6 +183,10 @@ func reset_round(pos: Vector3, face: Vector3) -> void:
 	en_lock = 0.0
 	jam_t = 0.0
 	frenzy_t = 0.0
+	counter_t = 0.0
+	fortress_t = 0.0
+	overdrive_t = 0.0
+	barrage_t = -1.0
 	flame_t = 0.0
 	special_cd = 2.0
 	sec_cd = 1.0
@@ -233,6 +244,8 @@ func power_mult() -> float:
 		m *= 0.8
 	if legless():
 		m *= 1.3 # immobilisé, mais toujours dangereux
+	if overdrive_t > 0.0:
+		m *= 1.35
 	return m
 
 
@@ -243,6 +256,8 @@ func speed_mult() -> float:
 		2: m = 0.28
 	if frenzy_t > 0.0:
 		m *= 1.2
+	if fortress_t > 0.0:
+		m *= 0.6
 	if blocking:
 		m *= 0.5
 	if flame_t > 0.0:
@@ -578,7 +593,17 @@ func muzzle() -> Vector3:
 
 ## 0 = pas de parade, 1 = parade parfaite, 2 = garde (coup encaissé en partie).
 func parry_state(from: Mech) -> int:
-	if state != "parry" or not from:
+	if not from:
+		return 0
+	if counter_t > 0.0 and not dead:
+		# Posture de contre : tout coup de face est paré parfaitement
+		var tf := from.global_position - global_position
+		tf.y = 0
+		if tf.length() < 0.1 or tf.normalized().dot(facing()) > -0.1:
+			counter_t = 0.0
+			riposte_t = maxf(riposte_t, 1.2)
+			return 1
+	if state != "parry":
 		return 0
 	var to_from := from.global_position - global_position
 	to_from.y = 0
@@ -620,7 +645,7 @@ func staggered(by: Mech) -> void:
 	game.sfx.play("stagger", global_position)
 
 
-const MELEE_STATES := ["melee", "slam", "heavy", "throw", "dashstrike"]
+const MELEE_STATES := ["melee", "slam", "heavy", "throw", "dashstrike", "ram"]
 
 
 ## kind : "" (normal), "heavy" / "charged" (brise la garde), "throw"
@@ -665,6 +690,10 @@ func take_hit(dmg: float, knock: Vector3, stun: float, from: Mech, at := Vector3
 			game.fx.burst(muzzle(), Color(1, 0.9, 0.6), 8, 9.0, 0.15, 0.2)
 			game.sfx.play("land", global_position)
 			at = muzzle()
+	if fortress_t > 0.0 and kind != "throw":
+		dmg *= 0.4
+		knock *= 0.15
+		stun = 0.0
 	dmg *= 1.0 - armor()
 	hp -= dmg
 	since_hit = 0.0
@@ -702,7 +731,7 @@ func take_hit(dmg: float, knock: Vector3, stun: float, from: Mech, at := Vector3
 	if stun > 0.0:
 		hard_stun = broken or kind == "throw"
 		stun_t = maxf(stun_t, stun)
-		if state in ["melee", "dash", "slide", "slam", "heavy", "throw", "parry", "dashstrike"]:
+		if state in ["melee", "dash", "slide", "slam", "heavy", "throw", "parry", "dashstrike", "ram"]:
 			state = "move"
 		combo = 0
 	game.on_hit(self, dmg)
@@ -766,6 +795,9 @@ func apply_effect(t: Mech, strength: float) -> void:
 			t.dash_lock = maxf(t.dash_lock, 0.8)
 			t.jam_t = maxf(t.jam_t, 0.5)
 		"therm": t.burn = maxf(t.burn, 2.0)
+		"tank": t.dash_lock = maxf(t.dash_lock, 0.6) # le choc coupe les propulseurs
+		"siege": t.burn = maxf(t.burn, 1.5)
+		"knight": t.jam_t = maxf(t.jam_t, 0.3)
 
 
 # ---------------------------------------------------------------- démembrement
@@ -863,7 +895,8 @@ func _leak_color() -> Color:
 	match id:
 		"bio": return Color(0.45, 0.9, 0.15)
 		"elec": return Color(0.4, 0.95, 1.0)
-		"mil": return Color(0.25, 0.22, 0.2) # huile noire
+		"mil", "tank", "siege": return Color(0.25, 0.22, 0.2) # huile noire
+		"knight": return Color(0.85, 0.9, 1.0) # liquide de refroidissement
 	return Color(1.0, 0.5, 0.1)
 
 
@@ -885,6 +918,11 @@ func _leak(delta: float) -> void:
 			"therm":
 				game.fx.burst(p, Color(1, 0.5, 0.1), 1, 1.5, 0.25, 0.3)
 				game.fx.burst(p + Vector3.UP * 0.3, Color(0.25, 0.22, 0.22), 1, 1.0, 0.35, 0.7, false)
+			_:
+				if randf() < 0.5:
+					game.fx.burst(p, _leak_color(), 1, 2.0, 0.2, 0.5, false)
+				if randf() < 0.25:
+					game.fx.burst(p, Color(1, 0.85, 0.4), 2, 6.0, 0.08, 0.15)
 
 
 static func _local_aabb(node: Node3D) -> AABB:
@@ -967,6 +1005,7 @@ func _physics_process(delta: float) -> void:
 			"heavy": _st_heavy(delta, on_floor)
 			"throw": _st_throw(delta, on_floor)
 			"dashstrike": _st_dashstrike(delta)
+			"ram": _st_ram(delta)
 			"dead":
 				_apply_gravity(delta)
 				_friction(delta, 4.0 if on_floor else 0.5)
@@ -1018,6 +1057,17 @@ func _timers(delta: float) -> void:
 	dash_lock = maxf(0.0, dash_lock - delta)
 	jam_t = maxf(0.0, jam_t - delta)
 	frenzy_t = maxf(0.0, frenzy_t - delta)
+	counter_t = maxf(0.0, counter_t - delta)
+	fortress_t = maxf(0.0, fortress_t - delta)
+	overdrive_t = maxf(0.0, overdrive_t - delta)
+	if counter_t > 0.0 and game.rng.randf() < 0.4:
+		game.fx.burst(hurt_center() + facing() * 0.9, data.glow, 1, 3.0, 0.18, 0.2)
+	if fortress_t > 0.0 and game.rng.randf() < 0.3:
+		game.fx.burst(global_position + Vector3.UP * randf_range(0.5, 2.8), data.glow, 1, 1.5, 0.2, 0.3)
+	if barrage_t >= 0.0:
+		barrage_t -= delta
+		if barrage_t < 0.0:
+			_fire_barrage()
 	# Rechargement manuel (chargeur pas plein, bras armé encore là)
 	if input.reload_pressed and reload_t <= 0.0 and ammo < data.mag and not lost.has("arm_r"):
 		ammo = 0
@@ -1642,10 +1692,79 @@ func _secondary() -> bool:
 			game.fx.burst(global_position + Vector3.UP * 1.2, data.glow, 14, 8.0, 0.25, 0.3)
 			game.sfx.play("dash", global_position, 3.0)
 			game.sfx.play("swing", global_position)
+		"counter":
+			# Posture de contre : le prochain coup de face est paré parfaitement
+			counter_t = 0.8
+			game.fx.ring(hurt_center() + facing() * 0.6, 2.0, data.glow, 0.25)
+			game.sfx.play("guard", global_position, 2.0)
+		"ram":
+			if not spend(MechData.ENERGY.dashstrike):
+				return false
+			ram_dir = to_target_flat() if (locked and is_instance_valid(target)) else aim_flat()
+			ram_hit = false
+			_set_state("ram")
+			game.sfx.play("dash", global_position, 4.0)
+			game.shake_at(global_position, 0.3)
+		"mine":
+			var mp := global_position + Vector3.UP * 0.6 - facing() * 0.4
+			_spawn("mine", mp, -facing() * 3.0 + Vector3.UP * 4.0, data.secondary_dmg)
+			game.sfx.play("clack", mp, 2.0)
+		"rail":
+			if lost.has("arm_r"):
+				return false
+			var rz := muzzle()
+			_spawn("rail", rz, (aim_point() - rz).normalized() * 240.0, data.secondary_dmg * power_mult())
+			game.sfx.play("rail", rz, 2.0)
+			game.fx.arc(rz, rz + aim_dir() * 6.0, data.glow)
+			velocity -= aim_flat() * 10.0
+			game.kick(self, 0.9)
 		_:
 			return false
 	sec_cd = data.secondary_cd
 	return true
+
+
+## Barrage d'artillerie : 8 obus répartis sur la zone marquée.
+func _fire_barrage() -> void:
+	for i in 8:
+		var a: float = i * TAU / 8.0 + game.rng.randf_range(-0.3, 0.3)
+		var r: float = game.rng.randf_range(0.5, 5.0)
+		var goal := barrage_at + Vector3(cos(a) * r, 0, sin(a) * r)
+		var src := goal + Vector3(game.rng.randf_range(-3, 3), 28.0 + i * 2.5, game.rng.randf_range(-3, 3))
+		_spawn("mortar", src, (goal - src).normalized() * 30.0, data.shot_dmg * 1.1)
+	game.sfx.play("boom", global_position, -2.0)
+
+
+## Charge d'épaule : le Heavy fonce, percute, et l'adversaire part loin.
+func _st_ram(delta: float) -> void:
+	_apply_gravity(delta)
+	var sp := 31.0 * (0.6 if legs_lost() == 1 else 1.0)
+	velocity.x = ram_dir.x * sp
+	velocity.z = ram_dir.z * sp
+	if randf() < 0.8:
+		game.fx.burst(global_position + Vector3.UP * 0.2, Color(0.45, 0.4, 0.35), 1, 2.0, 0.35, 0.4, false)
+	if not ram_hit and is_instance_valid(target) and not target.dead:
+		var to := target.global_position - global_position
+		if absf(to.y) < 2.6:
+			to.y = 0
+			if to.length() < 2.6 and (to.length() < 0.1 or to.normalized().dot(ram_dir) > 0.2):
+				ram_hit = true
+				var at := target.hurt_center()
+				if target.take_hit(data.secondary_dmg * power_mult(), ram_dir * 22.0 + Vector3.UP * 8.0, 0.8, self, at, ram_dir, "heavy"):
+					apply_effect(target, 1.0)
+					game.hitstop(0.16)
+					game.shake_at(at, 1.1)
+					game.fx.flash(at, data.glow, 2.5)
+					game.fx.ring(at, 3.0, Color(1, 0.8, 0.5), 0.25)
+					game.sfx.play("hit_big", at)
+					game.sfx.play("boom", at, -6.0)
+					game.kick(self, 0.7)
+				velocity.x *= 0.15
+				velocity.z *= 0.15
+				_set_state("move")
+				return
+	if state_t >= 0.5 or is_on_wall():
+		_set_state("move")
 
 
 ## Dash-tranchant : traverse l'adversaire en le tranchant au passage.
@@ -1710,13 +1829,16 @@ func _weapons() -> void:
 			game.sfx.play("boom", mz, -5.0)
 			game.sfx.play("zap", mz, -6.0)
 		"assault":
-			dir = (dir + _spread(0.015)).normalized()
-			_spawn("bullet", mz, dir * 110.0, 26.0)
-			game.sfx.play("rail", mz, -6.0)
+			dir = (dir + _spread(0.012)).normalized()
+			_spawn("slug", mz, dir * 120.0, data.shot_dmg)
+			game.sfx.play("boom", mz, -4.0)
+			game.sfx.play("rail", mz, -9.0)
 		"heavy":
-			dir = (dir + _spread(0.04)).normalized()
-			_spawn("heavy_bullet", mz, dir * 95.0, 10.0)
-			game.sfx.play("zap", mz, -2.0)
+			# canon d'avant-bras : obus explosif
+			dir = (dir + _spread(0.01)).normalized()
+			_spawn("shell", mz, dir * 85.0, data.shot_dmg)
+			game.sfx.play("boom", mz, 2.0)
+			game.fx.ring(mz, 2.0, Color(1, 0.8, 0.5), 0.15)
 		"sniper":
 			_spawn("rail", mz, dir * 260.0, 160.0)
 			game.sfx.play("rail", mz)
@@ -1738,10 +1860,10 @@ func _weapons() -> void:
 				var t := 1.15 + flat.length() * 0.018 + i * 0.12
 				var v := flat / t
 				v.y = (dy + 0.5 * 30.0 * t * t) / t
-				_spawn("mortar", top + Vector3(game.rng.randf_range(-0.3, 0.3), 0, 0), v, 48.0)
+				_spawn("mortar", top + Vector3(game.rng.randf_range(-0.3, 0.3), 0, 0), v, data.shot_dmg)
 			game.sfx.play("boom", top, -4.0)
 			mz = top
-	shot_cd = data.shot_cd
+	shot_cd = data.shot_cd * (0.6 if overdrive_t > 0.0 else 1.0)
 	recoil = 1.0
 	if id == "therm":
 		_add_heat(data.heat)
@@ -1822,6 +1944,26 @@ func _special() -> void:
 			flame_t = 2.0
 			flame_tick = 0.0
 			game.sfx.play("charge", global_position)
+		"tank":
+			# Forteresse : le blindage se verrouille, plus rien ne l'ébranle
+			fortress_t = 5.0
+			game.fx.ring(global_position + Vector3.UP * 0.4, 5.0, data.glow, 0.35)
+			game.fx.burst(global_position + Vector3.UP * 1.6, Color(0.9, 0.9, 0.95), 16, 6.0, 0.3, 0.4)
+			game.sfx.play("guard", global_position, 4.0)
+			game.sfx.play("land", global_position, 4.0)
+			game.shake_at(global_position, 0.5)
+		"siege":
+			# Barrage : marque la zone de l'ennemi, la pluie d'obus tombe 1 s après
+			barrage_at = target.global_position if is_instance_valid(target) else global_position + facing() * 18.0
+			barrage_t = 1.0
+			game.fx.ring(barrage_at + Vector3.UP * 0.2, 5.5, Color(1, 0.25, 0.15), 1.0)
+			game.fx.ring(barrage_at + Vector3.UP * 0.2, 3.0, Color(1, 0.6, 0.2), 1.0)
+			game.sfx.play("charge", global_position, 2.0)
+		"knight":
+			overdrive_t = 5.0
+			game.fx.ring(global_position + Vector3.UP * 1.2, 4.0, data.glow, 0.3)
+			game.fx.burst(global_position + Vector3.UP * 1.6, data.glow, 20, 9.0, 0.25, 0.35)
+			game.sfx.play("emp", global_position, -2.0)
 		"mil":
 			# Salve de missiles en cloche sur la position de l'ennemi
 			var top := global_position + Vector3.UP * 3.0 - facing() * 0.3
@@ -1930,6 +2072,15 @@ func _process(delta: float) -> void:
 			lean_x = 0.4 * signf(local.z)
 			roll = -local.x * 0.02
 			arm_l_x = 0.8
+		"ram":
+			# épaule en avant, châssis ramassé
+			lean_x = 0.55
+			torso_y = -0.7
+			arm_l_x = -0.4
+			arm_r_x = 0.3
+			body_y -= 0.2
+			leg_a_l = 0.6
+			leg_a_r = -0.6
 		"melee":
 			var t := clampf(state_t / 0.22, 0.0, 1.0)
 			# Trois temps : armement (anticipation), frappe (fouet), poursuite (le poids continue)

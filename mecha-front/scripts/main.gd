@@ -6,7 +6,7 @@ const WINS_NEEDED := 2
 const P_COLORS := [Color(1.0, 0.6, 0.15), Color(0.3, 0.8, 1.0)]
 const DIFF_NAMES := ["FACILE", "NORMALE", "DIFFICILE"]
 const DIFF_LEVEL := [0.15, 0.55, 0.95]
-const GAME_VERSION := "0.5"
+const GAME_VERSION := "0.6"
 const MENU := ["solo", "versus", "online", "diff", "volume", "music", "sens", "full", "controls", "quit"]
 const VIRTUAL_H := 270.0 # l'interface est pensée en 480x270 puis agrandie (texte net)
 const SHRINK := 3 # la 3D est rendue en basse résolution (look PS1)
@@ -1065,7 +1065,7 @@ func _draw_title(size: Vector2) -> void:
 	var y := 62.0
 	_txt(Vector2(3, y + 3), "DEADFRAME", 46, Color(0.5, 0.1, 0.05), HORIZONTAL_ALIGNMENT_CENTER, size.x)
 	_txt(Vector2(0, y), "DEADFRAME", 46, Color(1, 0.6, 0.15), HORIZONTAL_ALIGNMENT_CENTER, size.x)
-	_txt(Vector2(0, y + 18), "BRAWLER  //  GUNNER  //  STRIKER", 10, Color(0.85, 0.8, 0.9), HORIZONTAL_ALIGNMENT_CENTER, size.x)
+	_txt(Vector2(0, y + 18), "7 MECHAS  //  COMBAT D'ARENE  //  DEMEMBREMENT", 10, Color(0.85, 0.8, 0.9), HORIZONTAL_ALIGNMENT_CENTER, size.x)
 	for i in MENU.size():
 		var id: String = MENU[i]
 		var yy := 104.0 + i * 15.0

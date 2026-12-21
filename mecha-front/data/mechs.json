@@ -7,8 +7,12 @@
  ],
  "classes_order": [
   "brawler",
+  "vanguard",
+  "heavy",
+  "striker",
   "gunner",
-  "striker"
+  "artillery",
+  "assault"
  ],
  "families": {
   "bio": {
@@ -261,7 +265,7 @@
   "assault": {
    "name": "HYBRID",
    "role": "Melange melee et distance",
-   "arms": "Fusil lourd + epee",
+   "arms": "Canon d'avant-bras + epee",
    "hp": 1.0,
    "speed": 1.0,
    "dash_cost": 1.0,
@@ -383,7 +387,7 @@
   "heavy": {
    "name": "HEAVY",
    "role": "Coups devastateurs, blindage",
-   "arms": "Canon lourd + poings-masses",
+   "arms": "Bras-canon + poing-masse",
    "hp": 1.0,
    "speed": 1.0,
    "dash_cost": 1.4,
@@ -505,7 +509,7 @@
   "brawler": {
    "name": "BRAWLER",
    "role": "Corps-a-corps : poings, projections",
-   "arms": "Poings lourds + fusil a pompe",
+   "arms": "Poings lourds + canon a pompe integre",
    "hp": 1.0,
    "speed": 0.92,
    "dash_cost": 1.1,
@@ -548,7 +552,7 @@
   "gunner": {
    "name": "GUNNER",
    "role": "Distance : fusil et canon",
-   "arms": "Fusil d'assaut + crosse",
+   "arms": "Canon d'avant-bras + grenades",
    "hp": 1.0,
    "speed": 1.0,
    "dash_cost": 1.0,
@@ -591,7 +595,7 @@
   "striker": {
    "name": "STRIKER",
    "role": "Mobilite : dash et attaques rapides",
-   "arms": "Lames + pistolet",
+   "arms": "Lames + lanceur de poignet",
    "hp": 1.12,
    "speed": 1.15,
    "dash_cost": 0.7,
@@ -702,14 +706,5 @@
   "lock_time": 3.0,
   "lock_cd": 10.0
  },
- "_doc_frames": "Chaque classe a son propre mecha : 'frame' choisit le chassis (forme, passif, effet des tirs, speciale). Les familles ne sont plus choisies par le joueur.",
- "classes_order_wip": [
-  "brawler",
-  "vanguard",
-  "heavy",
-  "striker",
-  "gunner",
-  "artillery",
-  "assault"
- ]
+ "_doc_frames": "Chaque classe a son propre mecha : 'frame' choisit le chassis (forme, passif, effet des tirs, speciale). Les familles ne sont plus choisies par le joueur."
 }

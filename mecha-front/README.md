@@ -23,21 +23,21 @@ Tout est généré par le code : modèles, textures, arène et bruitages. Il n'y
 - **En ligne** à deux : par adresse IP, ou par un salon Steam (voir plus bas).
 - Matchs en 2 manches gagnantes, 99 secondes par manche.
 
-## 3 mechas : Brawler, Gunner, Striker
+## 7 mechas
 
-Il n'y a plus de familles à choisir : **chaque classe est un mecha à part**, avec sa propre silhouette, ses couleurs, son passif, son arme secondaire et sa spéciale. À l'écran de choix, **gauche/droite** (ou haut/bas) change de mecha.
+**Chaque classe est un mecha à part**, avec sa propre silhouette, ses couleurs, son passif, son arme secondaire et sa spéciale. Les armes sont **intégrées aux mechas** (avant-bras-canons, lanceurs d'épaule) : aucun n'a d'arme tenue en main. À l'écran de choix, **gauche/droite** (ou haut/bas) change de mecha.
 
-| | Brawler | Gunner | Striker |
-|---|---|---|---|
-| Style | Cogneur blindé : poings, flammes, chaleur | Soldat : feu nourri, explosifs | Duelliste : vitesse et lames |
-| Allure | Châssis lourd et massif, gros poings, orange | Châssis militaire trapu, casque à visière, kaki | Châssis fin, ailerons de propulsion, bleu |
-| Passif | Blindage lourd (−20 % dégâts). Chaleur > 60 % : +30 % de dégâts. 100 % : surchauffe. Ses coups brûlent | Blindage moyen (−12 % dégâts), stable | Le plus rapide, énergie qui remonte vite. Ses coups brouillent (dash bloqué) |
-| Tir | Fusil à pompe 2 coups, 6 plombs | Fusil d’assaut 7 coups | Pistolet 4 coups |
-| Mêlée | Gros poings, meilleure projection (portée et dégâts) | Crosse, la mêlée la plus faible | Lames, coups plus rapides, dash moins cher |
-| Arme 2 | **Grappin** : tire l'adversaire jusqu'à vous | **Grenade** : lancée en cloche, explose au sol ou au contact | **Dash-tranchant** : traverse l'adversaire en le tranchant |
-| Spéciale | **Lance-flammes** : jet de 2 s à courte portée, enflamme | **Salve de missiles** : 3 missiles en cloche sur l'ennemi | **Brouillage IEM** : paralyse, puis ni dash, ni spéciale, ni rechargement, radar HS pendant 3,5 s |
+| Mecha | Style et allure | Tir | Mêlée | Arme 2 | Spéciale |
+|---|---|---|---|---|---|
+| **Brawler** | Cogneur blindé, massif, orange. Chaleur > 60 % : +30 % de dégâts | Canon à pompe intégré au poing (2 coups) | Gros poings, meilleure projection | **Grappin** : tire l'adversaire à vous | **Lance-flammes** 2 s |
+| **Blade** | Bretteur organique, vert et rouge. Se régénère, vole la vie | Aucun : TIR = bouclier (bloque de face) | Lames jumelles rapides | **Posture de contre** : le prochain coup de face est paré parfaitement | **Sacrifice** : frénésie 6 s, mêlée +60 % |
+| **Heavy** | Tank jaune et noir, énorme et lent. −25 % de dégâts | Bras-canon : obus explosifs (3 coups) | Poing-masse | **Charge d'épaule** : fonce et envoie l'adversaire au loin, brise la garde | **Forteresse** 5 s : −60 % de dégâts, ni sonné ni repoussé |
+| **Striker** | Duelliste fin et bleu, le plus rapide | Lanceur de poignet (3 coups) | Lames, coups rapides | **Dash-tranchant** : traverse l'adversaire | **Brouillage IEM** 3,5 s |
+| **Gunner** | Soldat militaire kaki, stable | Canon d'avant-bras (5 coups) | Crosse, la plus faible | **Grenade** en cloche | **Salve de missiles** |
+| **Artillery** | Batterie de siège, sable et gris, tête-périscope | Mortiers ×3 en cloche (passent par-dessus les obstacles) | Faible | **Mine** : posée au sol, explose quand l'ennemi passe | **Barrage** : 8 obus sur la zone de l'ennemi après 1 s |
+| **Hybrid** | Chevalier blanc et rouge, heaume à crête | Canon d'avant-bras (5 coups) | Épée rapide | **Tir rail** : un tir perçant très puissant | **Surcharge** 5 s : dégâts +35 %, tir plus rapide |
 
-Les anciennes classes (Assault, Vanguard, Sniper, Heavy, Recon, Artillery) restent dans `data/mechs.json` pour plus tard, mais ne sont plus proposées. Dans ce fichier, la clé `frame` de chaque classe choisit son châssis.
+Dans `data/mechs.json`, la clé `frame` de chaque classe choisit son châssis. Les classes Sniper et Recon y restent pour plus tard, mais ne sont pas proposées.
 
 ## Tirs qui tabassent
 

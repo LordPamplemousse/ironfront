@@ -18,6 +18,8 @@ var stun := 0.08
 var effect := 1.0
 var trail_t := 0.0
 var color := Color.WHITE
+var landed := false
+var armed_t := 0.0
 
 
 func setup(g, from: Mech, k: String, pos: Vector3, v: Vector3, dmg: float) -> void:
@@ -45,6 +47,27 @@ func setup(g, from: Mech, k: String, pos: Vector3, v: Vector3, dmg: float) -> vo
 			stun = 0.12
 			PS1.part(self, "box", Vector3(0.3, 0.3, 1.5), Vector3.ZERO, fx_mat)
 			effect = 0.35
+		"shell":
+			# obus de canon : gros, explose à l'impact
+			life = 1.4
+			grav = 3.0
+			radius = 0.5
+			splash = 2.8
+			knock = 14.0
+			stun = 0.45
+			PS1.part(self, "box", Vector3(0.45, 0.45, 1.1), Vector3.ZERO, PS1.material(Color(0.35, 0.32, 0.3), "metal"))
+			PS1.part(self, "box", Vector3(0.3, 0.3, 0.4), Vector3(0, 0, -0.6), fx_mat)
+			effect = 1.0
+		"mine":
+			grav = 26.0
+			life = 20.0
+			radius = 0.4
+			splash = 4.0
+			knock = 14.0
+			stun = 0.6
+			PS1.part(self, "cyl", Vector3(0.45, 0.15, 0), Vector3.ZERO, PS1.material(Color(0.3, 0.32, 0.28), "metal"))
+			PS1.part(self, "box", Vector3(0.15, 0.08, 0.15), Vector3(0, 0.1, 0), fx_mat)
+			effect = 1.0
 		"pellet":
 			life = 0.32
 			radius = 0.3
@@ -111,6 +134,17 @@ func _physics_process(delta: float) -> void:
 	if life <= 0.0:
 		_end(global_position)
 		return
+	if kind == "mine" and landed:
+		# mine posée : s'arme, puis explose si l'ennemi passe à côté
+		armed_t += delta
+		if armed_t > 0.6 and is_instance_valid(target) and target.global_position.distance_to(global_position) < 2.8:
+			_end(global_position, false)
+			return
+		if armed_t > 0.6 and int(armed_t * 3.0) % 2 == 0 and trail_t <= 0.0:
+			trail_t = 0.4
+			game.fx.burst(global_position + Vector3.UP * 0.15, color, 1, 0.3, 0.12, 0.2)
+		trail_t -= delta
+		return
 	vel.y -= grav * delta
 	var from := global_position
 	var to := from + vel * delta
@@ -125,6 +159,13 @@ func _physics_process(delta: float) -> void:
 				_hit_mech(p)
 				return
 	if hit:
+		if kind == "mine":
+			# la mine se pose au lieu d'exploser
+			global_position = hit.position + Vector3.UP * 0.08
+			vel = Vector3.ZERO
+			landed = true
+			rotation = Vector3.ZERO
+			return
 		_end(hit.position)
 		return
 	global_position = to
@@ -137,7 +178,7 @@ func _physics_process(delta: float) -> void:
 			var a := shooter.muzzle()
 			for i in 4:
 				game.fx.burst(a.lerp(global_position, randf()), Color(0.7, 0.7, 0.75), 1, 0.2, 0.08, 0.1, false)
-		if kind in ["mortar", "grenade"]:
+		if kind in ["mortar", "grenade", "shell"]:
 			game.fx.burst(global_position, color, 1, 1.0, 0.25, 0.3)
 			game.fx.burst(global_position, Color(0.3, 0.27, 0.28), 1, 0.6, 0.4, 0.6, false)
 		elif kind == "rail":
