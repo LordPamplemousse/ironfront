@@ -34,9 +34,13 @@ static var stick_sens := 3.2
 # Touches physiques : [haut, bas, gauche, droite, saut, dash, glissade, coup léger, tir, spécial,
 #                      viser gauche, viser droite, viser haut, viser bas, parade/garde, verrouillage,
 #                      coup lourd, arme secondaire, recharger]
+## Boutons de souris : codés MOUSE + numéro du bouton, dans les mêmes listes que les touches.
+const MOUSE := 1 << 24
 const DEFAULTS := [
-	[[KEY_W], [KEY_S], [KEY_A], [KEY_D], [KEY_SPACE], [KEY_SHIFT], [KEY_C], [KEY_F], [], [KEY_E],
-		[], [], [], [], [KEY_Q], [KEY_TAB], [KEY_R], [KEY_G], [KEY_T]],
+	[[KEY_W], [KEY_S], [KEY_A], [KEY_D], [KEY_SPACE], [KEY_SHIFT], [KEY_C], [KEY_F, MOUSE + MOUSE_BUTTON_RIGHT],
+		[MOUSE + MOUSE_BUTTON_LEFT], [KEY_E],
+		[], [], [], [], [KEY_Q, MOUSE + MOUSE_BUTTON_XBUTTON1], [KEY_TAB, MOUSE + MOUSE_BUTTON_MIDDLE], [KEY_R],
+		[KEY_G, MOUSE + MOUSE_BUTTON_XBUTTON2], [KEY_T]],
 	[[KEY_UP], [KEY_DOWN], [KEY_LEFT], [KEY_RIGHT],
 		[KEY_KP_0], [KEY_KP_ENTER], [KEY_KP_PERIOD], [KEY_KP_1], [KEY_KP_2], [KEY_KP_3],
 		[KEY_KP_4], [KEY_KP_6], [KEY_KP_8], [KEY_KP_5], [KEY_KP_7], [KEY_KP_9], [KEY_KP_ADD], [KEY_KP_SUBTRACT], [KEY_KP_DIVIDE]],
@@ -57,7 +61,10 @@ func _key(i: int) -> bool:
 	if scheme < 0:
 		return false
 	for k in SCHEMES[scheme][i]:
-		if Input.is_physical_key_pressed(k):
+		if k >= MOUSE:
+			if mouse and Input.is_mouse_button_pressed(k - MOUSE):
+				return true
+		elif Input.is_physical_key_pressed(k):
 			return true
 	return false
 
@@ -112,12 +119,6 @@ func poll(delta: float) -> void:
 	var special := _key(9) or _btn(JOY_BUTTON_RIGHT_SHOULDER)
 	heavy_held = _key(16) or _btn(JOY_BUTTON_Y)
 	var second := _key(17) or _axis(JOY_AXIS_TRIGGER_LEFT) > 0.5
-	if mouse:
-		shoot_held = shoot_held or Input.is_mouse_button_pressed(MOUSE_BUTTON_LEFT)
-		melee = melee or Input.is_mouse_button_pressed(MOUSE_BUTTON_RIGHT)
-		second = second or Input.is_mouse_button_pressed(MOUSE_BUTTON_XBUTTON2)
-		lock = lock or Input.is_mouse_button_pressed(MOUSE_BUTTON_MIDDLE)
-		parry = parry or Input.is_mouse_button_pressed(MOUSE_BUTTON_XBUTTON1)
 	parry_held = parry
 
 	jump_pressed = _edge("jump", jump_held)
@@ -168,12 +169,19 @@ static func reset_binds() -> void:
 	SCHEMES = DEFAULTS.duplicate(true)
 
 
-## Une seule touche par action ; une touche déjà prise par une autre action
-## du même joueur lui est retirée.
+## Une touche et un bouton de souris au plus par action : la nouvelle touche
+## remplace l'ancienne touche (le bouton de souris reste), et inversement.
+## Une touche déjà prise par une autre action du même joueur lui est retirée.
 static func set_bind(s: int, i: int, k: int) -> void:
+	if k == 0:
+		SCHEMES[s][i] = []
+		return
 	for j in SCHEMES[s].size():
 		SCHEMES[s][j] = SCHEMES[s][j].filter(func(x): return x != k)
-	SCHEMES[s][i] = [k] if k != 0 else []
+	var is_mouse := k >= MOUSE
+	var keep: Array = SCHEMES[s][i].filter(func(x): return (x >= MOUSE) != is_mouse)
+	keep.append(k)
+	SCHEMES[s][i] = keep
 
 
 static func binds_to_save() -> Array:
@@ -191,6 +199,14 @@ static func binds_from_save(v) -> void:
 
 ## Noms des touches dans la disposition du clavier de l'utilisateur.
 static func key_label(k: int) -> String:
+	if k >= MOUSE:
+		match k - MOUSE:
+			MOUSE_BUTTON_LEFT: return "CLIC G"
+			MOUSE_BUTTON_RIGHT: return "CLIC D"
+			MOUSE_BUTTON_MIDDLE: return "CLIC MOLETTE"
+			MOUSE_BUTTON_XBUTTON1: return "SOURIS 4"
+			MOUSE_BUTTON_XBUTTON2: return "SOURIS 5"
+		return "SOURIS %d" % (k - MOUSE)
 	if k >= KEY_KP_MULTIPLY and k <= KEY_KP_9:
 		return OS.get_keycode_string(k).to_upper() # pavé numérique : nom fixe
 	var kc := DisplayServer.keyboard_get_keycode_from_physical(k)

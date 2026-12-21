@@ -18,7 +18,7 @@ signal message(msg: Array)
 
 const PORT := 7777
 const LAN_PORT := 7778 # annonces des parties sur le réseau local
-const VERSION := 3 # protocole : les deux jeux doivent avoir le même
+const VERSION := 5 # protocole : les deux jeux doivent avoir le même
 const STEAM_APP_ID := 480
 const TIMEOUT := 6.0
 
@@ -342,7 +342,7 @@ func _receive(data: PackedByteArray) -> void:
 		"hello":
 			if int(msg[1]) != VERSION:
 				_send(["bye", "VERSIONS DIFFERENTES"], true)
-				_lost("VERSIONS DU JEU DIFFERENTES")
+				_lost("VERSIONS DU JEU DIFFERENTES : TELECHARGEZ LA DERNIERE")
 				return
 			if is_host:
 				_send(["hello", VERSION], true)

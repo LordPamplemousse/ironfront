@@ -6,6 +6,7 @@ const WINS_NEEDED := 2
 const P_COLORS := [Color(1.0, 0.6, 0.15), Color(0.3, 0.8, 1.0)]
 const DIFF_NAMES := ["FACILE", "NORMALE", "DIFFICILE"]
 const DIFF_LEVEL := [0.15, 0.55, 0.95]
+const GAME_VERSION := "0.5"
 const MENU := ["solo", "versus", "online", "diff", "volume", "music", "sens", "full", "controls", "quit"]
 const VIRTUAL_H := 270.0 # l'interface est pensée en 480x270 puis agrandie (texte net)
 const SHRINK := 3 # la 3D est rendue en basse résolution (look PS1)
@@ -108,7 +109,8 @@ func _load_settings() -> void:
 		sens = int(c.get_value("input", "sens", 5))
 		fullscreen = bool(c.get_value("video", "fullscreen", true))
 		ip_text = str(c.get_value("net", "ip", ""))
-		PlayerInput.binds_from_save(c.get_value("input", "binds", null))
+		if int(c.get_value("input", "binds_v", 0)) == 2: # v2 : boutons de souris inclus
+			PlayerInput.binds_from_save(c.get_value("input", "binds", null))
 	_apply_settings()
 
 
@@ -120,6 +122,7 @@ func _save_settings() -> void:
 	c.set_value("video", "fullscreen", fullscreen)
 	c.set_value("net", "ip", ip_text)
 	c.set_value("input", "binds", PlayerInput.binds_to_save())
+	c.set_value("input", "binds_v", 2)
 	c.save("user://settings.cfg")
 
 
@@ -659,6 +662,15 @@ func _input(e: InputEvent) -> void:
 		sfx.play("ok")
 		get_viewport().set_input_as_handled()
 		return
+	if e is InputEventMouseButton and e.pressed and bind_wait.size() == 2 and bind_wait[0] == 0 \
+			and e.button_index not in [MOUSE_BUTTON_WHEEL_UP, MOUSE_BUTTON_WHEEL_DOWN, MOUSE_BUTTON_WHEEL_LEFT, MOUSE_BUTTON_WHEEL_RIGHT]:
+		# bouton de souris choisi pour l'action (joueur 1 : clavier + souris)
+		PlayerInput.set_bind(0, bind_wait[1], PlayerInput.MOUSE + e.button_index)
+		bind_wait = []
+		_save_settings()
+		sfx.play("ok")
+		get_viewport().set_input_as_handled()
+		return
 	if e is InputEventKey and e.pressed and _ip_key(e):
 		return
 	if e is InputEventKey and e.pressed and not e.echo:
@@ -1066,13 +1078,14 @@ func _draw_title(size: Vector2) -> void:
 		if sel_i:
 			ui.draw_rect(r, Color(0.3, 0.15, 0.05, 0.55))
 		_txt(Vector2(0, yy), _menu_label(id), 12 if sel_i else 11, col, HORIZONTAL_ALIGNMENT_CENTER, size.x)
+	_txt(Vector2(size.x - 60, 10), "VERSION " + GAME_VERSION, 8, Color(0.7, 0.65, 0.75), HORIZONTAL_ALIGNMENT_RIGHT, 54)
 	_txt(Vector2(0, size.y - 8), "SOURIS, CLAVIER OU MANETTE   -   F11 : PLEIN ECRAN   -   VOLUME : - / + OU MOLETTE", 9, Color(0.7, 0.65, 0.75), HORIZONTAL_ALIGNMENT_CENTER, size.x)
 
 
 func _draw_controls(size: Vector2) -> void:
 	ui.draw_rect(Rect2(0, 0, size.x, size.y), Color(0.04, 0.02, 0.05, 0.85))
 	_txt(Vector2(0, 26), "COMMANDES", 24, Color(1, 0.6, 0.15), HORIZONTAL_ALIGNMENT_CENTER, size.x)
-	_txt(Vector2(0, 40), "Cliquez sur une action puis appuyez sur la nouvelle touche (ECHAP : annuler, RETOUR ARRIERE : effacer)", 7, Color(0.75, 0.8, 0.9), HORIZONTAL_ALIGNMENT_CENTER, size.x)
+	_txt(Vector2(0, 40), "Cliquez sur une action puis appuyez sur une touche ou un bouton de souris (J1). ECHAP : annuler, RETOUR ARRIERE : effacer", 7, Color(0.75, 0.8, 0.9), HORIZONTAL_ALIGNMENT_CENTER, size.x)
 	_button(Rect2(10, 12, 100, 16), "PAR DEFAUT", "binds_reset")
 	var cw := (size.x - 20.0) / 3.0
 	for s in 2:
@@ -1090,12 +1103,12 @@ func _draw_controls(size: Vector2) -> void:
 				keys.append(PlayerInput.key_label(k))
 			var kt := " / ".join(keys)
 			if kt == "":
-				kt = "CLIC G" if (s == 0 and i == 8) else ("SOURIS" if (s == 0 and i >= 10 and i <= 13) else "-")
+				kt = "SOURIS" if (s == 0 and i >= 10 and i <= 13) else "-"
 			if waiting:
 				kt = "TOUCHE ?" if int(mode_t * 3) % 2 == 0 else ""
 			_txt(Vector2(r.position.x + 2, r.position.y + 6.5), PlayerInput.NAMES[i], 6, Color(0.8, 0.8, 0.85))
 			_txt(Vector2(r.position.x + 62, r.position.y + 6.5), kt, 6, Color(1, 0.85, 0.3) if (waiting or over) else Color.WHITE)
-	_txt(Vector2(10, 213), "SOURIS (J1) : CLIC G tir, CLIC D coup leger, molette verrouiller, boutons lateraux parade / arme 2", 6, Color(0.75, 0.8, 0.9))
+	_txt(Vector2(10, 213), "Une action peut avoir une touche ET un bouton de souris : la nouvelle touche remplace l'ancienne touche.", 6, Color(0.75, 0.8, 0.9))
 	var cols := [["", ""], ["", ""],
 		["MANETTE", "STICK G   deplacement\nSTICK D   visee\nA         saut (maintenir : boost)\nLB        dash\nB         parade (maintenir : garde)\nL3        glissade\nX         coup leger\nY         coup lourd (maintenir : charge)\nX + Y     projection\nR3        verrouiller\nRT        tir\nCROIX H   recharger\nLT        arme 2\nRB        special\nSTART     pause"]]
 	for i in range(2, 3):
