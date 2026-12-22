@@ -20,8 +20,8 @@ const PART_DMG := 1.5 # les pièces cassent avant que le mecha ne meure
 ## Classes à arme de corps à corps : le TIR frappe avec l'arme à deux mains
 ## (pas de projectile). [cadence, dégâts, allonge]
 const MELEE_WEAPON := {
-	"striker": [0.36, 44.0, 3.0], "ronin": [0.42, 42.0, 3.6], "vanguard": [0.55, 50.0, 3.8],
-	"brawler": [0.6, 54.0, 3.4], "titan": [0.75, 62.0, 4.2],
+	"striker": [0.36, 50.0, 3.0], "ronin": [0.42, 47.0, 3.6], "vanguard": [0.55, 50.0, 3.8],
+	"brawler": [0.58, 61.0, 3.5], "titan": [0.68, 72.0, 4.3],
 }
 
 var game
@@ -115,6 +115,7 @@ var barrage_t := -1.0 # Artillery : barrage en préparation
 var barrage_at := Vector3.ZERO
 var ram_dir := Vector3.ZERO
 var melee_track := false # le coup s'oriente vers l'adversaire (aimantation)
+var swing_n := 0 # visuel : alterne les trajectoires des frappes au TIR
 var slash_done := false # visuel : arc de la lame déjà tracé pour ce coup
 var pad_cd := 0.0 # tremplin : délai avant de pouvoir être relancé
 var trail_t := 0.0 # visuel : cadence des traînées de vitesse
@@ -1775,6 +1776,7 @@ func _start_melee(kind: String) -> void:
 	melee_track = to_t.length() > 0.1 and to_t.normalized().dot(aim_flat()) > 0.35 and dist_to_target() < reach + 2.0 and is_instance_valid(target) and target.cloak_t <= 0.0
 	lunge = melee_track and dist_to_target() < reach + 2.0
 	slash_done = false
+	swing_n += 1
 	game.sfx.play("swing", global_position)
 
 
@@ -3295,42 +3297,76 @@ func _process(delta: float) -> void:
 			leg_a_l = 0.6
 			leg_a_r = -0.6
 		"melee":
-			var t := clampf(state_t / 0.22, 0.0, 1.0)
-			# Trois temps : armement (anticipation), frappe (fouet), poursuite (le poids continue)
+			# Quatre temps : armement lent (on lit le coup), frappe très sèche,
+			# poursuite (le poids de l'arme emporte le châssis), retour en garde.
 			var hat: float = 0.2 / data.melee_speed
-			var wu := _ease_in(clampf(state_t / (hat * 0.8), 0.0, 1.0))
-			var st := _ease_out(clampf((state_t - hat * 0.8) / 0.08, 0.0, 1.0))
-			var fo := _ease_out(clampf((state_t - hat * 0.8 - 0.08) / 0.3, 0.0, 1.0))
-			match melee_kind:
-				"normal":
-					var sgn := 1.0 if combo != 1 else -1.0
-					# torse : se tord en arrière, fouette au-delà, revient lentement
-					# arme lourde : levée haut au-dessus de l'épaule, torse vrillé,
-					# puis abattue en diagonale de tout le poids du châssis
-					torso_y = (lerpf(0.0, -1.6, wu) + st * 3.2 - fo * 0.9) * sgn
-					if combo != 2:
-						arm_l_x = lerpf(-0.3, -2.5, wu) + st * 3.4 - fo * 0.6
-					else:
-						# coup final : bras levé haut, abattu de tout le poids
-						arm_l_x = lerpf(-0.3, -3.1, wu) + st * 3.6 - fo * 0.5
-						body_y -= 0.3 * st * (1.0 - fo)
-					lean_x = lerpf(-0.12, -0.2, wu) + st * 0.65 - fo * 0.3
-					body_y -= 0.12 * wu * (1.0 - st)
-					leg_a_l = 0.55 * st * (1.0 - fo * 0.5)
-					leg_a_r = -0.45 * st * (1.0 - fo * 0.5)
-					knee_l_a = 0.25 + 0.35 * wu
-					knee_r_a = 0.25 + 0.5 * st
-					if cls == "brawler" and combo == 1:
-						# Brawler : le 2e coup part du poing droit
-						arm_l_x = -0.4
-						arm_r_x = lerpf(-0.3, 0.5, wu) - st * 2.6 + fo * 0.9
-				"kick":
-					leg_a_r = lerpf(0.0, 1.6, t)
-					knee_r_a = lerpf(1.2, 0.0, t)
-					lean_x = -0.3
-				"stab":
-					torso_y = lerpf(0.9, -0.4, t)
-					arm_r_x = lerpf(-0.6, -1.7, t)
+			var dur_m: float = ((0.52 if combo < 2 else 0.72) / data.melee_speed) if melee_kind == "normal" else 0.4
+			var wnd := hat * 0.78
+			var hend := hat + 0.035
+			var t := state_t
+			var weapon2: bool = arm_r.has_meta("grip_melee") and not lost.has("arm_r")
+			var pat: int = combo if melee_kind == "normal" else (swing_n + 2) % 3
+			if melee_kind == "stab" and cls == "striker":
+				pat = 3 # estoc
+			if melee_kind == "kick":
+				leg_a_r = _arc4(t, wnd, hend, dur_m, 0.0, -0.5, 1.7, 1.2)
+				knee_r_a = _arc4(t, wnd, hend, dur_m, 0.3, 1.4, 0.0, 0.2)
+				lean_x = _arc4(t, wnd, hend, dur_m, 0.0, 0.15, -0.35, -0.3)
+				torso_y = TW * _arc4(t, wnd, hend, dur_m, 0.0, 0.4, -0.3, -0.35)
+			elif weapon2 or melee_kind == "stab":
+				# arme à deux mains (bras droit + main gauche sur la poignée)
+				match pat:
+					0: # diagonale descendante : de l'épaule droite vers la hanche gauche
+						arm_r_x = _arc4(t, wnd, hend, dur_m, -1.2, -3.0, -0.5, -0.3)
+						arm_r_z = _arc4(t, wnd, hend, dur_m, -0.4, -0.95, 0.4, 0.55)
+						torso_y = TW * _arc4(t, wnd, hend, dur_m, 0.0, -1.05, 0.8, 1.0)
+						lean_x = _arc4(t, wnd, hend, dur_m, 0.0, -0.2, 0.34, 0.4)
+						body_y += _arc4(t, wnd, hend, dur_m, 0.0, 0.08, -0.3, -0.34)
+					1: # revers horizontal : de gauche à droite
+						arm_r_x = _arc4(t, wnd, hend, dur_m, -1.2, -1.6, -1.45, -1.3)
+						arm_r_z = _arc4(t, wnd, hend, dur_m, -0.4, 0.45, -1.1, -1.25)
+						torso_y = TW * _arc4(t, wnd, hend, dur_m, 0.0, 0.75, -0.95, -1.15)
+						lean_x = _arc4(t, wnd, hend, dur_m, 0.0, -0.1, 0.22, 0.24)
+						body_y += _arc4(t, wnd, hend, dur_m, 0.0, -0.12, -0.2, -0.22)
+					2: # coup final : arme levée au-dessus de la tête, abattue droit
+						arm_r_x = _arc4(t, wnd, hend, dur_m, -1.2, -3.4, -0.15, 0.05)
+						arm_r_z = _arc4(t, wnd, hend, dur_m, -0.4, -0.15, -0.05, -0.05)
+						torso_y = TW * _arc4(t, wnd, hend, dur_m, 0.0, -0.3, 0.12, 0.12)
+						lean_x = _arc4(t, wnd, hend, dur_m, 0.0, -0.34, 0.58, 0.62)
+						body_y += _arc4(t, wnd, hend, dur_m, 0.0, 0.2, -0.55, -0.6)
+					_: # estoc : l'arme recule à la hanche puis part droit devant
+						arm_r_x = _arc4(t, wnd, hend, dur_m, -1.2, -0.85, -1.6, -1.55)
+						arm_r_z = _arc4(t, wnd, hend, dur_m, -0.4, -0.55, 0.05, 0.05)
+						torso_y = TW * _arc4(t, wnd, hend, dur_m, 0.0, -0.9, 0.55, 0.6)
+						lean_x = _arc4(t, wnd, hend, dur_m, 0.0, -0.22, 0.5, 0.5)
+						body_y += _arc4(t, wnd, hend, dur_m, 0.0, 0.0, -0.3, -0.32)
+				# appui : la jambe avant plonge, l'arrière pousse
+				leg_a_l = _arc4(t, wnd, hend, dur_m, 0.0, -0.12, 0.55, 0.55)
+				leg_a_r = _arc4(t, wnd, hend, dur_m, 0.0, 0.15, -0.45, -0.5)
+				knee_l_a = _arc4(t, wnd, hend, dur_m, 0.15, 0.4, 0.7, 0.75)
+				knee_r_a = _arc4(t, wnd, hend, dur_m, 0.15, 0.3, 0.45, 0.5)
+			else:
+				# armes à feu : crochet du poing gauche, coup de crosse, poing abattu
+				match pat:
+					0:
+						arm_l_x = _arc4(t, wnd, hend, dur_m, -0.3, -1.0, -1.65, -1.5)
+						arm_l_z = _arc4(t, wnd, hend, dur_m, 0.0, 0.7, -0.45, -0.55)
+						torso_y = TW * _arc4(t, wnd, hend, dur_m, 0.0, 1.0, -0.8, -0.95)
+						lean_x = _arc4(t, wnd, hend, dur_m, 0.0, -0.15, 0.3, 0.32)
+					1:
+						arm_r_x = _arc4(t, wnd, hend, dur_m, -1.45, -0.7, -1.75, -1.6)
+						arm_r_z = _arc4(t, wnd, hend, dur_m, 0.0, -0.6, 0.55, 0.6)
+						torso_y = TW * _arc4(t, wnd, hend, dur_m, 0.0, -1.0, 0.85, 1.0)
+						lean_x = _arc4(t, wnd, hend, dur_m, 0.0, -0.12, 0.28, 0.3)
+					_:
+						arm_l_x = _arc4(t, wnd, hend, dur_m, -0.3, -3.2, -0.5, -0.35)
+						torso_y = TW * _arc4(t, wnd, hend, dur_m, 0.0, 0.35, -0.15, -0.15)
+						lean_x = _arc4(t, wnd, hend, dur_m, 0.0, -0.3, 0.55, 0.6)
+						body_y += _arc4(t, wnd, hend, dur_m, 0.0, 0.15, -0.45, -0.5)
+				leg_a_l = _arc4(t, wnd, hend, dur_m, 0.0, -0.1, 0.45, 0.45)
+				leg_a_r = _arc4(t, wnd, hend, dur_m, 0.0, 0.12, -0.38, -0.4)
+				knee_l_a = _arc4(t, wnd, hend, dur_m, 0.15, 0.35, 0.6, 0.65)
+				knee_r_a = _arc4(t, wnd, hend, dur_m, 0.15, 0.3, 0.4, 0.45)
 		"parry":
 			# bras croisés en X devant le cockpit, levés d'un coup sec
 			var snap := clampf(state_t / 0.07, 0.0, 1.0)
@@ -3416,6 +3452,8 @@ func _process(delta: float) -> void:
 	if boosting:
 		lean_x += 0.2
 	model.rotation.y = yaw
+	if state == "melee":
+		k = clampf(k * 2.6, 0.0, 1.0) # le geste n'est pas amorti : la frappe claque
 	model.rotation.x = lerpf(model.rotation.x, lean_x, k)
 	model.rotation.z = lerpf(model.rotation.z, lean_z + roll, k)
 	model.position.y = lerpf(model.position.y, model_y, k)
@@ -3517,6 +3555,24 @@ func _process(delta: float) -> void:
 		shadow.scale = Vector3(s, 1, s)
 	else:
 		shadow.visible = false
+
+
+## Pose d'un coup en quatre temps : repos -> armement (v1, lent, ease in-out)
+## -> impact (v2, très sec) -> poursuite (v3) -> retour au repos en fin de coup.
+const TW := -1.0 # sens de torsion du buste pendant les frappes
+
+static func _arc4(t: float, wnd: float, hend: float, dur: float, v0: float, v1: float, v2: float, v3: float) -> float:
+	if t < wnd:
+		var w := clampf(t / maxf(wnd, 0.001), 0.0, 1.0)
+		return lerpf(v0, v1, w * w * (3.0 - 2.0 * w))
+	if t < hend:
+		var s := clampf((t - wnd) / maxf(hend - wnd, 0.001), 0.0, 1.0)
+		return lerpf(v1, v2, 1.0 - pow(1.0 - s, 3.0))
+	var fol := hend + 0.16
+	if t < fol:
+		return lerpf(v2, v3, 1.0 - pow(1.0 - (t - hend) / 0.16, 2.0))
+	var r := clampf((t - fol) / maxf(dur - fol, 0.05), 0.0, 1.0)
+	return lerpf(v3, v0, r * r * (3.0 - 2.0 * r))
 
 
 static func _ease_in(x: float) -> float:
@@ -3623,44 +3679,41 @@ func _auras(delta: float) -> void:
 			plate_mat.set_shader_parameter("albedo", Color(data.glow, a))
 
 
-## Arc lumineux de la lame / du poing au moment du coup : on voit le geste.
+## Traînée de l'arme : la pointe de la lame (ou le poing) laisse une nappe
+## de lumière qui suit exactement son vrai trajet pendant la frappe.
+var _tip_prev := Vector3.ZERO
+var _tip_on := false
+
 func _slash_fx() -> void:
-	if game == null or state != "melee" or slash_done:
+	if game == null or state != "melee":
+		_tip_on = false
 		return
-	var hit_at: float = 0.2 / data.melee_speed
-	if state_t < hit_at * 0.6:
+	var hat: float = 0.2 / data.melee_speed
+	var t := state_t
+	if t < hat * 0.7 or t > hat + 0.2:
+		_tip_on = false
 		return
-	slash_done = true
-	var f := facing()
-	var side := f.cross(Vector3.UP).normalized()
-	var c := global_position + Vector3.UP * 2.0
-	var col: Color = data.glow
-	var finisher := combo == 2
-	# Arc large et épais : une nappe de lumière balayée par une lame énorme
-	# (plusieurs rayons, du manche à la pointe), pas un simple trait.
-	var n := 12
-	var r := _melee_range() * 1.05
-	for layer in 4:
-		var rr := r * (0.45 + layer * 0.2)
-		var prev := Vector3.ZERO
-		for i in n + 1:
-			var t := float(i) / n
-			var p: Vector3
-			if finisher:
-				# coup final : arc vertical de haut en bas
-				var a := lerpf(-1.3, 1.4, t)
-				p = c + f * (cos(a) * rr) + Vector3.UP * (sin(-a) * rr * 0.95)
-			else:
-				# coups 1 et 2 : grands arcs en diagonale, alternés
-				var a2 := lerpf(-1.5, 1.5, t) * (1.0 if combo == 0 else -1.0)
-				p = c + f * (cos(a2) * rr) + side * (sin(a2) * rr) + Vector3.UP * (1.0 - t * 1.6) * (1.0 if combo == 0 else -1.0)
-			if i > 0:
-				var seg := p - prev
-				var life := 0.2 + t * 0.1
-				var edge := layer == 3
-				game.fx.streak(p, seg, seg.length() + 0.15, Color(1, 1, 1) if edge else col, life, (0.12 if edge else 0.3) * (1.3 if finisher else 1.0))
-			prev = p
-	game.sfx.play("swing", global_position, 6.0 if finisher else 3.0)
+	var weapon2: bool = arm_r.has_meta("grip_melee") and not lost.has("arm_r")
+	var arm: Node3D = arm_r if (weapon2 or melee_kind == "stab" or (melee_kind == "normal" and combo == 1 and not weapon2)) else arm_l
+	if melee_kind == "kick" or not is_instance_valid(arm):
+		_tip_on = false
+		return
+	var reach := (1.0 + _melee_range()) if arm == arm_r and (weapon2 or melee_kind == "stab") else 1.7
+	var tip: Vector3 = arm.to_global(Vector3(0, -reach, 0))
+	var mid: Vector3 = arm.to_global(Vector3(0, -reach * 0.55, 0))
+	if _tip_on:
+		var seg := tip - _tip_prev
+		if seg.length() > 0.05:
+			var hot: bool = t < hat + 0.06
+			var col: Color = data.glow
+			var fin := combo == 2 and melee_kind == "normal"
+			game.fx.streak(tip, seg, seg.length() + 0.2, Color(1, 1, 1) if hot else col, 0.2, 0.16 * (1.35 if fin else 1.0))
+			game.fx.streak(mid.lerp(tip, 0.5), seg * 0.75, seg.length() * 0.75 + 0.15, col, 0.24, 0.42 * (1.35 if fin else 1.0))
+	if not slash_done and t >= hat:
+		slash_done = true
+		game.sfx.play("swing", global_position, 6.0 if combo == 2 else 3.0)
+	_tip_prev = tip
+	_tip_on = true
 
 
 ## Intérieur visible à l'arrachement : armature, tige d'actionneur,

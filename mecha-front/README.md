@@ -171,6 +171,12 @@ godot --headless --fixed-fps 60 --script res://tests/determinism_test.gd
 
 Options après `--` : `seed=`, `fam0=`, `cls0=`, `fam1=`, `cls1=` (index dans `data/mechs.json`).
 
+## Version 1.42
+
+- **Animations de frappe refaites** : chaque coup se joue en quatre temps (armement lent et lisible, frappe très sèche, poursuite où le poids de l'arme emporte le châssis, retour en garde). Les armes à deux mains ont trois vraies trajectoires (diagonale descendante, revers horizontal, coup final abattu au-dessus de la tête) et l'estoc du Striker part droit devant ; la jambe avant plonge, le buste vrille dans le bon sens. Les mechas à armes à feu frappent du poing ou de la crosse.
+- **Traînée de l'arme** : la pointe de la lame laisse une nappe de lumière qui suit son vrai trajet, au lieu de l'éventail fixe.
+- **Équilibrage** (120 duels simulés) : Lancer -12 % de dégâts ; Gunner, Scatter et Spectre -6 % ; Titan (épée 72 dégâts, plus rapide, +8 % de blindage), Brawler (61), Striker (50), Ronin (47), Artillery (+12 % dégâts, +8 % blindage) et Hybrid (+6 %, +8 %) renforcés.
+
 ## Version 1.41
 
 - **Les nouvelles armes servent vraiment** : le Titan (épée-tronçonneuse), le Brawler (marteau-pilon), le Blade (espadon), le Ronin (nodachi) et le Striker (lance) n'ont plus d'arme à feu. Le TIR frappe avec leur arme à deux mains (dégâts et allonge propres à chaque arme : de 42 à 62 dégâts, de 3 à 4,2 m). Le Titan ne tire plus de clous, le Blade n'a plus de bouclier. Les autres classes tirent avec leur arme à feu à deux mains.
