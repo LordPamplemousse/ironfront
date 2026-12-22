@@ -53,6 +53,7 @@ func _ready() -> void:
 	_canal(1)
 	_towers()
 	_spawn_covers()
+	_run_walls()
 	_skyline()
 	_ruins()
 	_dust()
@@ -156,6 +157,34 @@ func _towers() -> void:
 			# tremplin au pied de la tour, côté centre de l'arène
 			var side := Vector3(-signf(x) * 4.2, 0.05, 0)
 			_pad(p + side, 1.5, Vector3(signf(x) * 2.6, 35.0, 0))
+
+
+## Murs de course : grandes dalles de béton isolées, faites pour courir dessus
+## (en l'air, collé au mur, en allant vite). Bande lumineuse = mur praticable.
+func _run_walls() -> void:
+	# couloirs autour du creuset central
+	for s in [-1, 1]:
+		_run_wall(Vector3(s * 11.5, 0, 0), Vector3(1.0, 7.0, 20.0))
+	# grandes dalles entre le centre et les départs
+	for s in [-1, 1]:
+		_run_wall(Vector3(0, 0, s * 17.0), Vector3(16.0, 6.0, 1.0))
+	# dalles en biais près des tours, pour enchaîner tour -> mur -> sol
+	for sx in [-1, 1]:
+		for sz in [-1, 1]:
+			_run_wall(Vector3(sx * 22.0, 0, sz * 34.0), Vector3(1.0, 8.0, 14.0))
+
+
+func _run_wall(base: Vector3, size: Vector3) -> void:
+	_block(base + Vector3(0, size.y / 2.0, 0), size, _m.wall)
+	var long_x := size.x > size.z
+	# bandes lumineuses sur les deux faces : le mur est fait pour la course
+	for f in [-1, 1]:
+		var off := Vector3(0, 0, f * (size.z / 2.0 + 0.03)) if long_x else Vector3(f * (size.x / 2.0 + 0.03), 0, 0)
+		var strip := Vector3(size.x - 0.4, 0.18, 0.05) if long_x else Vector3(0.05, 0.18, size.z - 0.4)
+		_deco(base + off + Vector3(0, size.y * 0.55, 0), strip, _m.lamp2)
+		_deco(base + off + Vector3(0, 0.35, 0), Vector3(strip.x, 0.5, strip.z), _m.hazard)
+	# sommet cassé
+	_deco(base + Vector3(0, size.y + 0.2, 0), Vector3(size.x * 0.6 if long_x else 0.8, 0.4, 0.8 if long_x else size.z * 0.6), _m.wall)
 
 
 ## Couverts bas devant les départs : abri contre les tirs tendus,

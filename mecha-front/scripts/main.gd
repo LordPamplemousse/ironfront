@@ -6,7 +6,7 @@ const WINS_NEEDED := 2
 const P_COLORS := [Color(1.0, 0.6, 0.15), Color(0.3, 0.8, 1.0), Color(0.5, 1.0, 0.4), Color(1.0, 0.45, 0.85)]
 const DIFF_NAMES := ["FACILE", "NORMALE", "DIFFICILE"]
 const DIFF_LEVEL := [0.15, 0.55, 0.95]
-const GAME_VERSION := "1.2"
+const GAME_VERSION := "1.3"
 const MENU := ["solo", "versus", "online", "diff", "volume", "music", "sfx", "sens", "full", "controls", "quit", "options", "back", "p2", "p3", "p4"]
 ## Menu principal court ; les réglages sont dans un écran OPTIONS à part.
 const MAIN_IDS := ["solo", "versus", "online", "options", "controls", "quit"]
@@ -308,6 +308,8 @@ func _update_cams(delta: float) -> void:
 			want_roll *= 2.2
 		if m.state == "slide":
 			want_roll += 0.05
+		if m.wallrun:
+			want_roll -= m.wallrun_side * 0.14
 		v.roll = lerpf(float(v.get("roll", 0.0)), want_roll, clampf(6.0 * delta, 0.0, 1.0))
 		cam.global_position = v.pos + shake - fwd * kick * 1.2 + Vector3.UP * (kick * 0.3 + bob + dip)
 		cam.look_at(cam.global_position + adir * 20.0 + shake * 0.6 + Vector3.UP * (kick * 2.5 + dip * 0.6), Vector3.UP)

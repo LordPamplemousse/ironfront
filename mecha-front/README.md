@@ -171,6 +171,12 @@ godot --headless --fixed-fps 60 --script res://tests/determinism_test.gd
 
 Options après `--` : `seed=`, `fam0=`, `cls0=`, `fam1=`, `cls1=` (index dans `data/mechs.json`).
 
+## Version 1.3
+
+- **Plus nerveux** : vitesse au sol +20 %, dash +15 %, saut +6 %, accélérations plus fortes.
+- **Course sur les murs** : en l'air, collé à un mur en allant vite, le mecha court dessus (jusqu'à 1,6 s). Sauter depuis le mur garde l'élan. Nouveaux murs de course dans l'arène (bande lumineuse bleue) : couloirs autour du creuset, grandes dalles vers les départs, murs près des tours.
+- **Mêlée d'arme lourde** : l'arme se lève haut avant d'être abattue en diagonale, le coup balaie large (devant et sur les côtés) avec une nappe de lumière épaisse, gel d'image plus long, choc sourd, gerbes d'étincelles et poussière. Le coup final fait encore plus mal.
+
 ## Version 1.2
 
 - **Fin de la jauge d'énergie : place à la chaleur.** Dash, propulseurs, parade, spéciale et armes 2 chauffent le mecha. La barre CHALEUR (en bas à gauche) se remplit et refroidit vite au sol. À 100, **surchauffe** (1,6 s) : plus de dash, propulseurs, parade ni spéciale, mecha ralenti ; le réacteur dorsal sort du dos, rouge incandescent, et fume. On peut toujours tirer et frapper.
