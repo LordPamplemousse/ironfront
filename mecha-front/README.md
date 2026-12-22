@@ -175,6 +175,7 @@ Options après `--` : `seed=`, `fam0=`, `cls0=`, `fam1=`, `cls1=` (index dans `d
 
 - **Ping élevé (VPN type Radmin)** : le délai d'entrée s'adapte jusqu'à 45 images (750 ms) au lieu de 9. À 800 ms de ping, la partie tournait au ralenti (16 % de la vitesse) ; elle tourne maintenant à vitesse normale, au prix d'environ 0,45 s de retard sur les commandes.
 - À 3 ou 4 joueurs, le délai tient compte du joueur le plus loin (et du passage par l'hôte).
+- **Hangar à la manette** : la croix navigue dans les deux colonnes de classes (haut/bas dans la colonne, gauche/droite pour changer de colonne).
 - Connexion plus tolérante : 15 s de silence avant « CONNEXION PERDUE » (au lieu de 6), 20 s pour joindre l'hôte, et les gels de chargement ne comptent plus.
 
 ## Version 1.18 : parade lisible

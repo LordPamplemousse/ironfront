@@ -2196,9 +2196,20 @@ func _action(a: String, p: int) -> void:
 				who = net_me
 			if a in ["left", "right", "up", "down"]:
 				if not ready_p[who]:
-					# une seule liste : chaque classe est un mecha
-					var back := a in ["left", "up"]
-					sel[who][1] = (sel[who][1] + (MechData.CLASSES.size() - 1 if back else 1)) % MechData.CLASSES.size()
+					# liste en deux colonnes : haut/bas dans la colonne,
+					# gauche/droite pour passer d'une colonne à l'autre
+					var n := MechData.CLASSES.size()
+					var half := int(ceil(n / 2.0))
+					var cur: int = sel[who][1]
+					var col := cur / half
+					var row := cur % half
+					if a in ["up", "down"]:
+						var len_c := half if col == 0 else n - half
+						row = (row + (len_c - 1 if a == "up" else 1)) % len_c
+					else:
+						col = 1 - col
+						row = mini(row, (half if col == 0 else n - half) - 1)
+					sel[who][1] = col * half + row
 					sfx.play("menu")
 					_make_preview()
 					if net_on:
