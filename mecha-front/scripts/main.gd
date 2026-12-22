@@ -154,6 +154,7 @@ func _save_settings() -> void:
 
 var music_vol := 6
 var sfx_vol := 8
+var ambience: AudioStreamPlayer
 var music: AudioStreamPlayer
 
 
@@ -823,6 +824,21 @@ func _process(delta: float) -> void:
 
 ## Bascule entre la musique des menus et celle des combats.
 func _update_music() -> void:
+	# ambiance de fonderie pendant les combats, sous la musique
+	if ambience == null and ResourceLoader.exists("res://audio/ambience.ogg"):
+		var st: AudioStream = load("res://audio/ambience.ogg")
+		if st is AudioStreamOggVorbis:
+			(st as AudioStreamOggVorbis).loop = true
+		ambience = AudioStreamPlayer.new()
+		ambience.stream = st
+		add_child(ambience)
+	if ambience:
+		var on := mode in ["intro", "fight", "ko", "result"]
+		ambience.volume_db = (linear_to_db(sfx_vol / 10.0) - 9.0) if sfx_vol > 0 else -80.0
+		if on and not ambience.playing:
+			ambience.play()
+		elif not on and ambience.playing:
+			ambience.stop()
 	if music == null:
 		return
 	var want: AudioStream = music_fight if mode in ["intro", "fight", "ko", "result"] and music_fight else music_menu
@@ -1843,7 +1859,7 @@ func _draw_hud(size: Vector2) -> void:
 				ui.draw_line(c + dirv * r0, c + dirv * r1, lc, randf_range(1.0, 2.0))
 		# Nom des capacités utilisées, au-dessus de chaque mecha
 		for om in mechs:
-			if om.callout_t > 0.0 and not cam.is_position_behind(om.global_position + Vector3.UP * 4.5):
+			if false and om.callout_t > 0.0 and not cam.is_position_behind(om.global_position + Vector3.UP * 4.5):
 				var sp2 := cam.unproject_position(om.global_position + Vector3.UP * 4.5) * SHRINK / k + Vector2(x0, 0)
 				if sp2.x > x0 and sp2.x < x0 + w:
 					var ca := clampf(om.callout_t * 3.0, 0.0, 1.0)
