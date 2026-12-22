@@ -11,7 +11,7 @@ const RESPAWN_TICKS := 180
 const P_COLORS := [Color(1.0, 0.6, 0.15), Color(0.3, 0.8, 1.0), Color(0.5, 1.0, 0.4), Color(1.0, 0.45, 0.85), Color(1.0, 0.92, 0.3)]
 const DIFF_NAMES := ["FACILE", "NORMALE", "DIFFICILE"]
 const DIFF_LEVEL := [0.15, 0.55, 0.95]
-const GAME_VERSION := "1.31"
+const GAME_VERSION := "1.32"
 const MENU := ["solo", "versus", "online", "diff", "volume", "music", "sfx", "sens", "full", "controls", "quit", "options", "back", "p2", "p3", "p4"]
 ## Menu principal court ; les réglages sont dans un écran OPTIONS à part.
 const MAIN_IDS := ["solo", "range", "tuto", "versus", "online", "defis", "options", "controls", "quit"]
@@ -3592,6 +3592,44 @@ func _plate(r: Rect2, hc: Color, cut := 6.0, accent := true) -> void:
 		ui.draw_rect(Rect2(rv, Vector2(2, 2)), Color(hc.r, hc.g, hc.b, 0.7))
 
 
+## Schéma du châssis dans une plaque : chaque pièce passe de la couleur du
+## HUD au jaune puis au rouge selon ses dégâts, clignote quand elle va
+## lâcher, et est barrée quand elle est arrachée. Blindage total en %.
+func _chassis(m: Mech, r: Rect2, hc: Color, red: Color, blink: bool) -> void:
+	_plate(r, hc, 6.0)
+	_txt(r.position + Vector2(7, 9), "CHASSIS", 6, Color(hc.r, hc.g, hc.b, 0.6))
+	var tot := clampf(m.hp / m.max_hp, 0.0, 1.0)
+	var tc := hc if tot > 0.5 else (Color(1, 0.85, 0.2) if tot > 0.25 else red)
+	_txt(r.position + Vector2(7, 9), "%d %%" % int(tot * 100.0), 7, tc, HORIZONTAL_ALIGNMENT_RIGHT, r.size.x - 12)
+	var o := r.position + Vector2(r.size.x * 0.5 - 13, 13)
+	var s := 2.2
+	# silhouette : tête, épaules/bras, torse, réacteur au dos, jambes
+	var shapes := {
+		"head": Rect2(4.5, 0, 3, 3), "torso": Rect2(3, 3.5, 6, 6.5),
+		"arm_l": Rect2(0, 3.5, 2.5, 7), "arm_r": Rect2(9.5, 3.5, 2.5, 7),
+		"reactor": Rect2(4.5, 10.3, 3, 1.6),
+		"leg_l": Rect2(3, 12.3, 2.5, 6.5), "leg_r": Rect2(6.5, 12.3, 2.5, 6.5),
+	}
+	for p in shapes:
+		var sr: Rect2 = shapes[p]
+		var rr := Rect2(o + sr.position * s, sr.size * s)
+		if m.lost.has(p):
+			ui.draw_rect(rr, Color(0.12, 0.03, 0.03, 0.85))
+			ui.draw_rect(rr, Color(red.r, red.g, red.b, 0.6), false, 1.0)
+			ui.draw_line(rr.position, rr.end, red, 1.0)
+			ui.draw_line(Vector2(rr.position.x, rr.end.y), Vector2(rr.end.x, rr.position.y), red, 1.0)
+			continue
+		var full: float = m.max_hp * MechData.PARTS[p][0]
+		var kk := clampf(m.part_hp[p] / full, 0.0, 1.0)
+		var c := red.lerp(Color(1, 0.85, 0.2), clampf(kk * 2.0, 0, 1)).lerp(hc, clampf(kk * 2.0 - 1.0, 0, 1))
+		if kk < 0.25 and not blink:
+			c = Color(c.r, c.g, c.b, 0.35)
+		ui.draw_rect(rr, Color(c.r, c.g, c.b, 0.25))
+		# remplissage vertical selon la vie restante de la pièce
+		ui.draw_rect(Rect2(rr.position.x, rr.end.y - rr.size.y * kk, rr.size.x, rr.size.y * kk), c)
+		ui.draw_rect(rr, Color(0, 0, 0, 0.7), false, 1.0)
+
+
 ## Jauge segmentée en parallélogrammes (style instrument de bord).
 func _seg_bar(r: Rect2, frac: float, col: Color, segs := 10) -> void:
 	var sw := r.size.x / segs
@@ -3683,26 +3721,6 @@ func _cockpit(m: Mech, e: Mech, v: Dictionary, cam: Camera3D, x0: float, w: floa
 		var cc: Color = Color(1, 1, 1) if m.heavy_charge >= 1.0 and blink else hc
 		_txt(Vector2(cx - 40, cy + 32), "CHARGE", 7, cc, HORIZONTAL_ALIGNMENT_CENTER, 80)
 		_bar(Rect2(cx - 20, cy + 35, 40, 3), m.heavy_charge, m.heavy_charge, cc)
-	# --- bande de cap (haut)
-	var tw := minf(w * 0.4, 150.0)
-	var ty := 8.0
-	var hd := fposmod(rad_to_deg(-m.aim_yaw) + 180.0, 360.0)
-	_plate(Rect2(cx - tw / 2 - 8, ty - 4, tw + 16, 16), hc, 5.0, false)
-	for deg in range(-90, 91, 5):
-		var hh := hd + deg
-		var snap := roundf(hh / 15.0) * 15.0
-		if absf(hh - snap) > 2.5:
-			continue
-		var xx := cx + (snap - hd) / 90.0 * tw * 0.5
-		if xx < cx - tw / 2 or xx > cx + tw / 2:
-			continue
-		var di := int(fposmod(snap, 360.0))
-		var letter: String = {0: "N", 90: "E", 180: "S", 270: "W"}.get(di, "")
-		if letter != "":
-			_txt(Vector2(xx - 5, ty + 9), letter, 8, hc, HORIZONTAL_ALIGNMENT_CENTER, 10)
-		else:
-			ui.draw_line(Vector2(xx, ty), Vector2(xx, ty + (4 if di % 45 == 0 else 2)), hc, 1.0)
-	ui.draw_colored_polygon(PackedVector2Array([Vector2(cx, ty + 12), Vector2(cx - 3, ty + 16), Vector2(cx + 3, ty + 16)]), hc)
 	# --- compteur de vitesse (gros chiffres) + identité
 	var kmh := int(Vector3(m.velocity.x, 0, m.velocity.z).length() * 3.6)
 	var lx := x0 + 16.0
@@ -3742,43 +3760,13 @@ func _cockpit(m: Mech, e: Mech, v: Dictionary, cam: Camera3D, x0: float, w: floa
 	# repère : au-delà, un dash fait surchauffer
 	var dx := gx + bw * (1.0 - m.dash_cost() / 100.0)
 	ui.draw_line(Vector2(dx, gy - 3), Vector2(dx, gy + 8), Color(1, 1, 1, 0.6), 1.0)
+	# --- état du châssis : schéma de MON mecha au-dessus de la chaleur
+	_chassis(m, Rect2(gx - 7, gy - 72, 74, 56), hc, red, blink)
 	var pc := hc if m.parry_cd <= 0.0 else dim
 	if m.state == "parry":
 		pc = Color(1, 1, 0.5)
 	if m.riposte_t > 0.0:
 		_txt(Vector2(cx - 40, cy + 42), "RIPOSTE !", 9, Color(1, 0.9, 0.4), HORIZONTAL_ALIGNMENT_CENTER, 80)
-	# --- radar (haut droite)
-	var rr := 24.0
-	var rcn := Vector2(x0 + w - rr - 14, rr + 12)
-	var oct := PackedVector2Array()
-	for kk in 9:
-		var ao := PI / 8.0 + kk * TAU / 8.0
-		oct.append(rcn + Vector2(cos(ao), sin(ao)) * (rr + 6.0))
-	ui.draw_colored_polygon(oct, Color(0.02, 0.025, 0.035, 0.74))
-	ui.draw_polyline(oct, Color(hc.r, hc.g, hc.b, 0.55), 1.0)
-	for kk in 24:
-		var at := kk * TAU / 24.0
-		var l := 3.0 if kk % 6 == 0 else 1.5
-		ui.draw_line(rcn + Vector2(cos(at), sin(at)) * (rr + 1.0), rcn + Vector2(cos(at), sin(at)) * (rr + 1.0 + l), hc, 1.0)
-	ui.draw_arc(rcn, rr, 0, TAU, 24, hc, 1.0)
-	ui.draw_arc(rcn, rr * 0.5, 0, TAU, 16, dim, 1.0)
-	ui.draw_line(rcn - Vector2(rr, 0), rcn + Vector2(rr, 0), dim, 1.0)
-	ui.draw_line(rcn - Vector2(0, rr), rcn + Vector2(0, rr), dim, 1.0)
-	if m.radar_down():
-		for kk in 14:
-			var a2 := randf() * TAU
-			ui.draw_rect(Rect2(rcn + Vector2(cos(a2), sin(a2)) * randf() * rr, Vector2(2, 1)), hc)
-		_txt(Vector2(rcn.x - 30, rcn.y + rr + 9), "NO SIGNAL", 7, red if blink else hc, HORIZONTAL_ALIGNMENT_CENTER, 60)
-	else:
-		var sa := mode_t * 3.0
-		ui.draw_line(rcn, rcn + Vector2(cos(sa), sin(sa)) * rr, dim, 1.0)
-		ui.draw_colored_polygon(PackedVector2Array([rcn + Vector2(0, -4), rcn + Vector2(-3, 3), rcn + Vector2(3, 3)]), hc)
-		if is_instance_valid(e) and not e.dead and e.cloak_t <= 0.0:
-			var to2 := e.global_position - m.global_position
-			var ang2 := atan2(to2.x, to2.z) - m.aim_yaw
-			var dd := minf(Vector2(to2.x, to2.z).length() / 60.0, 1.0) * rr
-			var bp := rcn + Vector2(-sin(ang2), -cos(ang2)) * dd
-			ui.draw_rect(Rect2(bp - Vector2(2, 2), Vector2(4, 4)), red)
 	# --- cadre fin autour de la vue, avec encoches aux coins
 	var fr2 := Rect2(x0 + 5, 4, w - 10, H - 8)
 	ui.draw_rect(fr2, Color(hc.r, hc.g, hc.b, 0.35), false, 1.0)
@@ -3799,7 +3787,7 @@ func _cockpit(m: Mech, e: Mech, v: Dictionary, cam: Camera3D, x0: float, w: floa
 	# --- colonne des capacités à droite, de haut en bas, dans le cadre
 	var cw2 := 92.0
 	var px := x0 + w - cw2 - 12.0
-	var py := 78.0
+	var py := 26.0
 	# plaques de la colonne (arme, arme 2, spéciale, défense)
 	var has2: bool = m.held_part != "" or str(m.data.get("secondary_name", "")) != ""
 	_plate(Rect2(px - 8, py - 9, cw2 + 14, 42), hc, 7.0)

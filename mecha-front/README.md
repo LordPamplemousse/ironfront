@@ -171,6 +171,11 @@ godot --headless --fixed-fps 60 --script res://tests/determinism_test.gd
 
 Options après `--` : `seed=`, `fam0=`, `cls0=`, `fam1=`, `cls1=` (index dans `data/mechs.json`).
 
+## Version 1.32 : HUD
+
+- **Schéma du châssis** en bas à gauche, au-dessus de la chaleur : tête, torse, bras, réacteur et jambes de ton mecha (jamais celui de l'ennemi). Chaque pièce se vide et passe de la couleur du HUD au jaune puis au rouge selon ses dégâts, clignote quand elle va lâcher, et est barrée en rouge quand elle est arrachée. Blindage total en %.
+- **Boussole et radar retirés** ; la colonne des capacités remonte en haut à droite. Le chrono et la flèche vers l'ennemi hors champ restent.
+
 ## Version 1.31 : plus vite
 
 - **Vitesse au sol +30 %**, **dash +22 %**, accélération au sol +50 % et en l'air +40 % : les mechas démarrent, tournent et freinent beaucoup plus sec.
