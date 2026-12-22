@@ -173,6 +173,7 @@ Options après `--` : `seed=`, `fam0=`, `cls0=`, `fam1=`, `cls1=` (index dans `d
 
 ## Version 1.8
 
+- **Icône du jeu** : tête de mecha jaune à rayures noires et trois yeux rouges, en gros pixels. Elle apparaît sur l'exe, dans la barre des tâches et sur la fenêtre. Après un export, `python3 tools/patch_exe_icon.py export/DEADFRAME.exe icon.png` la pose dans l'exe sans rcedit.
 - **Grappin bien visible** : une vraie chaîne à maillons (acier clair et jaune de sécurité) relie le bras au crochet pendant tout le vol, puis reste tendue jusqu'à l'ennemi pendant qu'il est tiré. Crochet plus gros, à trois griffes. Même chaîne pour le lance-chaîne du Reaper et les harpons du Scatter.
 - **Désynchronisation en ligne corrigée** : quand un mecha explosait, ses bras tombaient à des endroits légèrement différents d'un écran à l'autre (hasard non partagé), puis tout divergeait si quelqu'un les ramassait. Les objets détruits ne peuvent plus agir pendant les images où la machine rame. Vérifié par 8 rejeux avec des ralentissements forcés.
 
