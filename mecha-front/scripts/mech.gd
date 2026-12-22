@@ -8,9 +8,9 @@ extends Node3D
 ## et dégâts localisés : chaque pièce peut être arrachée, avec ses
 ## conséquences, mais le combat continue jusqu'au bout.
 
-const GRAVITY := 36.0
-const GROUND_ACCEL := 80.6 # divisé par la masse : les mechas lourds ont de l'inertie
-const AIR_ACCEL := 32.5
+const GRAVITY := 45.0
+const GROUND_ACCEL := 120.0 # divisé par la masse : les mechas lourds ont de l'inertie
+const AIR_ACCEL := 46.0
 const DASH_TIME := 0.17
 const SLIDE_TIME := 0.7
 const COYOTE := 0.1
@@ -676,6 +676,14 @@ func _push_other() -> void:
 	target.global_position -= nrm * over * 0.5
 
 
+## Rien de solide (décor) entre ce mecha et la cible, à hauteur de torse ?
+func reach_clear(t: Mech) -> bool:
+	var a := global_position + Vector3.UP * 1.5
+	var b := t.global_position + Vector3.UP * 1.5
+	var q := PhysicsRayQueryParameters3D.create(a, b, 1)
+	return get_world_3d().direct_space_state.intersect_ray(q).is_empty()
+
+
 ## Étoile de bouche : quatre pointes de feu en croix autour du canon, flash
 ## blanc et onde de choc pour les gros calibres (visuel seulement).
 func _muzzle_star(mz: Vector3, d: Vector3, kick: float) -> void:
@@ -845,6 +853,9 @@ func take_hit(dmg: float, knock: Vector3, stun: float, from: Mech, at := Vector3
 		return false
 	if from and from != self and from.team == team:
 		return false # pas de tir ami
+	# corps à corps : pas de coup à travers un mur ou un pilier
+	if from and from != self and from.state in MELEE_STATES and from.global_position.distance_to(global_position) < 9.0 and not from.reach_clear(self):
+		return false
 	var C: Dictionary = MechData.COMBAT
 	var broken := false
 	var ps := 0 if kind == "throw" else parry_state(from)

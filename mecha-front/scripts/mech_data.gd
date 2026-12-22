@@ -44,6 +44,10 @@ static func frame_of(cls: String) -> String:
 ## Multiplicateur global de blindage : plus il est grand, plus un mecha met
 ## de temps à tomber (time to kill), pour toutes les classes à la fois.
 const TTK := 1.5
+## Rythme global : vitesse au sol, dash et saut (le saut garde sa hauteur,
+## mais monte et retombe plus vite avec la gravité plus forte).
+const PACE := 1.3
+const JUMP_PACE := 1.12
 
 
 static func make(fam: String, cls: String) -> Dictionary:
@@ -58,6 +62,10 @@ static func make(fam: String, cls: String) -> Dictionary:
 	d["class_title"] = c.name
 	d["name"] = c.name if c.has("frame") else "%s %s" % [f.short, c.name]
 	d["hp"] = f.hp * c.hp * TTK
-	d["speed"] = f.speed * c.speed
+	d["speed"] = f.speed * c.speed * PACE
+	if d.has("dash_speed"):
+		d["dash_speed"] = float(d.dash_speed) * 1.22
+	if d.has("jump"):
+		d["jump"] = float(d.jump) * JUMP_PACE
 	d["mass"] = f.mass * c.mass
 	return d

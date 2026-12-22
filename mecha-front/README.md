@@ -171,6 +171,12 @@ godot --headless --fixed-fps 60 --script res://tests/determinism_test.gd
 
 Options après `--` : `seed=`, `fam0=`, `cls0=`, `fam1=`, `cls1=` (index dans `data/mechs.json`).
 
+## Version 1.31 : plus vite
+
+- **Vitesse au sol +30 %**, **dash +22 %**, accélération au sol +50 % et en l'air +40 % : les mechas démarrent, tournent et freinent beaucoup plus sec.
+- **Sauts plus rapides** : gravité +25 % et impulsion de saut +12 %, donc même hauteur mais montée et retombée plus vives.
+- **Corps à corps** : plus de coup à travers un mur ou un pilier (le décor entre l'attaquant et la cible bloque le coup).
+
 ## Version 1.30
 
 - **Time to kill plus long** : tous les mechas ont 50 % de blindage en plus (réglage unique `TTK` dans `scripts/mech_data.gd`).
