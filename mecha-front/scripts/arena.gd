@@ -24,9 +24,12 @@ var pads := []
 var _m := {}
 
 ## Arènes : 0 Fonderie 7, 1 Pont suspendu, 2 Hangar 9, 3 Toit 404.
-const NAMES := ["FONDERIE 7", "PONT SUSPENDU", "HANGAR 9", "TOIT 404"]
+const NAMES := ["FONDERIE 7", "PONT SUSPENDU", "HANGAR 9", "TOIT 404", "LA FOSSE", "ECHANGEUR", "ILOTS"]
 const DESCS := ["Ruines de beton, tours et murs de course", "Au-dessus du vide : une chute = detruit",
-	"Allees etroites, passerelles : corps a corps", "Pluie, neons, bord du toit mortel"]
+	"Allees etroites, passerelles : corps a corps", "Pluie, neons, bord du toit mortel",
+	"Anneau autour d'un puits : murs de course et tremplins vers le centre",
+	"Trois niveaux au-dessus du vide : tunnel, voies de tir, perchoirs",
+	"Iles suspendues reliees par des poutres : une poussee = une chute"]
 var layout := 0
 ## Une chute dans le vide détruit le mecha (pont, toit).
 var void_fall := false
@@ -69,6 +72,15 @@ func _ready() -> void:
 		3:
 			e.background_color = Color(0.05, 0.03, 0.07)
 			_roof()
+		4:
+			e.background_color = Color(0.04, 0.035, 0.04)
+			_pit()
+		5:
+			e.background_color = Color(0.035, 0.04, 0.05)
+			_interchange()
+		6:
+			e.background_color = Color(0.03, 0.035, 0.05)
+			_islands()
 		_:
 			_floor()
 			_walls()
@@ -230,6 +242,199 @@ func _cable(a: Vector3, b: Vector3) -> void:
 	var mid := (a + b) * 0.5
 	var mi := PS1.part(self, "box", Vector3(0.12, 0.12, a.distance_to(b)), mid, _m.rebar)
 	mi.look_at_from_position(mid, b, Vector3.UP if absf((b - a).normalized().y) < 0.99 else Vector3.RIGHT)
+
+
+# ================================================================ CARTES DE GAMEPLAY
+# Repères de taille : course ~16 m/s, saut ~2,5 m de haut, saut + dash ~14 m,
+# course murale ~1,6 s. Les trous de plus de 14 m demandent un mur de course
+# ou un tremplin ; une poussée (charge, coup lourd, explosion) envoie dans le vide.
+
+## Plateforme posée sur le vide : bords en rayures de danger.
+func _plat(pos: Vector3, size: Vector3, mat: Material) -> void:
+	_block(pos, size, mat)
+	var top := pos.y + size.y / 2.0 + 0.02
+	for f in [-1, 1]:
+		_deco(Vector3(pos.x, top, pos.z + f * (size.z / 2.0 - 0.25)), Vector3(size.x, 0.04, 0.5), _m.hazard)
+		_deco(Vector3(pos.x + f * (size.x / 2.0 - 0.25), top, pos.z), Vector3(0.5, 0.04, size.z), _m.hazard)
+	# dessous : poutres et béton qui pend, on le voit en tombant
+	_deco(pos - Vector3(0, size.y / 2.0 + 1.5, 0), Vector3(size.x * 0.7, 3.0, size.z * 0.7), _m.dark)
+
+
+## Bloc tourné autour de l'axe vertical (poutres en biais, murs de course).
+func _rblock(pos: Vector3, size: Vector3, ry: float, mat: Material) -> void:
+	PS1.part(self, "box", size, pos, mat, Vector3(0, ry, 0))
+	_collider(pos, size, Vector3(0, ry, 0))
+
+
+## Poutre étroite entre deux points (on peut y marcher, et en tomber).
+func _beam(a: Vector3, b: Vector3, w: float) -> void:
+	var d := b - a
+	var flat := Vector2(d.x, d.z).length()
+	var mid := (a + b) * 0.5 - Vector3(0, 0.4, 0)
+	var ry := rad_to_deg(atan2(d.x, d.z))
+	var rx := -rad_to_deg(atan2(d.y, flat))
+	PS1.part(self, "box", Vector3(w, 0.8, d.length()), mid, _m.steel, Vector3(rx, ry, 0))
+	_collider(mid, Vector3(w, 0.8, d.length()), Vector3(rx, ry, 0))
+	# liseré de danger au milieu
+	PS1.part(self, "box", Vector3(0.3, 0.05, d.length()), mid + Vector3(0, 0.42, 0), _m.hazard, Vector3(rx, ry, 0))
+
+
+## Mur de course tourné, suspendu au-dessus du vide.
+func _run_panel(c: Vector3, length: float, h: float, ry: float) -> void:
+	_rblock(c, Vector3(1.0, h, length), ry, _m.wall)
+	var r := Basis.from_euler(Vector3(0, deg_to_rad(ry), 0))
+	for f in [-1, 1]:
+		var off: Vector3 = r * Vector3(f * 0.53, 0, 0)
+		PS1.part(self, "box", Vector3(0.05, 0.18, length - 0.4), c + off + Vector3(0, h * 0.15, 0), _m.lamp2, Vector3(0, ry, 0))
+		PS1.part(self, "box", Vector3(0.05, 0.4, length - 0.4), c + off - Vector3(0, h * 0.5 - 0.3, 0), _m.hazard, Vector3(0, ry, 0))
+
+
+## Le vide : fond incandescent très bas et colonnes qui plongent.
+func _abyss(n: int, r0: float) -> void:
+	_deco(Vector3(0, -80, 0), Vector3(260, 1, 260), _m.molten)
+	for i in n:
+		var a := i * TAU / float(n) + 0.3
+		var r := r0 + (i % 3) * 12.0
+		var h := 70.0 + (i % 4) * 10.0
+		_deco(Vector3(cos(a) * r, -h * 0.5 - 4.0, sin(a) * r), Vector3(6, h, 6), _m.wall)
+		_deco(Vector3(cos(a) * r, -12.0 - (i % 5) * 9.0, sin(a) * r), Vector3(6.4, 0.6, 6.4), _m.lamp)
+	_skyline()
+	_dust()
+
+
+# ---------------------------------------------------------------- LA FOSSE
+## Anneau de béton autour d'un puits sans fond. Le centre (plateforme du
+## treuil) ne s'atteint que par les tremplins ou par les murs de course
+## tendus au-dessus du vide. Le bord extérieur est ouvert par endroits :
+## les charges et les coups lourds y envoient l'adversaire.
+func _pit() -> void:
+	void_fall = true
+	spawns = [Vector3(0, 1, 26), Vector3(0, 1, -26)]
+	spawns4 = [Vector3(0, 1, 26), Vector3(0, 1, -26), Vector3(26, 1, 0), Vector3(-26, 1, 0)]
+	# l'anneau : 4 dalles (intérieur ±14, extérieur ±38)
+	for s in [-1, 1]:
+		_plat(Vector3(0, -0.5, s * 26.0), Vector3(76, 1, 24), _m.floor)
+		_plat(Vector3(s * 26.0, -0.5, 0), Vector3(24, 1, 28), _m.floor)
+	# centre : plateforme du treuil, plus haute, avec un couvert
+	_plat(Vector3(0, 1.5, 0), Vector3(12, 1, 12), _m.metal)
+	_block(Vector3(0, 3.0, 0), Vector3(2.5, 2.0, 2.5), _m.crate)
+	for k in 4:
+		var a := k * TAU / 4.0 + PI / 4.0
+		_cable(Vector3(cos(a) * 5.0, 2.0, sin(a) * 5.0), Vector3(0, 40, 0))
+	_deco(Vector3(0, 40, 0), Vector3(3, 3, 3), _m.steel)
+	for s in [-1, 1]:
+		for q in [0, 1]:
+			var dz := Vector3(0, 0, s) if q == 0 else Vector3(s, 0, 0)
+			var side := Vector3(dz.z, 0, dz.x)
+			# tremplin au bord intérieur : saut vers le centre
+			_pad(dz * 16.5 + side * 7.0 + Vector3(0, 0.05, 0), 1.4, -dz * 9.0 + Vector3(0, 24.0, 0) - side * 3.0)
+			# mur de course au-dessus du vide, du bord jusqu'au centre
+			_run_panel(dz * 10.0 + side * 3.6 + Vector3(0, 0.5, 0), 9.0, 6.0, 0.0 if q == 0 else 90.0)
+		# coins : tours basses avec rampe, perchoirs de tir
+		for t in [-1, 1]:
+			var c := Vector3(s * 30.0, 0, t * 30.0)
+			_block(c + Vector3(0, 2.5, 0), Vector3(8, 5, 8), _m.wall)
+			_deco(c + Vector3(0, 5.05, 0), Vector3(8.2, 0.1, 0.5), _m.hazard)
+			# rampe de la tour vers l'intérieur de l'anneau (5 m sur 10 m)
+			var ra := rad_to_deg(atan2(5.0, 10.0))
+			var rc := c + Vector3(-s * 9.0, 2.4, 0)
+			PS1.part(self, "box", Vector3(11.4, 0.6, 4.5), rc, _m.metal, Vector3(0, 0, s * ra))
+			_collider(rc, Vector3(11.4, 0.6, 4.5), Vector3(0, 0, s * ra))
+		# couverts bas sur l'anneau (les mortiers passent par-dessus)
+		_block(Vector3(-9, 0.8, s * 22.0), Vector3(5, 1.6, 1.2), _m.rust)
+		_block(Vector3(9, 0.8, s * 30.0), Vector3(5, 1.6, 1.2), _m.rust)
+		_block(Vector3(s * 22.0, 0.8, 9), Vector3(1.2, 1.6, 5), _m.rust)
+		_block(Vector3(s * 30.0, 0.8, -9), Vector3(1.2, 1.6, 5), _m.rust)
+		# murets au bord extérieur, avec des trous
+		for k in [-20, 0, 20]:
+			_block(Vector3(k, 0.5, s * 37.6), Vector3(9, 1.0, 0.8), _m.steel)
+			_block(Vector3(s * 37.6, 0.5, k), Vector3(0.8, 1.0, 9), _m.steel)
+	# lueur au fond du puits
+	_deco(Vector3(0, -30, 0), Vector3(20, 0.6, 20), _m.molten)
+	_abyss(16, 56.0)
+
+
+# ---------------------------------------------------------------- ECHANGEUR
+## Trois niveaux d'autoroute éventrée au-dessus du vide :
+## - en bas, le tunnel central (corps à corps, sous les perchoirs) ;
+## - à 4 m, deux voies latérales longues et dégagées (lignes de tir) ;
+## - à 10 m, deux perchoirs aux extrémités (artillerie, sniper).
+## Les rampes et les tremplins relient les niveaux ; les trous entre les voies
+## donnent sur le vide, longés par des murs de course.
+func _interchange() -> void:
+	void_fall = true
+	spawns = [Vector3(0, 11, 38), Vector3(0, 11, -38)]
+	spawns4 = [Vector3(0, 11, 38), Vector3(0, 11, -38), Vector3(20, 5, 0), Vector3(-20, 5, 0)]
+	# niveau bas : le tunnel central
+	_plat(Vector3(0, -0.5, 0), Vector3(12, 1, 92), _m.floor)
+	for z in [-24, -8, 8, 24]:
+		_block(Vector3(signf(z) * 2.0, 0.8, z), Vector3(3.5, 1.6, 1.2), _m.rust)
+	for s in [-1, 1]:
+		# voies latérales à 4 m
+		_plat(Vector3(s * 20.0, 3.5, 0), Vector3(12, 1, 60), _m.floor)
+		for z in range(-26, 27, 13):
+			_deco(Vector3(s * 20.0, 4.03, z), Vector3(0.4, 0.04, 4.0), _m.hazard)
+		_block(Vector3(s * 20.0, 4.9, -6), Vector3(4, 1.8, 1.2), _m.rust)
+		_block(Vector3(s * 20.0, 4.9, 12), Vector3(4, 1.8, 1.2), _m.rust)
+		# rampes bas -> voies (au milieu, 26°)
+		var ra := rad_to_deg(atan2(4.0, 8.0))
+		PS1.part(self, "box", Vector3(9.2, 0.6, 7.0), Vector3(s * 10.0, 1.7, 0), _m.metal, Vector3(0, 0, s * ra))
+		_collider(Vector3(s * 10.0, 1.7, 0), Vector3(9.2, 0.6, 7.0), Vector3(0, 0, s * ra))
+		# perchoirs à 10 m aux deux bouts, au-dessus du tunnel
+		_plat(Vector3(0, 9.5, s * 38.0), Vector3(54, 1, 12), _m.metal)
+		_block(Vector3(-8, 11.0, s * 34.5), Vector3(5, 2.0, 1.0), _m.steel)
+		_block(Vector3(8, 11.0, s * 34.5), Vector3(5, 2.0, 1.0), _m.steel)
+		# piliers du perchoir (couvert dans le tunnel)
+		for x in [-4.5, 4.5]:
+			_block(Vector3(x, 4.5, s * 38.0), Vector3(1.5, 9.0, 1.5), _m.wall)
+		for t in [-1, 1]:
+			# tremplins : voie -> perchoir, tunnel -> voie
+			_pad(Vector3(t * 20.0, 4.05, s * 27.0), 1.4, Vector3(0, 26.0, s * 5.0))
+			_pad(Vector3(t * 3.5, 0.05, s * 18.0), 1.2, Vector3(t * 9.0, 20.0, 0))
+			# murs de course dans les trous, au-dessus du vide
+			_run_panel(Vector3(t * 10.0, 2.0, s * 24.0), 14.0, 7.0, 0.0)
+	_abyss(18, 60.0)
+
+
+# ---------------------------------------------------------------- ILOTS
+## Îles de béton suspendues à des hauteurs différentes, reliées par des
+## poutres étroites. Le centre est large ; les îles est et ouest sont hautes
+## (tir à distance) ; les petites îles des coins ont des tremplins.
+## Murs de course en biais entre les îles de départ et les îles hautes.
+func _islands() -> void:
+	void_fall = true
+	spawns = [Vector3(0, 3, 34), Vector3(0, 3, -34)]
+	spawns4 = [Vector3(0, 3, 34), Vector3(0, 3, -34), Vector3(32, 5, 0), Vector3(-32, 5, 0)]
+	# centre
+	_plat(Vector3(0, -0.5, 0), Vector3(18, 1, 18), _m.floor)
+	_block(Vector3(0, 2.0, 0), Vector3(3, 4, 3), _m.wall)
+	_block(Vector3(-5, 0.8, 5), Vector3(3, 1.6, 1.2), _m.rust)
+	_block(Vector3(5, 0.8, -5), Vector3(3, 1.6, 1.2), _m.rust)
+	for s in [-1, 1]:
+		# îles de départ nord / sud (2 m)
+		_plat(Vector3(0, 1.5, s * 34.0), Vector3(16, 1, 12), _m.floor)
+		_block(Vector3(-4, 2.8, s * 30.0), Vector3(4, 1.6, 1.2), _m.rust)
+		_block(Vector3(4, 2.8, s * 30.0), Vector3(4, 1.6, 1.2), _m.rust)
+		# îles hautes est / ouest (4 m)
+		_plat(Vector3(s * 32.0, 3.5, 0), Vector3(12, 1, 14), _m.metal)
+		_block(Vector3(s * 29.0, 4.8, 0), Vector3(1.2, 1.6, 5), _m.steel)
+		# poutres : centre -> départs, centre -> îles hautes
+		_beam(Vector3(0, 0.0, s * 9.0), Vector3(0, 2.0, s * 28.0), 2.6)
+		_beam(Vector3(s * 9.0, 0.0, 0), Vector3(s * 26.0, 4.0, 0), 2.4)
+		for t in [-1, 1]:
+			# petites îles des coins, tremplin vers l'île haute
+			var c := Vector3(s * 22.0, -0.5, t * 22.0)
+			_plat(c, Vector3(8, 1, 8), _m.metal)
+			_pad(c + Vector3(0, 0.55, 0), 1.4, Vector3(s * 5.0, 24.0, -t * 8.0))
+			# poutre fine départ -> coin
+			_beam(Vector3(t * 7.0, 2.0, s * 28.0), Vector3(t * 19.0, 0.0, s * 25.5), 1.8)
+			# mur de course en biais : île de départ -> île haute
+			var a := Vector3(t * 8.0, 2.0, s * 28.0)
+			var b := Vector3(t * 26.0, 4.0, s * 7.0)
+			var mid := (a + b) * 0.5 + Vector3(0, 2.5, 0)
+			var dir := b - a
+			_run_panel(mid + Vector3(dir.z, 0, -dir.x).normalized() * 2.5 * float(s * t), Vector2(dir.x, dir.z).length() * 0.8, 7.0, rad_to_deg(atan2(dir.x, dir.z)))
+	_abyss(20, 58.0)
 
 
 # ================================================================ HANGAR 9

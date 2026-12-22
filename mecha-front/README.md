@@ -171,6 +171,14 @@ godot --headless --fixed-fps 60 --script res://tests/determinism_test.gd
 
 Options après `--` : `seed=`, `fam0=`, `cls0=`, `fam1=`, `cls1=` (index dans `data/mechs.json`).
 
+## Version 1.12 : cartes pensées pour le gameplay
+
+Trois nouvelles arènes au-dessus du vide (une chute = mecha détruit), réglées sur les distances du jeu (saut + dash ≈ 14 m, course murale ≈ 1,6 s) :
+
+- **LA FOSSE** : anneau de béton autour d'un puits sans fond. Le centre (plateforme du treuil, plus haute) ne s'atteint que par 4 tremplins ou par 4 murs de course tendus au-dessus du vide. Tours d'angle avec rampe pour tirer de haut, couverts bas contre les tirs tendus (les mortiers passent au-dessus), bord extérieur ouvert par endroits pour pousser l'adversaire dans le vide.
+- **ÉCHANGEUR** : trois niveaux. En bas un tunnel étroit pour le corps à corps, à 4 m deux longues voies latérales pour le tir, à 10 m deux perchoirs aux extrémités pour l'artillerie. Rampes et tremplins entre les niveaux, murs de course au-dessus des trous.
+- **ÎLOTS** : îles suspendues à des hauteurs différentes, reliées par des poutres étroites. Îles hautes à l'est et à l'ouest, petites îles d'angle avec tremplins, murs de course en biais entre les îles. Une charge ou un coup lourd sur une poutre envoie l'adversaire dans le vide.
+
 ## Version 1.11
 
 - **Choix de la commande par joueur** dans le hangar (écran scindé ou solo) : clic sur « J1 : CLAVIER + SOURIS > » pour passer à CLAVIER DROIT, MANETTE 1, MANETTE 2… Le joueur 1 peut donc jouer à la manette. Si la commande choisie est déjà prise, les deux joueurs l'échangent. Sans choix, l'attribution automatique d'avant reste.
