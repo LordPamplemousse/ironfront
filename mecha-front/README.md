@@ -171,6 +171,21 @@ godot --headless --fixed-fps 60 --script res://tests/determinism_test.gd
 
 Options après `--` : `seed=`, `fam0=`, `cls0=`, `fam1=`, `cls1=` (index dans `data/mechs.json`).
 
+## Version 1.0
+
+- **15 classes** : 8 nouvelles, chacune avec sa propre arme, son arme 2 et sa spéciale.
+  - **Reaper** : mitrailleuse rotative, lance-chaîne (se tire jusqu'à la cible), Berserk.
+  - **Lancer** : canon à charge (garder TIR), téléportation, Frappe orbitale.
+  - **Hunter** : missiles guidés, drone d'attaque, Essaim de 3 drones.
+  - **Tesla** : arc électrique à courte portée, champ magnétique qui attire, Tempête.
+  - **Breacher** : canon flak, bouclier déployé de face, Nova (explosion autour de soi).
+  - **Warden** : lance-plasma qui empêche d'esquiver, réparation, Pluie de plasma.
+  - **Ronin** : lames de jet, pas de l'ombre (surgit dans le dos), Iaï.
+  - **Titan** : cloueuse lourde, saut écrasant, Séisme.
+- **Saut** : le mecha s'écrase, puis les réacteurs le poussent (flammes, anneau de poussière).
+- Arène en béton brut en ruine au fond d'une méga-structure.
+- Équilibrage : Artillery renforcée, Brawler un peu affaibli.
+
 ## Version 0.9
 
 - Menu principal : SOLO, ECRAN SCINDE (choix 2, 3 ou 4 joueurs), MULTIJOUEUR, OPTIONS, COMMANDES. Menus animés (volet qui s'ouvre, rayures de danger qui défilent).

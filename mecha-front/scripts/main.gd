@@ -6,7 +6,7 @@ const WINS_NEEDED := 2
 const P_COLORS := [Color(1.0, 0.6, 0.15), Color(0.3, 0.8, 1.0), Color(0.5, 1.0, 0.4), Color(1.0, 0.45, 0.85)]
 const DIFF_NAMES := ["FACILE", "NORMALE", "DIFFICILE"]
 const DIFF_LEVEL := [0.15, 0.55, 0.95]
-const GAME_VERSION := "0.9"
+const GAME_VERSION := "1.0"
 const MENU := ["solo", "versus", "online", "diff", "volume", "music", "sfx", "sens", "full", "controls", "quit", "options", "back", "p2", "p3", "p4"]
 ## Menu principal court ; les réglages sont dans un écran OPTIONS à part.
 const MAIN_IDS := ["solo", "versus", "online", "options", "controls", "quit"]
@@ -1648,7 +1648,7 @@ func _draw_select(size: Vector2) -> void:
 			_txt(Vector2(lx, 38), label, 8, col)
 		for ci in MechData.CLASSES.size():
 			var cd: Dictionary = MechData.make(MechData.frame_of(MechData.CLASSES[ci]), MechData.CLASSES[ci])
-			var r := Rect2(lx, 42 + ci * 16.5, 94, 14)
+			var r := Rect2(lx + (ci % 2) * 48.0, 42 + (ci / 2) * 14.0, 46, 12.5)
 			var on: bool = ci == s[1]
 			ui.draw_rect(r.grow(1), Color(0.35, 0.33, 0.36))
 			ui.draw_rect(r, Color(1, 0.45, 0.08) if on else Color(0.02, 0.02, 0.03))
@@ -1659,7 +1659,7 @@ func _draw_select(size: Vector2) -> void:
 				if r.has_point(mouse_v) and not on:
 					ui.draw_rect(r, Color(1, 1, 1, 0.1))
 			var tc := Color(0.05, 0.04, 0.03) if on else Color(0.92, 0.92, 0.92)
-			_txt(Vector2(r.position.x + 4, r.position.y + 10.5), str(cd.class_title), 9, tc)
+			_txt(Vector2(r.position.x + 3, r.position.y + 9.0), str(cd.class_title), 7, tc)
 		# fenêtre de prévisualisation
 		var fr := _hangar_frame(p, size)
 		ui.draw_rect(fr.grow(3), Color(0.32, 0.3, 0.33), false, 3.0)
@@ -1759,7 +1759,8 @@ func _draw_select_multi(size: Vector2) -> void:
 		# liste compacte des 7 mechas
 		for ci in MechData.CLASSES.size():
 			var cd: Dictionary = MechData.make(MechData.frame_of(MechData.CLASSES[ci]), MechData.CLASSES[ci])
-			var r := Rect2(fr.position.x, fr.end.y + 6 + ci * 11.0, fr.size.x, 10)
+			var cw2 := fr.size.x * 0.5
+			var r := Rect2(fr.position.x + (ci % 2) * cw2, fr.end.y + 6 + (ci / 2) * 10.0, cw2 - 1, 9)
 			var on: bool = ci == ci_sel
 			ui.draw_rect(r, MENU_ORANGE if on else Color(0.02, 0.02, 0.03, 0.9))
 			if (human and not ready_p[p]) or not human:
@@ -1767,8 +1768,8 @@ func _draw_select_multi(size: Vector2) -> void:
 				if r.has_point(mouse_v) and not on:
 					ui.draw_rect(r, Color(1, 1, 1, 0.12))
 			var tc := Color(0.05, 0.04, 0.03) if on else Color(0.92, 0.92, 0.92)
-			_txt(Vector2(r.position.x + 3, r.position.y + 8), str(cd.class_title), 7, tc)
-		var y := fr.end.y + 6 + 7 * 11.0 + 8
+			_txt(Vector2(r.position.x + 2, r.position.y + 7), str(cd.class_title), 6, tc)
+		var y := fr.end.y + 6 + 8 * 10.0 + 8
 		var maxc := int(fr.size.x / 3.6)
 		var arms_t := str(d.arms)
 		if arms_t.length() > maxc:

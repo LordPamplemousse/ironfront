@@ -108,6 +108,59 @@ func setup(g, from: Mech, k: String, pos: Vector3, v: Vector3, dmg: float) -> vo
 			PS1.part(self, "box", Vector3(0.3, 0.3, 4.0), Vector3.ZERO, fx_mat)
 			PS1.part(self, "box", Vector3(0.12, 0.12, 4.4), Vector3.ZERO, PS1.fx_material(Color.WHITE))
 			effect = 1.5
+		"missile":
+			# missile guidé : vire vers sa cible
+			life = 2.6
+			radius = 0.45
+			splash = 2.2
+			knock = 8.0
+			stun = 0.25
+			PS1.part(self, "box", Vector3(0.22, 0.22, 0.9), Vector3.ZERO, PS1.material(Color(0.6, 0.6, 0.62), "metal"))
+			PS1.part(self, "box", Vector3(0.16, 0.16, 0.3), Vector3(0, 0, -0.55), fx_mat)
+			effect = 0.6
+		"plasma":
+			# orbe lent : explose et ralentit
+			life = 2.0
+			radius = 0.7
+			splash = 3.0
+			knock = 5.0
+			stun = 0.2
+			PS1.part(self, "sphere", Vector3(0.5, 1.0, 0), Vector3.ZERO, fx_mat)
+			PS1.part(self, "sphere", Vector3(0.28, 0.56, 0), Vector3.ZERO, PS1.fx_material(Color.WHITE))
+			effect = 0.5
+		"kunai":
+			life = 0.7
+			radius = 0.35
+			knock = 2.0
+			stun = 0.1
+			PS1.part(self, "prism", Vector3(0.18, 0.7, 0.06), Vector3.ZERO, PS1.material(Color(0.85, 0.85, 0.9), "metal"), Vector3(90, 0, 0))
+			effect = 0.2
+		"nail":
+			# clou lourd : cloue sur place
+			life = 0.5
+			radius = 0.35
+			knock = 1.0
+			stun = 0.18
+			PS1.part(self, "box", Vector3(0.1, 0.1, 1.2), Vector3.ZERO, PS1.material(Color(0.7, 0.7, 0.72), "metal"))
+			PS1.part(self, "box", Vector3(0.22, 0.22, 0.08), Vector3(0, 0, -0.6), fx_mat)
+			effect = 0.2
+		"flak":
+			# éclat de flak : courte portée, éclate en zone
+			life = 0.42
+			radius = 0.4
+			splash = 2.4
+			knock = 9.0
+			stun = 0.25
+			PS1.part(self, "box", Vector3(0.3, 0.3, 0.6), Vector3.ZERO, fx_mat)
+			effect = 0.5
+		"chain":
+			life = 0.45
+			radius = 0.55
+			knock = 0.0
+			stun = 0.35
+			PS1.part(self, "box", Vector3(0.3, 0.3, 0.5), Vector3.ZERO, PS1.material(Color(0.5, 0.5, 0.55), "metal"))
+			PS1.part(self, "prism", Vector3(0.6, 0.45, 0.2), Vector3(0, 0, 0.35), fx_mat, Vector3(90, 0, 0))
+			effect = 0.0
 		"mortar":
 			grav = 30.0
 			life = 4.0
@@ -148,6 +201,11 @@ func _physics_process(delta: float) -> void:
 		trail_t -= delta
 		return
 	vel.y -= grav * delta
+	if kind == "missile" and is_instance_valid(target) and not target.dead and life < 2.45:
+		# guidage : vire vers la cible à vitesse de rotation limitée
+		var want := (target.hurt_center() - global_position).normalized() * vel.length()
+		vel = vel.lerp(want, clampf(delta * 2.6, 0.0, 1.0)).normalized() * vel.length()
+		_orient()
 	var from := global_position
 	var to := from + vel * delta
 	var q := PhysicsRayQueryParameters3D.create(from, to, 1)
@@ -179,7 +237,11 @@ func _physics_process(delta: float) -> void:
 	trail_t -= delta
 	if trail_t <= 0.0:
 		trail_t = 0.03
-		if kind == "hook" and is_instance_valid(shooter):
+		if kind in ["missile", "plasma"]:
+			game.fx.burst(global_position, color, 1, 1.0, 0.3 if kind == "plasma" else 0.2, 0.25)
+			if kind == "missile":
+				game.fx.burst(global_position, Color(0.4, 0.38, 0.36), 1, 0.5, 0.35, 0.5, false)
+		if kind in ["hook", "chain"] and is_instance_valid(shooter):
 			# câble : une traînée de maillons entre le bras et le crochet
 			var a := shooter.muzzle()
 			for i in 4:
@@ -216,6 +278,19 @@ func _hit_mech(at: Vector3) -> void:
 		target = old
 		global_position = at + back * 1.0
 		return
+	if kind == "chain":
+		# Lance-chaîne : c'est le Reaper qui est tiré jusqu'à sa proie
+		var pull2 := target.global_position - shooter.global_position
+		pull2.y = 0
+		shooter.velocity = pull2.normalized() * clampf(pull2.length() * 1.8, 14.0, 38.0) + Vector3.UP * 5.0
+		if target.take_hit(damage * shooter.power_mult(), Vector3.ZERO, stun, shooter, at, dir, "hook"):
+			game.hitstop(0.08)
+			game.fx.flash(at, color, 2.0)
+			game.sfx.play("clack", at, 3.0)
+		queue_free()
+		return
+	if kind == "plasma" and is_instance_valid(target):
+		target.dash_lock = maxf(target.dash_lock, 1.2) # le plasma colle : plus d'esquive un moment
 	if kind == "hook":
 		# Grappin : l'adversaire est tiré jusqu'au Brawler
 		var pull := shooter.global_position - target.global_position

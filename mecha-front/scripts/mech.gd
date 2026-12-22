@@ -64,6 +64,20 @@ var heat := 0.0 # thermique
 var overheat := 0.0
 var jam_t := 0.0 # brouillage subi
 var frenzy_t := 0.0 # bio : sacrifice
+var berserk_t := 0.0 # Reaper : berserk
+var spin := 0.0 # Reaper : montée en régime de la mitrailleuse
+var wcharge := 0.0 # Lancer : charge du canon
+var orb_at := Vector3.ZERO # Lancer : frappe orbitale
+var orb_t := -1.0
+var storm_t := 0.0 # Tesla : tempête
+var storm_tick := 0.0
+var wall_t := 0.0 # Breacher : bouclier déployé
+var leap_on := false # Titan : saut écrasant en cours
+var quake_t := -1.0 # Titan : séisme
+var quake_n := 0
+var plasma_rain := 0 # Warden : orbes restants
+var plasma_at := Vector3.ZERO
+var plasma_t := 0.0
 var counter_t := 0.0 # Blade : posture de contre (parade parfaite automatique)
 var fortress_t := 0.0 # Heavy : forteresse (dégâts réduits, inébranlable)
 var overdrive_t := 0.0 # Hybrid : surcharge
@@ -145,6 +159,8 @@ var flash := 0.0
 var walk_phase := 0.0
 var hit_jerk := 0.0
 var hover_t := 0.0
+var liftoff_t := 0.0
+var liftoff_acc := 0.0
 var sway := Vector2.ZERO # inertie visuelle du châssis
 var sway_v := Vector2.ZERO
 var sway_prev := Vector3.ZERO
@@ -197,6 +213,16 @@ func reset_round(pos: Vector3, face: Vector3) -> void:
 	en_lock = 0.0
 	jam_t = 0.0
 	frenzy_t = 0.0
+	berserk_t = 0.0
+	liftoff_t = 0.0
+	spin = 0.0
+	wcharge = 0.0
+	orb_t = -1.0
+	storm_t = 0.0
+	wall_t = 0.0
+	leap_on = false
+	quake_t = -1.0
+	plasma_rain = 0
 	counter_t = 0.0
 	pad_cd = 0.0
 	fortress_t = 0.0
@@ -261,6 +287,8 @@ func power_mult() -> float:
 		m *= 1.3 # immobilisé, mais toujours dangereux
 	if overdrive_t > 0.0:
 		m *= 1.35
+	if berserk_t > 0.0:
+		m *= 1.4
 	return m
 
 
@@ -717,6 +745,18 @@ func take_hit(dmg: float, knock: Vector3, stun: float, from: Mech, at := Vector3
 			game.fx.burst(muzzle(), Color(1, 0.9, 0.6), 8, 9.0, 0.15, 0.2)
 			game.sfx.play("land", global_position)
 			at = muzzle()
+	if berserk_t > 0.0:
+		dmg *= 1.2
+	# Bouclier déployé (Breacher) : encaisse presque tout de face
+	if wall_t > 0.0 and from:
+		var tf := from.global_position - global_position
+		tf.y = 0
+		if tf.normalized().dot(facing()) > 0.1 and kind != "throw":
+			dmg *= 0.15
+			knock *= 0.2
+			stun = 0.0
+			game.fx.burst(global_position + facing() * 1.8 + Vector3.UP * 1.6, data.glow, 6, 8.0, 0.15, 0.2)
+			game.sfx.play("guard", global_position)
 	if fortress_t > 0.0 and kind != "throw":
 		dmg *= 0.4
 		knock *= 0.15
@@ -1102,6 +1142,13 @@ func _timers(delta: float) -> void:
 	dash_lock = maxf(0.0, dash_lock - delta)
 	jam_t = maxf(0.0, jam_t - delta)
 	frenzy_t = maxf(0.0, frenzy_t - delta)
+	berserk_t = maxf(0.0, berserk_t - delta)
+	wall_t = maxf(0.0, wall_t - delta)
+	if not input.shoot_held:
+		spin = maxf(0.0, spin - delta * 1.5)
+		if cls == "lancer" and wcharge > 0.0:
+			wcharge = maxf(0.0, wcharge - delta * 2.0)
+	_new_abilities(delta)
 	counter_t = maxf(0.0, counter_t - delta)
 	pad_cd = maxf(0.0, pad_cd - delta)
 	fortress_t = maxf(0.0, fortress_t - delta)
@@ -1126,6 +1173,15 @@ func _timers(delta: float) -> void:
 			if game:
 				game.sfx.play("reload", global_position)
 	coyote -= delta
+	if liftoff_t > 0.0:
+		liftoff_t -= delta
+		velocity.y += liftoff_acc * delta
+		# flammes des réacteurs sous les pieds pendant la poussée
+		for lg in [leg_l, leg_r]:
+			if lg and is_instance_valid(lg) and lg.visible:
+				var fp: Vector3 = lg.global_position + Vector3.DOWN * 1.5
+				game.fx.burst(fp, Color(1.0, 0.7, 0.3), 2, 4.0, 0.22, 0.12)
+				game.fx.burst(fp, data.glow, 1, 2.0, 0.3, 0.1)
 	jump_buffer -= delta
 	since_hit += delta
 	flash = maxf(0.0, flash - delta * 6.0)
@@ -1287,10 +1343,20 @@ func _st_move(delta: float, on_floor: bool) -> void:
 
 
 func _jump(mult: float) -> void:
-	velocity.y = data.jump * mult
+	# Décollage : départ un peu plus lent, puis les réacteurs poussent pendant
+	# 0,15 s (même hauteur au final, mais on sent la machine s'arracher du sol)
+	velocity.y = data.jump * mult * 0.72
+	liftoff_t = 0.15
+	liftoff_acc = data.jump * mult * 0.28 / 0.15
 	coyote = 0.0
 	jump_buffer = 0.0
-	game.sfx.play("jump", global_position)
+	squash = maxf(squash, 0.55) # le châssis s'écrase avant de partir
+	game.sfx.play("jump", global_position, 2.0)
+	if is_on_floor():
+		var g0 := global_position + Vector3.UP * 0.1
+		game.fx.ring(g0, 3.2, Color(0.6, 0.56, 0.5), 0.3)
+		game.fx.burst(g0, Color(0.55, 0.52, 0.48), 14, 7.0, 0.35, 0.45, false)
+		game.shake_at(global_position, 0.12 * mass)
 
 
 func _height_above_ground() -> float:
@@ -1727,6 +1793,75 @@ func grabbed(by: Mech) -> void:
 ## Grappin (Brawler), grenade (Gunner), dash-tranchant (Striker).
 func _secondary() -> bool:
 	match data.secondary:
+		"chain":
+			var mzc := muzzle()
+			_spawn("chain", mzc, (aim_point() - mzc).normalized() * 85.0, data.secondary_dmg)
+			game.sfx.play("hook", mzc, 2.0)
+		"blink":
+			if not spend(MechData.ENERGY.dashstrike):
+				return false
+			var bd := aim_flat()
+			var dest := global_position + bd * 10.0
+			var q := PhysicsRayQueryParameters3D.create(global_position + Vector3.UP * 1.5, dest + Vector3.UP * 1.5, 1)
+			var hit := get_world_3d().direct_space_state.intersect_ray(q)
+			if hit:
+				dest = hit.position - bd * 1.5 - Vector3.UP * 1.5
+			game.fx.burst(global_position + Vector3.UP * 1.5, data.glow, 16, 6.0, 0.25, 0.3)
+			global_position = dest
+			invuln = maxf(invuln, 0.25)
+			game.fx.burst(global_position + Vector3.UP * 1.5, data.glow, 16, 6.0, 0.25, 0.3)
+			game.sfx.play("emp", global_position, -2.0)
+		"drone":
+			var dr := Drone.new()
+			game.world.add_child(dr)
+			dr.setup(game, self, global_position + Vector3.UP * 3.0)
+			game.sfx.play("hook", global_position)
+		"magnet":
+			# champ magnétique : attire les ennemis proches et les déséquilibre
+			var c := global_position + Vector3.UP * 1.2
+			game.fx.ring(c, 12.0, data.glow, 0.35)
+			game.sfx.play("emp", c)
+			for m: Mech in _foes_near(12.0):
+				var pv := global_position - m.global_position
+				pv.y = 0
+				if m.take_hit(data.secondary_dmg if data.secondary_dmg > 0.0 else 12.0, pv.normalized() * clampf(pv.length() * 1.5, 8.0, 26.0) + Vector3.UP * 4.0, 0.45, self):
+					game.fx.arc(c, m.hurt_center(), data.glow)
+		"wall":
+			wall_t = 3.0
+			game.fx.ring(global_position + facing() * 1.5 + Vector3.UP, 2.5, data.glow, 0.3)
+			game.sfx.play("guard", global_position, 3.0)
+		"repair":
+			var heal := max_hp * 0.18
+			hp = minf(max_hp, hp + heal)
+			for pn in part_hp:
+				if not lost.has(pn):
+					part_hp[pn] = minf(max_hp * MechData.PARTS[pn][0], part_hp[pn] + max_hp * MechData.PARTS[pn][0] * 0.35)
+			game.fx.ring(global_position + Vector3.UP * 0.3, 3.0, data.glow, 0.5)
+			game.fx.burst(global_position + Vector3.UP * 1.6, data.glow, 18, 4.0, 0.2, 0.6)
+			game.sfx.play("reload", global_position, 2.0)
+		"shadow":
+			# pas de l'ombre : surgit dans le dos de la cible
+			if not is_instance_valid(target) or dist_to_target() > 22.0 or not spend(MechData.ENERGY.dashstrike):
+				return false
+			var behind := target.global_position - target.facing() * 2.6
+			behind.y = target.global_position.y
+			game.fx.burst(global_position + Vector3.UP * 1.5, Color(0.1, 0.1, 0.1), 16, 5.0, 0.3, 0.35, false)
+			global_position = behind
+			yaw = atan2(-(target.global_position - behind).x, -(target.global_position - behind).z) + PI
+			invuln = maxf(invuln, 0.3)
+			game.fx.burst(global_position + Vector3.UP * 1.5, data.glow, 12, 5.0, 0.2, 0.3)
+			game.sfx.play("dash", global_position, 2.0)
+		"leap":
+			if not is_on_floor() or not spend(MechData.ENERGY.dashstrike):
+				return false
+			var goal := target.global_position if is_instance_valid(target) else global_position + facing() * 12.0
+			var flat := goal - global_position
+			flat.y = 0
+			var t := 0.9
+			velocity = flat.limit_length(22.0) / t + Vector3.UP * 16.0
+			leap_on = true
+			game.fx.burst(global_position, Color(0.5, 0.48, 0.45), 14, 6.0, 0.4, 0.5, false)
+			game.sfx.play("jump", global_position, 4.0)
 		"grapple":
 			if lost.has("arm_r"):
 				return false
@@ -1915,6 +2050,62 @@ func _weapons() -> void:
 			game.world.add_child(dr)
 			dr.setup(game, self, mz)
 			game.sfx.play("hook", mz)
+		"reaper":
+			# mitrailleuse rotative : monte en régime, la dispersion grandit
+			spin = minf(1.0, spin + 0.12)
+			dir = (dir + _spread(0.02 + spin * 0.03)).normalized()
+			_spawn("bullet", mz, dir * 140.0, data.shot_dmg)
+			game.sfx.play("gun20", mz, -5.0)
+		"lancer":
+			# canon à charge : il faut garder la détente, le tir part à pleine charge
+			wcharge += 0.25
+			if wcharge < 1.0:
+				shot_cd = 0.1
+				game.fx.burst(mz, data.glow, 2, 2.0 + wcharge * 3.0, 0.12 + wcharge * 0.15, 0.15)
+				if int(wcharge * 4.0) % 2 == 0:
+					game.sfx.play("charge", mz, -10.0)
+				return
+			wcharge = 0.0
+			_spawn("rail", mz, dir * 260.0, data.shot_dmg)
+			game.sfx.play("rail", mz, 3.0)
+			game.sfx.play("gun70", mz, 0.0)
+			game.fx.arc(mz, mz + dir * 8.0, data.glow)
+		"hunter":
+			for i in 2:
+				var side2 := aim_flat().cross(Vector3.UP) * (0.5 if i == 0 else -0.5)
+				var v0 := (dir + side2 * 0.6 + Vector3.UP * 0.35).normalized() * 34.0
+				_spawn("missile", global_position + Vector3.UP * 3.0 + side2, v0, data.shot_dmg)
+			game.sfx.play("launch", mz, 0.0)
+		"tesla":
+			# arc électrique : touche à coup sûr dans la portée et le cône de visée
+			var tc := target.hurt_center()
+			var to := tc - mz
+			if to.length() < 15.0 and to.normalized().dot(dir) > 0.82:
+				game.fx.arc(mz, tc, data.glow)
+				game.fx.arc(mz, tc, Color(1, 1, 1))
+				if target.take_hit(data.shot_dmg * power_mult(), to.normalized() * 2.0, 0.08, self, tc, to.normalized()):
+					apply_effect(target, 0.4)
+			else:
+				game.fx.arc(mz, mz + dir * 6.0, data.glow)
+			game.sfx.play("zap", mz, 2.0)
+		"breacher":
+			for i in 5:
+				_spawn("flak", mz, (dir + _spread(0.09)).normalized() * 60.0, data.shot_dmg)
+			game.sfx.play("gun70", mz, 2.0)
+			game.sfx.play("gun_sg", mz, 0.0)
+		"warden":
+			_spawn("plasma", mz, (dir + _spread(0.01)).normalized() * 45.0, data.shot_dmg)
+			game.sfx.play("emp", mz, -4.0)
+		"ronin":
+			for i in 3:
+				var fan := aim_flat().cross(Vector3.UP) * (i - 1) * 0.08
+				_spawn("kunai", mz, (dir + fan).normalized() * 110.0, data.shot_dmg)
+			game.sfx.play("swing", mz, 2.0)
+		"titan":
+			dir = (dir + _spread(0.015)).normalized()
+			_spawn("nail", mz, dir * 130.0, data.shot_dmg)
+			game.sfx.play("gun30", mz, 0.0)
+			game.sfx.play("clack", mz, -2.0)
 		"artillery":
 			var top := global_position + Vector3.UP * 3.2 - facing() * 0.4
 			for i in 3:
@@ -1973,6 +2164,78 @@ func _add_heat(v: float) -> void:
 		game.part_event(self, "overheat")
 
 
+func _foes_near(r: float) -> Array:
+	var out := []
+	for m: Mech in game.mechs:
+		if m != self and not m.dead and m.global_position.distance_to(global_position) < r:
+			out.append(m)
+	return out
+
+
+## Capacités des 8 nouvelles classes qui durent dans le temps.
+func _new_abilities(delta: float) -> void:
+	# Lancer : frappe orbitale
+	if orb_t >= 0.0:
+		orb_t -= delta
+		if orb_t < 0.0:
+			game.fx.streak(orb_at + Vector3.UP * 40.0, Vector3.DOWN, 40.0, data.glow, 0.4, 1.2)
+			game.fx.streak(orb_at + Vector3.UP * 40.0, Vector3.DOWN, 40.0, Color(1, 1, 1), 0.35, 0.5)
+			game.fx.explosion(orb_at, 4.5, data.glow)
+			game.sfx.play("rail", orb_at, 6.0)
+			game.sfx.play("boom", orb_at, 4.0)
+			game.shake_at(orb_at, 1.2)
+			for m: Mech in game.mechs:
+				if m != self and not m.dead and Vector2(m.global_position.x - orb_at.x, m.global_position.z - orb_at.z).length() < 4.5:
+					m.take_hit(130.0 * power_mult(), Vector3.UP * 12.0, 0.8, self)
+	# Tesla : tempête
+	if storm_t > 0.0:
+		storm_t -= delta
+		storm_tick -= delta
+		if storm_tick <= 0.0:
+			storm_tick = 0.4
+			for m: Mech in _foes_near(9.0):
+				game.fx.arc(hurt_center(), m.hurt_center(), data.glow)
+				if m.take_hit(16.0 * power_mult(), Vector3.UP * 1.5, 0.15, self):
+					apply_effect(m, 0.5)
+			game.sfx.play("zap", global_position, 0.0)
+		if game.rng.randf() < 0.5:
+			game.fx.burst(hurt_center(), data.glow, 1, 6.0, 0.15, 0.15)
+	# Warden : pluie de plasma
+	if plasma_rain > 0:
+		plasma_t -= delta
+		if plasma_t <= 0.0:
+			plasma_t = 0.18
+			plasma_rain -= 1
+			var a: float = game.rng.randf() * TAU
+			var r: float = game.rng.randf_range(0.0, 4.5)
+			var goal := plasma_at + Vector3(cos(a) * r, 0.2, sin(a) * r)
+			_spawn("plasma", goal + Vector3(0, 26.0, 0), Vector3.DOWN * 40.0, 34.0)
+	# Titan : atterrissage du saut écrasant, séisme
+	if leap_on and is_on_floor() and velocity.y <= 0.1:
+		leap_on = false
+		_shockwave(6.0, data.secondary_dmg)
+	if quake_t >= 0.0:
+		quake_t -= delta
+		if quake_t < 0.0 and quake_n > 0:
+			quake_n -= 1
+			_shockwave(5.0 + (3 - quake_n) * 3.0, 35.0)
+			quake_t = 0.35 if quake_n > 0 else -1.0
+
+
+func _shockwave(r: float, dmg: float) -> void:
+	var c := global_position + Vector3.UP * 0.2
+	game.fx.ring(c, r, data.glow, 0.35)
+	game.fx.ring(c, r * 0.7, Color(0.6, 0.55, 0.5), 0.45)
+	game.fx.burst(c, Color(0.55, 0.52, 0.48), 20, r * 1.2, 0.4, 0.5, false)
+	game.sfx.play("boom", c, 2.0)
+	game.sfx.play("land", c, 4.0)
+	game.shake_at(c, 0.8)
+	for m: Mech in _foes_near(r):
+		var pv := m.global_position - global_position
+		pv.y = 0
+		m.take_hit(dmg * power_mult(), pv.normalized() * 12.0 + Vector3.UP * 10.0, 0.5, self)
+
+
 func _spawn(kind: String, pos: Vector3, v: Vector3, dmg: float) -> void:
 	game.spawn_projectile(self, kind, pos, v, dmg)
 
@@ -1980,6 +2243,61 @@ func _spawn(kind: String, pos: Vector3, v: Vector3, dmg: float) -> void:
 func _special() -> void:
 	special_cd = data.special_cd
 	match id:
+		"reaper":
+			berserk_t = 6.0
+			game.fx.burst(global_position + Vector3.UP * 1.6, data.glow, 24, 8.0, 0.3, 0.5)
+			game.fx.ring(global_position + Vector3.UP * 0.3, 4.0, data.glow, 0.3)
+			game.sfx.play("charge", global_position, 4.0)
+			game.shake_at(global_position, 0.4)
+		"lancer":
+			orb_at = target.global_position if is_instance_valid(target) else global_position + facing() * 18.0
+			orb_t = 1.4
+			game.fx.marker(orb_at, 4.5, data.glow, 1.5)
+			game.sfx.play("charge", global_position, 2.0)
+		"hunter":
+			for i in 3:
+				var dr := Drone.new()
+				game.world.add_child(dr)
+				dr.setup(game, self, global_position + Vector3.UP * 3.0 + facing().rotated(Vector3.UP, i * 2.1) * 1.5)
+			game.sfx.play("hook", global_position, 3.0)
+		"tesla":
+			storm_t = 5.0
+			storm_tick = 0.0
+			game.fx.ring(global_position + Vector3.UP * 1.2, 9.0, data.glow, 0.4)
+			game.sfx.play("emp", global_position, 2.0)
+		"breacher":
+			var c := global_position + Vector3.UP * 1.2
+			game.fx.explosion(c, 8.0, data.glow)
+			game.sfx.play("boom", c, 4.0)
+			game.shake_at(c, 1.0)
+			for m: Mech in _foes_near(8.0):
+				var pv := m.global_position - global_position
+				pv.y = 0
+				m.take_hit(70.0 * power_mult(), pv.normalized() * 22.0 + Vector3.UP * 9.0, 0.7, self)
+			hp = maxf(1.0, hp - max_hp * 0.05)
+		"warden":
+			plasma_at = target.global_position if is_instance_valid(target) else global_position + facing() * 18.0
+			plasma_rain = 6
+			plasma_t = 0.6
+			game.fx.marker(plasma_at, 5.0, data.glow, 1.6)
+			game.sfx.play("charge", global_position, 2.0)
+		"ronin":
+			# iaï : coupe instantanée dans un cône devant soi
+			game.fx.streak(hurt_center(), facing(), 8.0, data.glow, 0.25, 0.25)
+			game.fx.streak(hurt_center(), facing(), 8.0, Color(1, 1, 1), 0.2, 0.1)
+			game.sfx.play("swing", global_position, 6.0)
+			game.sfx.play("rail", global_position, -4.0)
+			for m: Mech in _foes_near(7.5):
+				var to := m.global_position - global_position
+				to.y = 0
+				if to.normalized().dot(facing()) > 0.5:
+					if m.take_hit(90.0 * power_mult(), to.normalized() * 10.0 + Vector3.UP * 3.0, 1.0, self, m.hurt_center(), to.normalized(), "heavy"):
+						game.hitstop(0.15)
+						game.fx.flash(m.hurt_center(), data.glow, 3.0)
+		"titan":
+			quake_t = 0.0
+			quake_n = 3
+			game.sfx.play("land", global_position, 6.0)
 		"bio":
 			# Sacrifice : arrache sa propre structure pour une frénésie
 			hp = maxf(1.0, hp - max_hp * 0.12)

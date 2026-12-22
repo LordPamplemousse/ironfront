@@ -100,6 +100,18 @@ func poll(delta: float) -> void:
 					special_pressed = d > 8.0 and d < 45.0 and randf() < 0.6
 				"knight":
 					special_pressed = d < 14.0 and randf() < 0.5
+				"reaper":
+					special_pressed = d < 9.0 and randf() < 0.5
+				"lancer", "warden":
+					special_pressed = d > 8.0 and d < 40.0 and randf() < 0.5
+				"hunter":
+					special_pressed = d < 30.0 and randf() < 0.5
+				"tesla":
+					special_pressed = d < 8.0 and randf() < 0.6
+				"breacher", "titan":
+					special_pressed = d < 7.0 and randf() < 0.6
+				"ronin":
+					special_pressed = d < 6.5 and me.aim_on_target() and randf() < 0.7
 		# Vanguard : lève le bouclier quand l'ennemi tire de loin
 		if me.cls == "vanguard":
 			# bouclier seulement quand l'adversaire vient de tirer et pas trop loin :
@@ -148,6 +160,14 @@ func poll(delta: float) -> void:
 			"dashstrike": secondary_pressed = d < 9.0 and me.en > 40.0 and me.aim_on_target() and randf() < 0.6 * level + 0.1
 			"ram": secondary_pressed = d > 3.0 and d < 11.0 and me.en > 40.0 and me.aim_on_target() and randf() < 0.5 * level + 0.1
 			"mine": secondary_pressed = d < 9.0 and randf() < 0.6
+			"chain": secondary_pressed = d > 7.0 and d < 26.0 and randf() < 0.5 * level + 0.2
+			"blink": secondary_pressed = d < 8.0 and me.en > 40.0 and randf() < 0.4 * level + 0.1
+			"drone": secondary_pressed = d < 30.0 and randf() < 0.5
+			"magnet": secondary_pressed = d > 4.0 and d < 11.0 and randf() < 0.5 * level + 0.2
+			"wall": secondary_pressed = d > 8.0 and t.recoil > 0.3 and randf() < 0.6 * level + 0.1
+			"repair": secondary_pressed = me.hp < me.max_hp * 0.6 and randf() < 0.6
+			"shadow": secondary_pressed = d > 6.0 and d < 20.0 and me.en > 40.0 and randf() < 0.4 * level + 0.1
+			"leap": secondary_pressed = d > 6.0 and d < 18.0 and me.en > 40.0 and randf() < 0.4 * level + 0.1
 			"rail": secondary_pressed = d > 8.0 and d < 40.0 and me.aim_on_target() and randf() < 0.5 * level + 0.2
 			"counter": secondary_pressed = d < 6.0 and (t.state in ["melee", "heavy", "dashstrike", "ram"] or randf() < 0.3) and randf() < 0.6 * level + 0.2
 
