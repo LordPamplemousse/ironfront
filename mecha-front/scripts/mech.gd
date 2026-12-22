@@ -2161,7 +2161,8 @@ func _process(delta: float) -> void:
 	if cls == "vanguard":
 		arm_r_x = -1.55 if blocking else -0.9
 	var torso_y := 0.0
-	var roll := 0.0
+	# sustentation : le mecha s'incline dans le sens de la glisse, comme un patineur
+	var roll := clampf(-local.x * 0.012, -0.2, 0.2) if hovering else 0.0
 	if not on_floor:
 		leg_a_l = 0.5
 		leg_a_r = -0.2

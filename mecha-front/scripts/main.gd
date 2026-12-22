@@ -12,8 +12,8 @@ const MENU := ["solo", "versus", "online", "diff", "volume", "music", "sfx", "se
 const MAIN_IDS := ["solo", "versus", "online", "options", "controls", "quit"]
 ## ÉCRAN SCINDÉ : nombre de joueurs sur la même machine
 const SPLIT_IDS := ["p2", "p3", "p4", "back"]
-const OPT_IDS := ["diff", "volume", "music", "sfx", "sens", "full", "back"]
-const SETTING_IDS := ["diff", "volume", "music", "sfx", "sens", "full"]
+const OPT_IDS := ["volume", "music", "sfx", "sens", "full", "back"]
+const SETTING_IDS := ["volume", "music", "sfx", "sens", "full"]
 const MAIN_DESC := {
 	"solo": "Un joueur contre l'IA.",
 	"versus": "Deux joueurs sur le meme ecran (clavier ou manettes).",
@@ -641,18 +641,14 @@ func _start_match(seed := -1) -> void:
 	var in1 := PlayerInput.new()
 	in1.scheme = 0
 	in1.mouse = true
+	var pmap := _pad_map()
+	in1.pad = pmap[0]
 	var in2: PlayerInput
 	if versus:
 		in2 = PlayerInput.new()
 		in2.scheme = 1
-		if pads.size() >= 2:
-			in1.pad = pads[0]
-			in2.pad = pads[1]
-		elif pads.size() == 1:
-			in2.pad = pads[0]
+		in2.pad = pmap[1]
 	else:
-		if pads.size() >= 1:
-			in1.pad = pads[0]
 		in2 = AIInput.new()
 		(in2 as AIInput).level = DIFF_LEVEL[difficulty]
 	if net_on:
@@ -688,14 +684,8 @@ func _start_match(seed := -1) -> void:
 				var ip := PlayerInput.new()
 				ip.scheme = 1 if p == 1 else -1
 				hum.append(ip)
-			in1.pad = -1
-			var free: Array = pads.duplicate()
-			for p in range(nf - 1, -1, -1):
-				if free.is_empty():
-					break
-				if p == 0 and free.size() < 1:
-					break
-				hum[p].pad = free.pop_back()
+			for p in nf:
+				hum[p].pad = pmap[p]
 			inputs = hum
 		else:
 			inputs.append(in2)
@@ -977,6 +967,16 @@ func _mouse_click() -> void:
 		_change_setting(MENU[mi], -1 if a.begins_with("menuL:") else 1)
 	elif a.begins_with("act:"):
 		_action(a.substr(4), 0)
+	elif a.begins_with("aipick:"):
+		var ap := a.split(":")
+		var slot := int(ap[1])
+		ai_picks[slot] = int(ap[2])
+		if slot == 1:
+			ai_pick[1] = int(ap[2])
+		sfx.play("menu")
+		_make_preview()
+	elif a == "diff":
+		_change_setting("diff", 1)
 	elif a.begins_with("pick:"):
 		var pp := a.split(":")
 		var who := int(pp[1])
@@ -1034,14 +1034,28 @@ func _change_setting(id: String, d: int) -> void:
 	sfx.play("menu")
 
 
-func _pad_player(device: int) -> int:
+## Manette de chaque joueur humain (-1 = clavier). Règle unique pour le hangar
+## et le combat : assez de manettes → J1 a la 1re, J2 la 2e… ; sinon elles vont
+## aux derniers joueurs (J1 garde clavier + souris, J2 le clavier droit).
+func _pad_map() -> Array:
 	var pads := Input.get_connected_joypads()
-	var idx := pads.find(device)
 	var nh := fighters() if versus else 1
-	if versus and pads.size() < nh:
-		# moins de manettes que de joueurs : elles vont aux derniers joueurs
-		return clampi(nh - pads.size() + idx, 0, nh - 1)
-	return clampi(idx, 0, maxi(nh - 1, 0))
+	var out := []
+	for p in nh:
+		out.append(-1)
+	if pads.size() >= nh:
+		for p in nh:
+			out[p] = pads[p]
+	else:
+		for i in pads.size():
+			out[nh - pads.size() + i] = pads[i]
+	return out
+
+
+func _pad_player(device: int) -> int:
+	var m := _pad_map()
+	var p := m.find(device)
+	return p if p >= 0 else 0
 
 
 func _pad_button(device: int, b: int) -> void:
@@ -1549,7 +1563,7 @@ func _draw_controls(size: Vector2) -> void:
 			var kr := Rect2(r.position.x + 62, r.position.y + 0.6, kw, 6.8)
 			ui.draw_rect(kr, Color(0.85, 0.85, 0.82) if not waiting else Color(1, 0.85, 0.3))
 			_txt(Vector2(kr.position.x + 1, r.position.y + 6.3), kt, 6, Color(0.05, 0.05, 0.06), HORIZONTAL_ALIGNMENT_CENTER, kw - 2)
-	_txt(Vector2(0, 213), "Clic sur une action, puis touche ou bouton de souris (J1). ECHAP : annuler. RETOUR ARRIERE : effacer.", 6, Color(0.75, 0.8, 0.9), HORIZONTAL_ALIGNMENT_CENTER, size.x)
+	_txt(Vector2(0, 213), "Clic sur une action, puis la touche", 6, Color(0.6, 0.6, 0.65), HORIZONTAL_ALIGNMENT_CENTER, size.x)
 	var cols := [["", ""], ["", ""],
 		["MANETTE", "STICK G   deplacement\nSTICK D   visee\nA         saut (maintenir : boost)\nLB        dash\nB         parade (maintenir : garde)\nL3        glissade\nX         coup leger\nY         coup lourd (maintenir : charge)\nX + Y     projection\nR3        verrouiller\nRT        tir\nCROIX H   recharger\nLT        arme 2\nRB        special\nSTART     pause"]]
 	for i in range(2, 3):
@@ -1559,13 +1573,6 @@ func _draw_controls(size: Vector2) -> void:
 		for line in str(cols[i][1]).split("\n"):
 			_txt(Vector2(x, ly), line, 6, Color(0.9, 0.9, 0.95))
 			ly += 7.4
-	var tips := ["LEGER x3 = combo. LOURD : brise la garde (maintenir = charge). LEGER + LOURD = projection, passe la garde.",
-		"PARADE : maintenir pour la garder levee (vide l'EN). Recharge quand on lache ou apres un coup pare. Un coup LOURD se pare au bon moment.",
-		"Sonne ? DASH ou PARADE pour vous degager. Au 3e coup recu a la suite, vous encaissez sans etre sonne.",
-		"Une seule jauge EN : dash, propulseurs, parade, charge, special. La vider bloque toute esquive un moment.",
-		"VERROUILLAGE (3 s, recharge 10 s) : la camera suit l'ennemi. Sinon visee libre. Lourd en l'air = ecrasement. Glissade : sous les tirs."]
-	for i in tips.size():
-		_txt(Vector2(0, 222 + i * 8.5), tips[i], 6, Color(1, 0.85, 0.4), HORIZONTAL_ALIGNMENT_CENTER, size.x)
 	_button(Rect2(size.x - 110, 8, 100, 14), "RETOUR", "act:back")
 
 
@@ -1634,7 +1641,10 @@ func _draw_select(size: Vector2) -> void:
 		var mine := (p == net_me) if net_on else (p == 0 or versus)
 		# liste des mechas : boutons encadrés, sélection en orange
 		var lx := _hangar_list_x(p, size)
-		_txt(Vector2(lx, 38), label, 8, col)
+		if not human and not net_on:
+			_diff_button(Rect2(lx, 30, 94, 10), col)
+		else:
+			_txt(Vector2(lx, 38), label, 8, col)
 		for ci in MechData.CLASSES.size():
 			var cd: Dictionary = MechData.make(MechData.frame_of(MechData.CLASSES[ci]), MechData.CLASSES[ci])
 			var r := Rect2(lx, 42 + ci * 16.5, 94, 14)
@@ -1642,11 +1652,12 @@ func _draw_select(size: Vector2) -> void:
 			ui.draw_rect(r.grow(1), Color(0.35, 0.33, 0.36))
 			ui.draw_rect(r, Color(1, 0.45, 0.08) if on else Color(0.02, 0.02, 0.03))
 			_bevel(r, Color(1, 1, 1, 0.25), Color(0, 0, 0, 0.6), 1.0)
-			if mine and not ready_p[p]:
-				_hit(r, "pick:%d:%d" % [p, ci])
+			var ai_slot := not human and not net_on
+			if (mine and not ready_p[p]) or ai_slot:
+				_hit(r, ("aipick:%d:%d" if ai_slot else "pick:%d:%d") % [p, ci])
 				if r.has_point(mouse_v) and not on:
 					ui.draw_rect(r, Color(1, 1, 1, 0.1))
-			var tc := Color(0.05, 0.04, 0.03) if on else (Color(0.92, 0.92, 0.92) if human or on else Color(0.5, 0.5, 0.52))
+			var tc := Color(0.05, 0.04, 0.03) if on else Color(0.92, 0.92, 0.92)
 			_txt(Vector2(r.position.x + 4, r.position.y + 10.5), str(cd.class_title), 9, tc)
 		# fenêtre de prévisualisation
 		var fr := _hangar_frame(p, size)
@@ -1725,10 +1736,20 @@ func _draw_select_multi(size: Vector2) -> void:
 		var cn: String = MechData.CLASSES[ci_sel]
 		var d: Dictionary = MechData.make(MechData.frame_of(cn), cn)
 		var label := "J%d" % (p + 1) if human else "IA %d (%s)" % [p, DIFF_NAMES[difficulty]]
-		if versus and p >= 2:
-			# il faut une manette par joueur au-delà de 2
-			label += " MANETTE" if pads >= nf - p else " : MANETTE ?"
-		_txt(Vector2(fr.position.x, 39), label, 7, col)
+		if versus:
+			# affiche quelle manette pilote ce joueur (ou qu'il en manque une)
+			var pm := _pad_map()
+			var dev: int = pm[p] if p < pm.size() else -1
+			if dev >= 0:
+				label += "  MANETTE %d" % (Input.get_connected_joypads().find(dev) + 1)
+			elif p >= 2:
+				label += " : MANETTE ?"
+			else:
+				label += "  CLAVIER"
+		if human:
+			_txt(Vector2(fr.position.x, 39), label, 7, col)
+		else:
+			_diff_button(Rect2(fr.position.x, 31, minf(fr.size.x, 96), 10), col, "IA %d" % p)
 		ui.draw_rect(fr.grow(2), Color(0.32, 0.3, 0.33), false, 2.0)
 		_txt(Vector2(fr.position.x + 3, fr.position.y + 9), "%s  N.%s" % [d.class_title, MechModel.SERIALS.get(cn, "00")], 7, d.glow)
 		if human and ready_p[p]:
@@ -1740,11 +1761,11 @@ func _draw_select_multi(size: Vector2) -> void:
 			var r := Rect2(fr.position.x, fr.end.y + 6 + ci * 11.0, fr.size.x, 10)
 			var on: bool = ci == ci_sel
 			ui.draw_rect(r, MENU_ORANGE if on else Color(0.02, 0.02, 0.03, 0.9))
-			if human and not ready_p[p]:
-				_hit(r, "pick:%d:%d" % [p, ci])
+			if (human and not ready_p[p]) or not human:
+				_hit(r, ("pick:%d:%d" if human else "aipick:%d:%d") % [p, ci])
 				if r.has_point(mouse_v) and not on:
 					ui.draw_rect(r, Color(1, 1, 1, 0.12))
-			var tc := Color(0.05, 0.04, 0.03) if on else (Color(0.92, 0.92, 0.92) if human else Color(0.5, 0.5, 0.52))
+			var tc := Color(0.05, 0.04, 0.03) if on else Color(0.92, 0.92, 0.92)
 			_txt(Vector2(r.position.x + 3, r.position.y + 8), str(cd.class_title), 7, tc)
 		var y := fr.end.y + 6 + 7 * 11.0 + 8
 		var maxc := int(fr.size.x / 3.6)
@@ -1756,6 +1777,14 @@ func _draw_select_multi(size: Vector2) -> void:
 	_button(Rect2(size.x / 2 - 55, size.y - 20, 110, 15), "COMBATTRE", "act:ok_all" if versus else "act:ok", Color(0.6, 1, 0.4))
 	_button(Rect2(6, 6, 56, 13), "RETOUR", "act:back")
 	_fighter_count(size)
+
+
+## Bouton « IA : NORMALE » du hangar : un clic change le niveau de toutes les IA.
+func _diff_button(r: Rect2, col: Color, who := "IA") -> void:
+	var over := _hit(r, "diff")
+	ui.draw_rect(r, Color(1, 1, 1, 0.15) if over else Color(0.03, 0.03, 0.04, 0.9))
+	ui.draw_rect(r, col, false, 1.0)
+	_txt(Vector2(r.position.x + 3, r.position.y + 7.5), "%s : %s  >" % [who, DIFF_NAMES[difficulty]], 6.5 if r.size.x < 96 else 7, col)
 
 
 ## Place les mechas du hangar dans leurs fenêtres et les fait tourner.
@@ -2033,6 +2062,8 @@ func _cockpit(m: Mech, e: Mech, v: Dictionary, cam: Camera3D, x0: float, w: floa
 	var who := "J%d" % (i + 1) if (versus or i == 0) else "IA"
 	if net_on:
 		who = "VOUS" if i == net_me else "ADV."
+	if versus and not net_on and m.input is PlayerInput and (m.input as PlayerInput).pad >= 0:
+		who += " MANETTE %d" % (Input.get_connected_joypads().find((m.input as PlayerInput).pad) + 1)
 	_txt(Vector2(lx + 54, 25), "%s %s" % [who, m.data.name], 7, hc)
 	for kk in WINS_NEEDED:
 		ui.draw_rect(Rect2(lx + 54 + kk * 8, 28, 6, 4), hc if wins[i] > kk else Color(hc.r, hc.g, hc.b, 0.2))

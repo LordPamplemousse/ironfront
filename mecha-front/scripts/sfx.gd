@@ -51,6 +51,11 @@ func _ready() -> void:
 	}
 	for k in defs:
 		sounds[k] = _make(defs[k])
+	# Bruitages lourds (échantillons) : remplacent les versions synthétisées
+	for k in ["jump", "dash", "land", "hit", "hit_big", "boom", "ko", "rocket", "stagger", "clack", "reload", "guard"]:
+		var sp := "res://audio/sfx/%s.wav" % k
+		if ResourceLoader.exists(sp):
+			sounds[k] = load(sp)
 	# Clic métallique des menus (échantillon) : remplace les bips synthétisés
 	if ResourceLoader.exists("res://audio/sfx/click.wav"):
 		var ck: AudioStream = load("res://audio/sfx/click.wav")

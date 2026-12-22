@@ -107,15 +107,24 @@ static func build(m: Mech) -> void:
 				PS1.part(m.reactor, "cyl", Vector3(0.14, 0.2, 0.08), Vector3(x, -0.4, -0.2), dark)
 			head_pos = Vector3(0, 1.35, 0.05)
 		"therm":
-			PS1.part(t, "box", Vector3(1.6, 1.1, 1.05), Vector3(0, 0.7, 0), c1)
-			PS1.part(m.chest, "box", Vector3(1.5, 0.75, 0.25), Vector3(0, 0.1, 0.6), c2)
-			for i in 3:
-				PS1.part(m.chest, "box", Vector3(1.1, 0.06, 0.05), Vector3(0, -0.05 + i * 0.12, 0.74), glow)
-			PS1.part(m.reactor, "box", Vector3(1.1, 0.8, 0.5), Vector3(0, 0, -0.05), dark)
-			for x in [-0.4, 0.4]:
-				PS1.part(m.reactor, "cyl", Vector3(0.2, 1.3, 0.24), Vector3(x, 0.8, -0.1), dark)
-				PS1.part(m.reactor, "cyl", Vector3(0.14, 0.1, 0), Vector3(x, 1.46, -0.1), glow)
-			head_pos = Vector3(0, 1.35, 0.25)
+			# cogneur « bulldozer » : buste en coin penché vers l'avant, pare-chocs
+			# de démolition, grille de radiateur, cheminées couchées vers l'arrière
+			PS1.part(t, "box", Vector3(1.5, 0.8, 1.0), Vector3(0, 0.45, -0.05), c1)
+			PS1.part(t, "prism", Vector3(1.75, 0.7, 1.15), Vector3(0, 1.1, 0.05), c1, Vector3(-12, 0, 0))
+			PS1.part(t, "box", Vector3(1.9, 0.18, 0.9), Vector3(0, 1.38, -0.1), dark)
+			# pare-chocs : deux lames inclinées et des dents
+			PS1.part(m.chest, "box", Vector3(1.7, 0.42, 0.18), Vector3(0, 0.3, 0.66), c2, Vector3(-20, 0, 0))
+			PS1.part(m.chest, "box", Vector3(1.5, 0.28, 0.16), Vector3(0, -0.15, 0.7), dark, Vector3(15, 0, 0))
+			for i in 5:
+				PS1.part(m.chest, "prism", Vector3(0.14, 0.18, 0.14), Vector3(-0.56 + i * 0.28, 0.58, 0.72), dark)
+			# grille de radiateur rougeoyante
+			for i in 4:
+				PS1.part(m.chest, "box", Vector3(0.8, 0.04, 0.05), Vector3(0, -0.02 + i * 0.07, 0.6), glow)
+			PS1.part(m.reactor, "box", Vector3(1.2, 0.85, 0.55), Vector3(0, 0, -0.1), dark)
+			for x in [-0.42, 0.42]:
+				PS1.part(m.reactor, "cyl", Vector3(0.18, 1.2, 0), Vector3(x, 0.55, -0.45), dark, Vector3(-35, 0, 0))
+				PS1.part(m.reactor, "cyl", Vector3(0.13, 0.08, 0), Vector3(x, 1.04, -0.8), glow, Vector3(-35, 0, 0))
+			head_pos = Vector3(0, 1.3, 0.38)
 		"mil":
 			# châssis militaire : caisson trapu, plaques, réacteur en sac à dos
 			PS1.part(t, "box", Vector3(1.2, 0.75, 0.75), Vector3(0, 0.5, 0), c1)
@@ -129,18 +138,31 @@ static func build(m: Mech) -> void:
 			PS1.part(m.reactor, "cyl", Vector3(0.12, 0.5, 0), Vector3(0.38, 0.55, -0.1), dark)
 			head_pos = Vector3(0, 1.4, 0.15)
 		"tank":
-			# caisson massif, rayures de danger, réacteur à deux cheminées
-			PS1.part(t, "box", Vector3(1.9, 1.2, 1.2), Vector3(0, 0.7, 0), c1)
-			PS1.part(t, "box", Vector3(2.1, 0.35, 1.3), Vector3(0, 1.35, 0), dark)
-			PS1.part(m.chest, "box", Vector3(1.6, 0.8, 0.3), Vector3(0, 0.05, 0.65), c1)
-			for i in 4:
-				PS1.part(m.chest, "box", Vector3(0.18, 0.75, 0.05), Vector3(-0.6 + i * 0.4, 0.05, 0.81), dark, Vector3(0, 0, 30))
-			PS1.part(m.chest, "box", Vector3(0.6, 0.12, 0.06), Vector3(0, 0.38, 0.82), glow)
-			PS1.part(m.reactor, "box", Vector3(1.3, 0.9, 0.55), Vector3(0, 0, -0.1), dark)
-			for x in [-0.45, 0.45]:
-				PS1.part(m.reactor, "cyl", Vector3(0.24, 1.0, 0), Vector3(x, 0.8, -0.2), dark)
-				PS1.part(m.reactor, "cyl", Vector3(0.16, 0.1, 0), Vector3(x, 1.32, -0.2), glow)
-			head_pos = Vector3(0, 1.45, 0.35)
+			# forteresse marchante : coque de char, glacis incliné, jupes latérales,
+			# tourelle d'observation et lance-fumigènes
+			PS1.part(t, "box", Vector3(2.0, 1.0, 1.4), Vector3(0, 0.6, -0.05), c1)
+			PS1.part(t, "prism", Vector3(2.0, 0.55, 1.4), Vector3(0, 1.37, -0.05), c1)
+			PS1.part(t, "box", Vector3(2.2, 0.1, 1.5), Vector3(0, 1.12, -0.05), dark)
+			for x in [-1.08, 1.08]:
+				PS1.part(t, "box", Vector3(0.12, 0.8, 1.35), Vector3(x, 0.45, 0.0), c2)
+				for k in 3:
+					PS1.part(t, "box", Vector3(0.14, 0.05, 1.3), Vector3(x, 0.2 + k * 0.25, 0.0), dark)
+			# glacis avant incliné + rayures de danger
+			PS1.part(m.chest, "box", Vector3(1.8, 0.9, 0.22), Vector3(0, 0.0, 0.72), c1, Vector3(-28, 0, 0))
+			for i in 5:
+				PS1.part(m.chest, "box", Vector3(0.16, 0.8, 0.05), Vector3(-0.64 + i * 0.32, 0.0, 0.85), dark, Vector3(-28, 0, 30))
+			PS1.part(m.chest, "box", Vector3(0.5, 0.08, 0.06), Vector3(0, 0.4, 0.62), glow)
+			# trappe et lance-fumigènes sur le dessus
+			PS1.part(t, "cyl", Vector3(0.32, 0.12, 0), Vector3(0.45, 1.68, -0.25), dark)
+			for x in [-0.75, -0.6]:
+				for z in [0.25, 0.42]:
+					PS1.part(t, "cyl", Vector3(0.06, 0.22, 0), Vector3(x, 1.68, z), dark, Vector3(35, 0, 0))
+			PS1.part(m.reactor, "box", Vector3(1.4, 0.9, 0.6), Vector3(0, 0, -0.15), dark)
+			for x in [-0.5, 0.5]:
+				PS1.part(m.reactor, "box", Vector3(0.36, 0.6, 0.3), Vector3(x, -0.05, -0.55), c2)
+				PS1.part(m.reactor, "cyl", Vector3(0.14, 0.06, 0), Vector3(x, -0.4, -0.55), glow)
+			PS1.part(m.reactor, "cyl", Vector3(0.025, 1.6, 0), Vector3(0.6, 1.2, -0.2), steel, Vector3(-10, 0, 0))
+			head_pos = Vector3(0, 1.62, 0.4)
 		"siege":
 			# châssis de batterie : buste incliné, caissons latéraux, antenne
 			PS1.part(t, "box", Vector3(1.3, 0.8, 0.9), Vector3(0, 0.55, 0), c1)
@@ -180,8 +202,10 @@ static func build(m: Mech) -> void:
 			PS1.part(h, "box", Vector3(0.4, 0.08, 0.05), Vector3(0, 0.02, 0.26), glow)
 			PS1.part(h, "cyl", Vector3(0.025, 0.9, 0), Vector3(-0.18, 0.5, -0.1), dark, Vector3(-15, 0, 0))
 		"therm":
-			PS1.part(h, "box", Vector3(0.55, 0.3, 0.45), Vector3.ZERO, c2)
-			PS1.part(h, "box", Vector3(0.38, 0.08, 0.05), Vector3(0, 0.0, 0.23), glow)
+			# tête de bélier enfoncée entre les épaules
+			PS1.part(h, "box", Vector3(0.6, 0.28, 0.5), Vector3.ZERO, c2)
+			PS1.part(h, "prism", Vector3(0.62, 0.2, 0.25), Vector3(0, -0.06, 0.3), dark, Vector3(180, 0, 0))
+			PS1.part(h, "box", Vector3(0.44, 0.06, 0.04), Vector3(0, 0.02, 0.26), glow)
 		"mil":
 			# casque à visière et antenne
 			PS1.part(h, "box", Vector3(0.5, 0.35, 0.5), Vector3.ZERO, c1)
@@ -189,9 +213,11 @@ static func build(m: Mech) -> void:
 			PS1.part(h, "box", Vector3(0.42, 0.06, 0.04), Vector3(0, 0.02, 0.33), glow)
 			PS1.part(h, "cyl", Vector3(0.02, 0.6, 0), Vector3(0.2, 0.4, -0.15), dark)
 		"tank":
-			# tête basse enfoncée dans les épaules, fente de visée
-			PS1.part(h, "box", Vector3(0.7, 0.3, 0.5), Vector3.ZERO, dark)
-			PS1.part(h, "box", Vector3(0.55, 0.06, 0.05), Vector3(0, 0.02, 0.26), glow)
+			# coupole d'observation : bloc bas, épiscopes, petite antenne
+			PS1.part(h, "box", Vector3(0.8, 0.26, 0.6), Vector3.ZERO, dark)
+			PS1.part(h, "box", Vector3(0.62, 0.14, 0.4), Vector3(0, 0.18, -0.03), c1)
+			for x in [-0.22, 0.0, 0.22]:
+				PS1.part(h, "box", Vector3(0.12, 0.06, 0.04), Vector3(x, 0.02, 0.31), glow)
 		"siege":
 			# tête-périscope : optique avancée
 			PS1.part(h, "box", Vector3(0.4, 0.3, 0.4), Vector3.ZERO, c2)
