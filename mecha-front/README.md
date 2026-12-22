@@ -4,7 +4,7 @@ Jeu de combat de mechas **PvP** en arène, nerveux, au look **PS1** (basse réso
 
 ## Jouer tout de suite (Windows)
 
-Téléchargez **[DEADFRAME.exe](https://github.com/LordPamplemousse/ironfront/raw/claude/zealous-albattani-8oi606/mecha-front/DEADFRAME.exe)** et lancez-le. Il n'y a rien à installer : le jeu tient dans ce seul fichier.
+Téléchargez **[DEADFRAME.zip](https://github.com/LordPamplemousse/ironfront/raw/claude/zealous-albattani-8oi606/mecha-front/DEADFRAME.zip)**, extrayez-le, puis lancez `DEADFRAME/DEADFRAME.exe`. Il n'y a rien à installer. Gardez les fichiers du dossier ensemble : les dll servent au jeu par Steam.
 
 Windows peut afficher « Windows a protégé votre ordinateur » : *Informations complémentaires* → *Exécuter quand même*.
 
