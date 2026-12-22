@@ -14,6 +14,11 @@ func _ready() -> void:
 		var p := AudioStreamPlayer.new()
 		add_child(p)
 		players.append(p)
+	# Tirs : échantillons graves (20, 30 et 70 mm)
+	for g in ["gun20", "gun30", "gun70"]:
+		var path := "res://audio/sfx/%s.wav" % g
+		if ResourceLoader.exists(path):
+			sounds[g] = load(path)
 	# nom : [durée, fréq début, fréq fin, bruit 0..1, onde (0 carré, 1 dent de scie, 2 sinus), volume]
 	var defs := {
 		"swing": [0.12, 900.0, 250.0, 0.7, 1, 0.5],

@@ -368,9 +368,12 @@ func aim_dir() -> Vector3:
 
 ## Origine de la caméra (même formule que dans main.gd).
 func cam_origin() -> Vector3:
+	# TPS : derrière le mecha, centré et en hauteur. La machine entière est
+	# visible en bas de l'écran, le viseur reste dégagé au-dessus d'elle.
 	var right := aim_flat().cross(Vector3.UP)
-	var anchor := global_position + Vector3.UP * (1.3 if legless() else 2.4)
-	return anchor - aim_dir() * 7.0 + Vector3.UP * 1.2 + right * 1.3
+	var anchor := global_position + Vector3.UP * (1.3 if legless() else 2.6)
+	var back := 8.0 + (mass - 1.0) * 2.5
+	return anchor - aim_dir() * back + Vector3.UP * (2.5 + (mass - 1.0) * 0.8) + right * 0.35
 
 
 ## Point visé au centre de l'écran : décor ou ennemi le long du rayon caméra.
@@ -859,6 +862,7 @@ func _detach(part: String, node_name: String, knock: Vector3) -> void:
 	node.get_parent().add_child(stump)
 	stump.transform = node.transform
 	stumps.append(stump)
+	_stump_guts(stump, part)
 	var gt := node.global_transform
 	var rb := RigidBody3D.new()
 	rb.add_to_group("debris")
@@ -1755,6 +1759,7 @@ func _secondary() -> bool:
 			var ap := aim_point()
 			_spawn("rail", rz, (ap - rz).normalized() * 240.0, data.secondary_dmg * power_mult())
 			game.sfx.play("rail", rz, 2.0)
+			game.sfx.play("gun70", rz, 0.0)
 			game.fx.beam(rz, rz + (ap - rz).normalized() * minf(rz.distance_to(ap), 90.0), data.glow, 0.45, 0.4)
 			game.fx.flash(rz, data.glow, 1.4)
 			shout("TIR RAIL", 0.8)
@@ -1859,27 +1864,25 @@ func _weapons() -> void:
 		"brawler":
 			for i in 6:
 				_spawn("pellet", mz, (dir + _spread(0.075)).normalized() * 90.0, data.shot_dmg)
-			game.sfx.play("boom", mz, -3.0)
+			game.sfx.play("gun30", mz, 2.0)
 		"gunner":
 			dir = (dir + _spread(0.012)).normalized()
 			_spawn("slug", mz, dir * 120.0, data.shot_dmg)
-			game.sfx.play("boom", mz, -4.0)
-			game.sfx.play("rail", mz, -8.0)
+			game.sfx.play("gun30", mz, 1.0)
 		"striker":
 			dir = (dir + _spread(0.01)).normalized()
 			_spawn("slug", mz, dir * 125.0, data.shot_dmg)
-			game.sfx.play("boom", mz, -5.0)
-			game.sfx.play("zap", mz, -6.0)
+			game.sfx.play("gun20", mz, 0.0)
+			game.sfx.play("zap", mz, -10.0)
 		"assault":
 			dir = (dir + _spread(0.012)).normalized()
 			_spawn("slug", mz, dir * 120.0, data.shot_dmg)
-			game.sfx.play("boom", mz, -4.0)
-			game.sfx.play("rail", mz, -9.0)
+			game.sfx.play("gun30", mz, 0.0)
 		"heavy":
 			# canon d'avant-bras : obus explosif
 			dir = (dir + _spread(0.01)).normalized()
 			_spawn("shell", mz, dir * 85.0, data.shot_dmg)
-			game.sfx.play("boom", mz, 2.0)
+			game.sfx.play("gun70", mz, 3.0)
 			game.fx.ring(mz, 2.0, Color(1, 0.8, 0.5), 0.15)
 		"sniper":
 			_spawn("rail", mz, dir * 260.0, 160.0)
@@ -1894,7 +1897,10 @@ func _weapons() -> void:
 		"artillery":
 			var top := global_position + Vector3.UP * 3.2 - facing() * 0.4
 			for i in 3:
-				var goal := aim + Vector3(game.rng.randf_range(-2.5, 2.5), 0, game.rng.randf_range(-2.5, 2.5))
+				var t0 := 1.15 + Vector2(aim.x - top.x, aim.z - top.z).length() * 0.018 + i * 0.12
+				# anticipation : l'obus tombe là où la cible va être
+				var lead := Vector3(target.velocity.x, 0, target.velocity.z) * t0 * 0.7 if is_instance_valid(target) else Vector3.ZERO
+				var goal := aim + lead + Vector3(game.rng.randf_range(-2.0, 2.0), 0, game.rng.randf_range(-2.0, 2.0))
 				goal.y = target.global_position.y + 0.3
 				var flat := goal - top
 				var dy := flat.y
@@ -1903,7 +1909,7 @@ func _weapons() -> void:
 				var v := flat / t
 				v.y = (dy + 0.5 * 30.0 * t * t) / t
 				_spawn("mortar", top + Vector3(game.rng.randf_range(-0.3, 0.3), 0, 0), v, data.shot_dmg)
-			game.sfx.play("boom", top, -4.0)
+			game.sfx.play("gun70", top, 1.0)
 			mz = top
 	shot_cd = data.shot_cd * (0.6 if overdrive_t > 0.0 else 1.0)
 	recoil = 1.0
@@ -2023,7 +2029,7 @@ func _special() -> void:
 				var v := flat / t
 				v.y = (dy + 0.5 * 30.0 * t * t) / t
 				_spawn("mortar", top + Vector3(game.rng.randf_range(-0.3, 0.3), 0, 0), v, 45.0)
-			game.sfx.play("boom", top, -4.0)
+			game.sfx.play("gun70", top, 1.0)
 			game.fx.burst(top, Color(0.6, 0.6, 0.6), 10, 4.0, 0.4, 0.6, false)
 
 
@@ -2439,3 +2445,37 @@ func _slash_fx() -> void:
 			game.fx.streak(p, seg, seg.length() + 0.1, col, 0.16 + t * 0.06, 0.22 if finisher else 0.16)
 			game.fx.streak(p, seg, seg.length() + 0.1, Color(1, 1, 1), 0.1 + t * 0.04, 0.07)
 		prev = p
+
+
+## Intérieur visible à l'arrachement : armature, tige d'actionneur,
+## câbles sectionnés qui pendent, braise au point de rupture.
+func _stump_guts(stump: Node3D, part: String) -> void:
+	var frame := PS1.material(Color(0.3, 0.29, 0.3), "joint")
+	var rod := PS1.material(Color(0.7, 0.7, 0.74), "metal", 0.2)
+	var red := PS1.material(Color(0.6, 0.08, 0.06), "joint")
+	var blk := PS1.material(Color(0.1, 0.1, 0.1), "joint")
+	var ember := PS1.material(Color(1.0, 0.5, 0.15), "metal", 1.6)
+	var down := -1.0
+	var sz := 0.28
+	match part:
+		"head":
+			down = 1.0
+			sz = 0.2
+		"reactor":
+			down = 0.0
+		"core":
+			return
+	if down != 0.0:
+		PS1.part(stump, "box", Vector3(sz, 0.22, sz), Vector3(0, down * 0.12, 0), frame)
+		PS1.part(stump, "cyl", Vector3(0.05, 0.3, 0), Vector3(0.06, down * 0.3, 0.04), rod)
+		PS1.part(stump, "box", Vector3(sz * 0.8, 0.05, sz * 0.8), Vector3(0, down * 0.24, 0), ember)
+		for i in 3:
+			var c: ShaderMaterial = red if i % 2 == 0 else blk
+			var cx := -0.08 + i * 0.08
+			PS1.part(stump, "box", Vector3(0.035, 0.4 + i * 0.12, 0.035), Vector3(cx, down * (0.32 + i * 0.06), -0.05), c, Vector3(randf_range(-25, 25), 0, randf_range(-25, 25)))
+	else:
+		# réacteur arraché : logement béant dans le dos
+		PS1.part(stump, "box", Vector3(0.7, 0.5, 0.1), Vector3(0, 0, 0.1), frame)
+		PS1.part(stump, "box", Vector3(0.4, 0.25, 0.08), Vector3(0, 0, 0.05), ember)
+		for i in 4:
+			PS1.part(stump, "box", Vector3(0.035, 0.45, 0.035), Vector3(-0.25 + i * 0.16, -0.3, -0.05), red if i % 2 == 0 else blk, Vector3(randf_range(-20, 20), 0, randf_range(-20, 20)))

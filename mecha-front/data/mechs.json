@@ -33,14 +33,14 @@
    "lifesteal": 0.3,
    "effect": "POISON",
    "color": [
-    0.55,
-    0.62,
-    0.32
+    0.4,
+    0.45,
+    0.28
    ],
    "color2": [
-    0.72,
-    0.38,
-    0.42
+    0.55,
+    0.25,
+    0.24
    ],
    "glow": [
     0.55,
@@ -68,14 +68,14 @@
    "lifesteal": 0.0,
    "effect": "BROUILLAGE",
    "color": [
-    0.78,
-    0.8,
-    0.88
+    0.56,
+    0.57,
+    0.6
    ],
    "color2": [
-    0.18,
+    0.2,
     0.22,
-    0.4
+    0.28
    ],
    "glow": [
     0.35,
@@ -103,14 +103,14 @@
    "lifesteal": 0.0,
    "effect": "BRULURE",
    "color": [
-    0.42,
-    0.36,
-    0.34
+    0.78,
+    0.4,
+    0.1
    ],
    "color2": [
-    0.75,
-    0.42,
-    0.12
+    0.27,
+    0.26,
+    0.25
    ],
    "glow": [
     1.0,
@@ -138,14 +138,14 @@
    "lifesteal": 0.0,
    "effect": "",
    "color": [
+    0.36,
     0.42,
-    0.45,
-    0.32
+    0.26
    ],
    "color2": [
-    0.22,
-    0.24,
-    0.2
+    0.25,
+    0.26,
+    0.22
    ],
    "glow": [
     1.0,
@@ -173,14 +173,14 @@
    "lifesteal": 0.0,
    "effect": "",
    "color": [
-    0.8,
-    0.62,
+    0.78,
+    0.6,
     0.12
    ],
    "color2": [
-    0.16,
     0.15,
-    0.14
+    0.14,
+    0.13
    ],
    "glow": [
     1.0,
@@ -208,14 +208,14 @@
    "lifesteal": 0.0,
    "effect": "",
    "color": [
-    0.66,
-    0.58,
-    0.42
+    0.5,
+    0.37,
+    0.25
    ],
    "color2": [
-    0.3,
-    0.33,
-    0.3
+    0.36,
+    0.37,
+    0.36
    ],
    "glow": [
     1.0,
@@ -243,14 +243,14 @@
    "lifesteal": 0.0,
    "effect": "",
    "color": [
-    0.84,
-    0.82,
-    0.78
+    0.7,
+    0.68,
+    0.62
    ],
    "color2": [
-    0.62,
+    0.55,
     0.1,
-    0.13
+    0.1
    ],
    "glow": [
     1.0,
@@ -298,8 +298,8 @@
    "secondary_name": "TIR RAIL",
    "secondary_cd": 5.0,
    "frame": "knight",
-   "shot_dmg": 34.0,
-   "secondary_dmg": 85.0,
+   "shot_dmg": 29.0,
+   "secondary_dmg": 72.0,
    "style": "Chevalier polyvalent : epee et fusil",
    "desc": "Bon partout, excellent nulle part.\nFusil gros calibre, epee rapide,\ntir rail pour finir a distance.",
    "special_name": "SURCHARGE",
@@ -309,8 +309,8 @@
    "name": "BLADE",
    "role": "Epees, lames, parades",
    "arms": "Lames jumelles + bouclier",
-   "hp": 1.0,
-   "speed": 1.0,
+   "hp": 1.2,
+   "speed": 1.22,
    "dash_cost": 0.9,
    "mass": 0.95,
    "weapon": "shield",
@@ -320,12 +320,12 @@
    "recoil": 0.0,
    "heat": 0.0,
    "melee_dmg": [
-    42.0,
-    42.0,
-    78.0
+    50.0,
+    50.0,
+    92.0
    ],
    "melee_range": 3.6,
-   "lunge": 13.0,
+   "lunge": 15.0,
    "pref_range": 4.0,
    "bars": {
     "BLINDAGE": 3,
@@ -420,8 +420,8 @@
    "secondary_name": "CHARGE D'EPAULE",
    "secondary_cd": 6.0,
    "frame": "tank",
-   "shot_dmg": 72.0,
-   "secondary_dmg": 70.0,
+   "shot_dmg": 61.2,
+   "secondary_dmg": 60.0,
    "style": "Tank : lent, enorme, chaque coup compte",
    "desc": "Blindage maximal (-25% degats).\nCanon a obus explosifs.\nTres lourd : lent a lancer et a arreter.",
    "special_name": "FORTERESSE",
@@ -467,14 +467,14 @@
    "name": "ARTILLERY",
    "role": "Missiles, roquettes, bombardement",
    "arms": "Mortiers x3 + mines",
-   "hp": 1.0,
+   "hp": 1.12,
    "speed": 1.0,
    "dash_cost": 1.15,
    "mass": 1.0,
    "weapon": "mortar",
-   "mag": 2,
+   "mag": 3,
    "shot_cd": 1.1,
-   "reload": 3.0,
+   "reload": 2.6,
    "recoil": 9.0,
    "heat": 0.0,
    "melee_dmg": [
@@ -499,8 +499,8 @@
    "secondary_name": "MINE",
    "secondary_cd": 5.0,
    "frame": "siege",
-   "shot_dmg": 38.0,
-   "secondary_dmg": 80.0,
+   "shot_dmg": 48.0,
+   "secondary_dmg": 95.0,
    "style": "Bombardier : tient la distance, pilonne",
    "desc": "Mortiers en cloche : passent par-dessus\nles obstacles. Pose des mines\npour garder ses distances.",
    "special_name": "BARRAGE",
@@ -596,7 +596,7 @@
    "name": "STRIKER",
    "role": "Mobilite : dash et attaques rapides",
    "arms": "Lames + lanceur de poignet",
-   "hp": 1.12,
+   "hp": 1.0,
    "speed": 1.15,
    "dash_cost": 0.7,
    "mass": 0.8,
@@ -627,7 +627,7 @@
     "MELEE": 4,
     "TIR": 2
    },
-   "shot_dmg": 42.0,
+   "shot_dmg": 33.0,
    "secondary_dmg": 88.0,
    "frame": "elec",
    "style": "Duelliste : vitesse et lames",

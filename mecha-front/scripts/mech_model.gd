@@ -2,6 +2,9 @@ class_name MechModel
 ## Modèles low-poly : le corps dépend de la famille, les bras de la classe.
 ## Pièces détachables : tête, bras, jambes, plastron (torse), réacteur.
 
+const SERIALS := {"brawler": "07", "vanguard": "13", "heavy": "21", "striker": "34", "gunner": "42", "artillery": "56", "assault": "68"}
+
+
 static func _mat(m: Mech, col: Color, tex: String, em: float) -> ShaderMaterial:
 	var x := PS1.material(col, tex, em)
 	m.mats.append(x)
@@ -11,9 +14,11 @@ static func _mat(m: Mech, col: Color, tex: String, em: float) -> ShaderMaterial:
 static func build(m: Mech) -> void:
 	var d := m.data
 	var fam := m.id
-	var c1 := _mat(m, d.color, d.tex, 0.0)
-	var c2 := _mat(m, d.color2, "flesh" if fam == "bio" else "metal", 0.0)
-	var dark := _mat(m, Color(0.2, 0.19, 0.22), "metal", 0.0)
+	# Blindage peint et usé, avec numéro de série au pochoir sur la plaque principale
+	var serial: String = SERIALS.get(m.cls, "00")
+	var c1 := _mat(m, d.color, "flesh" if fam == "bio" else "plate:" + serial, 0.0)
+	var c2 := _mat(m, d.color2, "flesh" if fam == "bio" else "plate", 0.0)
+	var dark := _mat(m, Color(0.24, 0.23, 0.25), "joint", 0.0)
 	var glow := _mat(m, d.glow, "metal", 1.4)
 	var steel := _mat(m, Color(0.75, 0.75, 0.8), "metal", 0.2)
 	var mats := {"c1": c1, "c2": c2, "dark": dark, "glow": glow, "steel": steel}
@@ -209,9 +214,18 @@ static func build(m: Mech) -> void:
 	# Equipement dorsal de classe (sur le réacteur : il part avec lui)
 	match m.cls:
 		"artillery":
-			for x in [-0.35, 0.35]:
-				PS1.part(m.reactor, "cyl", Vector3(0.22, 1.2, 0), Vector3(x, 0.9, 0.0), dark, Vector3(25, 0, 0))
-				PS1.part(m.reactor, "cyl", Vector3(0.16, 0.05, 0), Vector3(x, 1.45, 0.25), glow, Vector3(25, 0, 0))
+			# silhouette asymétrique : gros caisson lance-roquettes à droite,
+			# tube de mortier et antenne radar à gauche
+			PS1.part(m.reactor, "box", Vector3(0.95, 0.8, 1.0), Vector3(0.6, 0.85, 0.1), c1, Vector3(-15, 0, 0))
+			PS1.part(m.reactor, "box", Vector3(1.0, 0.1, 1.05), Vector3(0.6, 1.27, 0.0), dark, Vector3(-15, 0, 0))
+			for ix in 3:
+				for iz in 2:
+					PS1.part(m.reactor, "cyl", Vector3(0.1, 0.06, 0), Vector3(0.32 + ix * 0.28, 1.3, 0.25 - iz * 0.3), glow, Vector3(-15, 0, 0))
+			PS1.part(m.reactor, "box", Vector3(0.1, 0.9, 0.1), Vector3(0.12, 0.6, 0.0), steel)
+			PS1.part(m.reactor, "cyl", Vector3(0.22, 1.5, 0), Vector3(-0.45, 1.0, -0.05), dark, Vector3(20, 0, 0))
+			PS1.part(m.reactor, "cyl", Vector3(0.17, 0.06, 0), Vector3(-0.45, 1.72, 0.22), glow, Vector3(20, 0, 0))
+			PS1.part(m.reactor, "cyl", Vector3(0.03, 1.1, 0), Vector3(-0.75, 1.0, -0.2), steel)
+			PS1.part(m.reactor, "cyl", Vector3(0.3, 0.04, 0), Vector3(-0.75, 1.55, -0.2), steel, Vector3(60, 0, 0))
 		"recon":
 			for x in [-0.45, 0.45]:
 				PS1.part(m.reactor, "box", Vector3(0.35, 0.18, 0.35), Vector3(x, 0.55, 0.0), steel)
@@ -240,6 +254,7 @@ static func build(m: Mech) -> void:
 				PS1.part(m.reactor, "prism", Vector3(0.12, 1.1, 0.45), Vector3(x * 0.45, 0.5, -0.15), c1, Vector3(-40, 0, x * 25))
 				PS1.part(m.reactor, "cyl", Vector3(0.1, 0.25, 0), Vector3(x * 0.3, -0.35, -0.2), glow)
 
+	_mechanics(m, mats, leg_w, sh_x)
 
 ## Lame secondaire qui sort du moignon du bras armé (ou bras-lame organique).
 static func blade(parent: Node3D, m: Mech, organic: bool) -> Node3D:
@@ -432,3 +447,55 @@ static func _gun_arm(m: Mech, a: Node3D, mt: Dictionary) -> void:
 				for z in [-0.15, 0.15]:
 					PS1.part(a, "box", Vector3(0.14, 0.05, 0.14), Vector3(x, -1.56, z), mt.glow)
 			m.muzzle_len = 1.6
+
+
+## Détails mécaniques industriels : axes d'articulation, vérins, câbles,
+## boulons, prises d'air. Accrochés aux pièces détachables (ils partent avec).
+static func _mechanics(m: Mech, mt: Dictionary, leg_w: float, sh_x: float) -> void:
+	var fam := m.id
+	if fam == "bio":
+		# châssis organique : tendons et tuyaux plutôt que vérins
+		for side in [m.leg_l, m.leg_r]:
+			PS1.part(side, "cyl", Vector3(0.06, 0.7, 0), Vector3(0, -0.4, leg_w * 0.62), mt.c2, Vector3(8, 0, 0))
+		return
+	for side in [m.leg_l, m.leg_r]:
+		# axe de hanche, vérin de cuisse (fourreau + tige chromée)
+		PS1.part(side, "cyl", Vector3(leg_w * 0.42, leg_w * 1.5, 0), Vector3.ZERO, mt.dark, Vector3(0, 0, 90))
+		PS1.part(side, "cyl", Vector3(0.075, 0.4, 0), Vector3(0, -0.22, leg_w * 0.72), mt.dark)
+		PS1.part(side, "cyl", Vector3(0.04, 0.32, 0), Vector3(0, -0.58, leg_w * 0.7), mt.steel)
+		# câble de la hanche au genou
+		PS1.part(side, "box", Vector3(0.05, 0.75, 0.05), Vector3(leg_w * 0.55 * signf(side.position.x), -0.4, -leg_w * 0.45), Color_cable(m))
+	for knee in [m.knee_l, m.knee_r]:
+		# axe de genou bien visible + vérin de mollet
+		PS1.part(knee, "cyl", Vector3(leg_w * 0.34, leg_w * 1.45, 0), Vector3(0, 0, 0.0), mt.steel, Vector3(0, 0, 90))
+		PS1.part(knee, "cyl", Vector3(0.06, 0.38, 0), Vector3(0, -0.28, -leg_w * 0.62), mt.dark)
+		if m.cls == "striker":
+			# jambe articulée : éperon arrière et propulseur de mollet
+			PS1.part(knee, "prism", Vector3(leg_w * 0.6, 0.45, 0.3), Vector3(0, -0.45, -leg_w * 0.9), mt.c2, Vector3(-150, 0, 0))
+			PS1.part(knee, "cyl", Vector3(0.09, 0.12, 0), Vector3(0, -0.15, -leg_w * 0.95), mt.glow, Vector3(90, 0, 0))
+	for arm in [m.arm_l, m.arm_r]:
+		# rotule d'épaule et vérin de bras
+		PS1.part(arm, "cyl", Vector3(0.16, 0.5, 0), Vector3(0, -0.05, 0), mt.steel, Vector3(0, 0, 90))
+		PS1.part(arm, "cyl", Vector3(0.055, 0.45, 0), Vector3(0, -0.45, -0.2), mt.dark)
+		PS1.part(arm, "box", Vector3(0.04, 0.6, 0.04), Vector3(0.12 * signf(arm.position.x), -0.4, -0.18), Color_cable(m))
+	# câbles du réacteur vers les épaules (sur le torse : partent avec lui)
+	for x in [-1.0, 1.0]:
+		for k in 3:
+			var t := float(k) / 3.0
+			var p := Vector3(lerpf(x * 0.3, x * (sh_x - 0.2), t), 1.05 + sin(t * PI) * 0.12, -0.42 + t * 0.1)
+			PS1.part(m.torso, "box", Vector3(0.36, 0.06, 0.06), p, Color_cable(m), Vector3(0, 0, -x * (20.0 - t * 40.0)))
+	# boulons et prise d'air sur le plastron
+	for bx in [-0.35, 0.35]:
+		for by in [-0.15, 0.25]:
+			PS1.part(m.chest, "box", Vector3(0.06, 0.06, 0.06), Vector3(bx, by, 0.6 if fam in ["therm", "tank"] else 0.45), mt.steel)
+	for i in 3:
+		PS1.part(m.torso, "box", Vector3(0.5, 0.04, 0.06), Vector3(0, 0.25 + i * 0.09, -0.48), mt.dark)
+
+
+static var _cable_mat: ShaderMaterial
+
+
+static func Color_cable(m: Mech) -> ShaderMaterial:
+	if _cable_mat == null:
+		_cable_mat = PS1.material(Color(0.12, 0.11, 0.1), "joint")
+	return _cable_mat

@@ -6,8 +6,26 @@ const WINS_NEEDED := 2
 const P_COLORS := [Color(1.0, 0.6, 0.15), Color(0.3, 0.8, 1.0)]
 const DIFF_NAMES := ["FACILE", "NORMALE", "DIFFICILE"]
 const DIFF_LEVEL := [0.15, 0.55, 0.95]
-const GAME_VERSION := "0.6"
-const MENU := ["solo", "versus", "online", "diff", "volume", "music", "sens", "full", "controls", "quit"]
+const GAME_VERSION := "0.7"
+const MENU := ["solo", "versus", "online", "diff", "volume", "music", "sens", "full", "controls", "quit", "options", "back"]
+## Menu principal court ; les réglages sont dans un écran OPTIONS à part.
+const MAIN_IDS := ["solo", "versus", "online", "options", "controls", "quit"]
+const OPT_IDS := ["diff", "volume", "music", "sens", "full", "back"]
+const SETTING_IDS := ["diff", "volume", "music", "sens", "full"]
+const MAIN_DESC := {
+	"solo": "Un joueur contre l'IA.",
+	"versus": "Deux joueurs sur le meme ecran (clavier ou manettes).",
+	"online": "Combat en ligne : reseau local (LAN), adresse IP ou Steam.",
+	"options": "Difficulte de l'IA, volume, musique, visee, plein ecran.",
+	"controls": "Voir et modifier les touches.",
+	"quit": "Quitter le jeu.",
+	"diff": "Niveau de l'IA en solo.",
+	"volume": "Volume general (sons).",
+	"music": "Volume de la musique.",
+	"sens": "Sensibilite de la visee a la souris et au stick.",
+	"full": "Plein ecran ou fenetre (F11).",
+	"back": "Revenir au menu principal.",
+}
 const VIRTUAL_H := 270.0 # l'interface est pensée en 480x270 puis agrandie (texte net)
 const SHRINK := 3 # la 3D est rendue en basse résolution (look PS1)
 
@@ -187,7 +205,7 @@ func _set_views(n: int) -> void:
 		cam.far = 160.0
 		vp.add_child(cam)
 		cam.current = true
-		views.append({"cont": c, "vp": vp, "cam": cam, "follow": i, "yaw": 0.0, "pos": Vector3.ZERO, "shake": 0.0, "kick": 0.0, "snap": true, "hurt": 0.0, "speed": 0.0})
+		views.append({"cont": c, "vp": vp, "cam": cam, "follow": i, "yaw": 0.0, "pos": Vector3.ZERO, "shake": 0.0, "kick": 0.0, "snap": true, "hurt": 0.0, "speed": 0.0, "roll": 0.0})
 	_layout_views()
 
 
@@ -207,17 +225,17 @@ func _update_cams(delta: float) -> void:
 		v.shake = maxf(0.0, v.shake - delta * 2.5)
 		v.kick = maxf(0.0, v.kick - delta * 5.0)
 		var shake: Vector3 = Vector3(randf_range(-1, 1), randf_range(-1, 1), randf_range(-1, 1)) * v.shake * 0.5
-		if mode in ["title", "controls", "online"]:
+		if mode in ["title", "options", "controls", "online"]:
 			var a := mode_t * 0.12
 			cam.global_position = Vector3(cos(a) * 32.0, 13.0 + sin(a * 0.7) * 3.0, sin(a) * 32.0)
 			cam.look_at(Vector3(0, 2, 0))
 			cam.fov = 70.0
 			continue
 		if mode == "select":
-			cam.global_position = Vector3(0, 4.2, 7.4)
-			cam.look_at(Vector3(0, 3.7, 0))
-			cam.fov = 60.0
+			_hangar_cam(cam, delta)
 			continue
+		if hangar_bg:
+			hangar_bg.visible = false
 		if mechs.size() < 2:
 			continue
 		var m: Mech = mechs[v.follow]
@@ -238,8 +256,29 @@ func _update_cams(delta: float) -> void:
 		v.pos = v.pos.lerp(desired, clampf(18.0 * delta, 0.0, 1.0))
 		# Recul du tir : la caméra est projetée en arrière et le viseur saute.
 		var kick: float = v.kick * v.kick
-		cam.global_position = v.pos + shake - fwd * kick * 1.2 + Vector3.UP * kick * 0.3
-		cam.look_at(cam.global_position + adir * 20.0 + shake * 0.6 + Vector3.UP * kick * 2.5, Vector3.UP)
+		# Effets de caméra : balancement des pas lourds, plongée à l'atterrissage,
+		# roulis en virage et en dash.
+		var hvel := Vector3(m.velocity.x, 0, m.velocity.z)
+		var gait := clampf(hvel.length() / 8.0, 0.0, 1.0) if m.is_on_floor() and m.state == "move" else 0.0
+		var bob := -absf(sin(m.walk_phase)) * 0.11 * gait * m.mass
+		var dip: float = -m.squash * 0.7 - m.hit_jerk * 0.25
+		var side_v := hvel.dot(fwd.cross(Vector3.UP).normalized())
+		var want_roll := clampf(side_v * 0.006, -0.09, 0.09)
+		if m.state in ["dash", "dashstrike", "ram"]:
+			want_roll *= 2.2
+		if m.state == "slide":
+			want_roll += 0.05
+		v.roll = lerpf(float(v.get("roll", 0.0)), want_roll, clampf(6.0 * delta, 0.0, 1.0))
+		cam.global_position = v.pos + shake - fwd * kick * 1.2 + Vector3.UP * (kick * 0.3 + bob + dip)
+		cam.look_at(cam.global_position + adir * 20.0 + shake * 0.6 + Vector3.UP * (kick * 2.5 + dip * 0.6), Vector3.UP)
+		cam.rotate_object_local(Vector3(0, 0, 1), float(v.roll) + sin(m.walk_phase) * 0.008 * gait * m.mass)
+		# K.O. : la caméra tourne lentement autour de l'épave
+		if mode == "ko" and (m.dead or (is_instance_valid(m.target) and m.target.dead)):
+			var wreck: Mech = m if m.dead else m.target
+			var oa: float = mode_t * 0.5 + v.follow * PI
+			var op := wreck.global_position + Vector3(cos(oa) * 9.0, 4.5, sin(oa) * 9.0)
+			cam.global_position = cam.global_position.lerp(op, clampf(mode_t * 1.5, 0.0, 1.0))
+			cam.look_at(wreck.global_position + Vector3.UP * 1.5, Vector3.UP)
 		# Champ de vision qui s'ouvre avec la vitesse réelle : on sent l'accélération
 		var hv := Vector3(m.velocity.x, 0, m.velocity.z).length()
 		var want_fov := 70.0 + clampf((hv - 8.0) * 0.55, 0.0, 16.0)
@@ -260,7 +299,7 @@ func spawn_projectile(owner: Mech, kind: String, pos: Vector3, v: Vector3, dmg: 
 ## Une pièce vient d'être arrachée : message pour la victime et l'attaquant.
 func part_event(m: Mech, part: String) -> void:
 	var i := mechs.find(m)
-	if i < 0 or mode in ["title", "controls", "select", "online"]:
+	if i < 0 or mode in ["title", "options", "controls", "select", "online"]:
 		return
 	var mine := ""
 	var theirs := ""
@@ -290,7 +329,7 @@ func part_event(m: Mech, part: String) -> void:
 
 func parry_event(defender: Mech, attacker: Mech) -> void:
 	var i := mechs.find(defender)
-	if i < 0 or mode in ["title", "controls", "select", "online"]:
+	if i < 0 or mode in ["title", "options", "controls", "select", "online"]:
 		return
 	events[i] = ["PARADE PARFAITE !\nRIPOSTE : DEGATS +60%", 1.6]
 	if attacker and attacker.state in ["melee", "slam"]:
@@ -347,7 +386,7 @@ func on_mech_died(m: Mech) -> void:
 	sfx.play("ko")
 	var loser := mechs.find(m)
 	var w := 1 - loser
-	if mode in ["title", "controls", "online"]:
+	if mode in ["title", "options", "controls", "online"]:
 		get_tree().create_timer(2.5).timeout.connect(_demo_reset)
 		return
 	if mode != "fight":
@@ -356,7 +395,7 @@ func on_mech_died(m: Mech) -> void:
 
 
 func _demo_reset() -> void:
-	if mode in ["title", "controls", "online"]:
+	if mode in ["title", "options", "controls", "online"]:
 		_reset_positions()
 
 
@@ -715,9 +754,14 @@ func _input(e: InputEvent) -> void:
 			for pre in ["menu:", "menuL:", "menuR:"]:
 				if a.begins_with(pre):
 					mi = int(a.substr(pre.length()))
-			if mi >= 0 and MENU[mi] in ["diff", "volume", "music", "sens"]:
+			var wid := ""
+			if a.begins_with("menu:") and mi < _vis_menu().size():
+				wid = _vis_menu()[mi]
+			elif mi >= 0:
+				wid = MENU[mi]
+			if wid in ["diff", "volume", "music", "sens"]:
 				# molette sur un réglage : monter / baisser
-				_change_setting(MENU[mi], 1 if up else -1)
+				_change_setting(wid, 1 if up else -1)
 			elif mode == "select":
 				_action("up" if up else "down", 0)
 
@@ -737,7 +781,7 @@ func _hit_at() -> String:
 
 func _mouse_hover() -> void:
 	var a := _hit_at()
-	if mode == "title" and a.begins_with("menu:"):
+	if mode in ["title", "options"] and a.begins_with("menu:"):
 		var i := int(a.substr(5))
 		if i != menu_i:
 			menu_i = i
@@ -767,15 +811,24 @@ func _mouse_click() -> void:
 		return
 	if a.begins_with("menu:"):
 		menu_i = int(a.substr(5))
-		_action("right" if MENU[menu_i] in ["diff", "volume", "music", "sens"] else "ok", 0)
+		_action("right" if _vis_menu()[menu_i] in ["diff", "volume", "music", "sens"] else "ok", 0)
 	elif a.begins_with("menuL:") or a.begins_with("menuR:"):
 		# boutons - et + des réglages (menu principal et pause)
 		var mi := int(a.substr(6))
-		if mode == "title":
-			menu_i = mi
+		if mode == "options":
+			menu_i = OPT_IDS.find(MENU[mi])
 		_change_setting(MENU[mi], -1 if a.begins_with("menuL:") else 1)
 	elif a.begins_with("act:"):
 		_action(a.substr(4), 0)
+	elif a.begins_with("pick:"):
+		var pp := a.split(":")
+		var who := int(pp[1])
+		if not ready_p[who]:
+			sel[who][1] = int(pp[2])
+			sfx.play("menu")
+			_make_preview()
+			if net_on:
+				_send_pick()
 	elif a == "resume":
 		paused = false
 		get_tree().paused = false
@@ -884,16 +937,22 @@ func _action(a: String, p: int) -> void:
 				get_tree().paused = false
 		return
 	match mode:
-		"title":
-			var id: String = MENU[menu_i]
+		"title", "options":
+			var vis := _vis_menu()
+			menu_i = clampi(menu_i, 0, vis.size() - 1)
+			var id: String = vis[menu_i]
 			if a == "up":
-				menu_i = (menu_i + MENU.size() - 1) % MENU.size()
+				menu_i = (menu_i + vis.size() - 1) % vis.size()
 				sfx.play("menu")
 			elif a == "down":
-				menu_i = (menu_i + 1) % MENU.size()
+				menu_i = (menu_i + 1) % vis.size()
 				sfx.play("menu")
-			elif id in ["diff", "volume", "music", "sens", "full"] and a in ["left", "right", "ok"]:
+			elif id in SETTING_IDS and a in ["left", "right", "ok"]:
 				_change_setting(id, -1 if a == "left" else 1)
+			elif mode == "options" and (a in ["back", "back_pad", "quit"] or (a == "ok" and id == "back")):
+				_set_mode("title")
+				menu_i = MAIN_IDS.find("options")
+				sfx.play("menu")
 			elif a == "ok":
 				sfx.play("ok")
 				match id:
@@ -907,6 +966,9 @@ func _action(a: String, p: int) -> void:
 						_go_online()
 					"controls":
 						_set_mode("controls")
+					"options":
+						_set_mode("options")
+						menu_i = 0
 					"quit":
 						get_tree().quit()
 		"controls":
@@ -990,9 +1052,10 @@ func _bar(r: Rect2, v: float, ghost: float, col: Color) -> void:
 ## Bouton cliquable.
 func _button(r: Rect2, label: String, action: String, col := Color(1, 0.85, 0.3)) -> void:
 	var over := _hit(r, action)
-	ui.draw_rect(r, Color(0.25, 0.15, 0.08, 0.85) if over else Color(0, 0, 0, 0.6))
-	ui.draw_rect(r, col if over else col.darkened(0.4), false, 1.0)
-	_txt(Vector2(r.position.x, r.position.y + r.size.y * 0.5 + 4), label, 10, col if over else Color(0.85, 0.85, 0.9), HORIZONTAL_ALIGNMENT_CENTER, r.size.x)
+	ui.draw_rect(r.grow(1), Color(0.36, 0.34, 0.37))
+	ui.draw_rect(r, MENU_ORANGE if over else Color(0.02, 0.02, 0.03, 0.92))
+	_bevel(r, Color(1, 1, 1, 0.22), Color(0, 0, 0, 0.6), 1.0)
+	_txt(Vector2(r.position.x, r.position.y + r.size.y * 0.5 + 4), label, 10, Color(0.05, 0.04, 0.03) if over else Color(0.92, 0.92, 0.92), HORIZONTAL_ALIGNMENT_CENTER, r.size.x)
 
 
 func _draw_ui() -> void:
@@ -1003,6 +1066,7 @@ func _draw_ui() -> void:
 	ui.draw_set_transform(Vector2.ZERO, 0.0, Vector2(k, k))
 	match mode:
 		"title": _draw_title(size)
+		"options": _draw_options(size)
 		"controls": _draw_controls(size)
 		"select": _draw_select(size)
 		"online": _draw_online(size)
@@ -1017,7 +1081,7 @@ func _draw_ui() -> void:
 		_button(Rect2(size.x / 2 + 10, size.y * 0.42 + 40, 100, 20), "MENU", "act:back")
 	if paused:
 		ui.draw_rect(Rect2(Vector2.ZERO, size), Color(0, 0, 0, 0.55))
-		_txt(Vector2(0, size.y * 0.42), "PAUSE", 32, Color(1, 0.85, 0.3), HORIZONTAL_ALIGNMENT_CENTER, size.x)
+		_panel(Rect2(size.x / 2 - 130, size.y * 0.42 - 26, 260, 90), "PAUSE")
 		_txt(Vector2(0, size.y * 0.42 + 22), "ECHAP / START : REPRENDRE      RETOUR ARRIERE / SELECT : MENU", 10, Color.WHITE, HORIZONTAL_ALIGNMENT_CENTER, size.x)
 		_button(Rect2(size.x / 2 - 110, size.y * 0.42 + 36, 100, 20), "REPRENDRE", "resume")
 		_button(Rect2(size.x / 2 + 10, size.y * 0.42 + 36, 100, 20), "MENU", "to_title")
@@ -1065,44 +1129,129 @@ func _pm_buttons(r: Rect2, i: int) -> void:
 		_txt(Vector2(b.position.x, b.position.y + s - 3), "-" if side == 0 else "+", 11, Color(0, 0, 0) if over else Color.WHITE, HORIZONTAL_ALIGNMENT_CENTER, s)
 
 
+## Logo : lettres épaisses en italique, métal usé extrudé, sous-titre rouge.
+func _logo(size: Vector2, y: float, fs: int) -> void:
+	# extrusion : couches sombres décalées
+	for j in range(7, 0, -1):
+		var t := float(j) / 7.0
+		_txt_sk(Vector2(j * 0.7, y + j * 0.7), "DEADFRAME", fs, Color(0.16 + 0.1 * (1.0 - t), 0.11, 0.08), size.x, y, false)
+	# métal : base sable, reflets clairs décalés vers le haut
+	_txt_sk(Vector2(0, y), "DEADFRAME", fs, Color(0.62, 0.55, 0.42), size.x, y, true)
+	_txt_sk(Vector2(-0.4, y - 1.0), "DEADFRAME", fs, Color(0.93, 0.9, 0.82, 0.75), size.x, y, false)
+	_txt_sk(Vector2(-0.8, y - 1.8), "DEADFRAME", fs, Color(1, 1, 0.97, 0.35), size.x, y, false)
+	# rayures d'usure sur le logo
+	var rng2 := RandomNumberGenerator.new()
+	rng2.seed = 7
+	for i2 in 18:
+		var px := size.x * 0.5 + rng2.randf_range(-130, 130)
+		var py := y - rng2.randf_range(4, 30)
+		ui.draw_line(Vector2(px, py), Vector2(px + rng2.randf_range(3, 9), py + rng2.randf_range(-1, 1)), Color(0.35, 0.3, 0.25, 0.5), 1.0)
+
+
+## Texte en italique (cisaillé autour de la ligne y0).
+func _txt_sk(pos: Vector2, t: String, sz: int, col: Color, width: float, y0: float, outline: bool) -> void:
+	var sk := 0.32
+	ui.draw_set_transform_matrix(Transform2D(Vector2(1, 0), Vector2(-sk, 1), Vector2(sk * y0 * k, 0)))
+	var fs := maxi(6, int(round(sz * k)))
+	if outline:
+		ui.draw_string_outline(font, pos * k, t, HORIZONTAL_ALIGNMENT_CENTER, width * k, fs, maxi(2, int(k * 1.6)), Color(0, 0, 0, 0.9))
+	ui.draw_string(font, pos * k, t, HORIZONTAL_ALIGNMENT_CENTER, width * k, fs, col)
+	ui.draw_set_transform(Vector2.ZERO, 0.0, Vector2(k, k))
+
+
+## Panneau de menu : cadre gris biseauté sur fond noir.
+func _panel(r: Rect2, title := "") -> void:
+	ui.draw_rect(r.grow(3), Color(0.3, 0.29, 0.31))
+	ui.draw_rect(r.grow(2), Color(0.12, 0.11, 0.12))
+	ui.draw_rect(r, Color(0.02, 0.02, 0.03, 0.94))
+	_bevel(r.grow(1), Color(0.55, 0.53, 0.56), Color(0.08, 0.08, 0.09), 1.0)
+	if title != "":
+		_txt(Vector2(r.position.x + 4, r.position.y - 7), title, 18, Color(0.95, 0.95, 0.95))
+		ui.draw_rect(Rect2(r.position.x + 2, r.position.y - 4, 86, 2), MENU_ORANGE)
+
+
 func _draw_title(size: Vector2) -> void:
-	ui.draw_rect(Rect2(0, 0, size.x, size.y), Color(0.05, 0.02, 0.06, 0.35))
-	var y := 62.0
-	_txt(Vector2(3, y + 3), "DEADFRAME", 46, Color(0.5, 0.1, 0.05), HORIZONTAL_ALIGNMENT_CENTER, size.x)
-	_txt(Vector2(0, y), "DEADFRAME", 46, Color(1, 0.6, 0.15), HORIZONTAL_ALIGNMENT_CENTER, size.x)
-	_txt(Vector2(0, y + 18), "7 MECHAS  //  COMBAT D'ARENE  //  DEMEMBREMENT", 10, Color(0.85, 0.8, 0.9), HORIZONTAL_ALIGNMENT_CENTER, size.x)
-	for i in MENU.size():
-		var id: String = MENU[i]
-		var yy := 104.0 + i * 15.0
-		var r := Rect2(size.x / 2 - 120, yy - 11.5, 240, 15)
+	ui.draw_rect(Rect2(0, 0, size.x, size.y), Color(0.01, 0.01, 0.015, 0.55))
+	_logo(size, 62.0, 46)
+	var names := {"solo": "1 JOUEUR", "versus": "2 JOUEURS", "online": "EN LIGNE", "options": "OPTIONS", "controls": "COMMANDES", "quit": "QUITTER"}
+	var pr := Rect2(size.x / 2 - 90, 100, 180, MAIN_IDS.size() * 21.0 + 6)
+	_panel(pr)
+	menu_i = clampi(menu_i, 0, MAIN_IDS.size() - 1)
+	for i in MAIN_IDS.size():
+		var id: String = MAIN_IDS[i]
+		var r := Rect2(pr.position.x + 4, pr.position.y + 4 + i * 21.0, pr.size.x - 8, 18)
 		_hit(r, "menu:%d" % i)
 		var sel_i := i == menu_i
-		if id in ["diff", "volume", "music", "sens"]:
-			_pm_buttons(r, i)
-		var col := Color(1, 0.85, 0.3) if sel_i else Color(0.8, 0.78, 0.85)
-		if sel_i:
-			ui.draw_rect(r, Color(0.3, 0.15, 0.05, 0.55))
-		_txt(Vector2(0, yy), _menu_label(id), 12 if sel_i else 11, col, HORIZONTAL_ALIGNMENT_CENTER, size.x)
+		ui.draw_rect(r, MENU_ORANGE if sel_i else Color(0.06, 0.06, 0.07))
+		_bevel(r, Color(1, 1, 1, 0.18), Color(0, 0, 0, 0.6), 1.0)
+		_txt(Vector2(r.position.x, r.position.y + 13.5), names[id], 13, Color(0.05, 0.04, 0.03) if sel_i else Color(0.92, 0.92, 0.92), HORIZONTAL_ALIGNMENT_CENTER, r.size.x)
 	_txt(Vector2(size.x - 60, 10), "VERSION " + GAME_VERSION, 8, Color(0.7, 0.65, 0.75), HORIZONTAL_ALIGNMENT_RIGHT, 54)
-	_txt(Vector2(0, size.y - 8), "SOURIS, CLAVIER OU MANETTE   -   F11 : PLEIN ECRAN   -   VOLUME : - / + OU MOLETTE", 9, Color(0.7, 0.65, 0.75), HORIZONTAL_ALIGNMENT_CENTER, size.x)
+
+
+func _vis_menu() -> Array:
+	return OPT_IDS if mode == "options" else MAIN_IDS
+
+
+## Écran OPTIONS : une ligne par réglage, valeur entre deux grosses flèches.
+func _draw_options(size: Vector2) -> void:
+	ui.draw_rect(Rect2(0, 0, size.x, size.y), Color(0.01, 0.01, 0.015, 0.6))
+	var pr := Rect2(size.x / 2 - 150, 52, 300, OPT_IDS.size() * 24.0 + 8)
+	_panel(pr, "OPTIONS")
+	menu_i = clampi(menu_i, 0, OPT_IDS.size() - 1)
+	var labels := {"diff": "DIFFICULTE IA", "volume": "VOLUME", "music": "MUSIQUE", "sens": "VISEE", "full": "PLEIN ECRAN", "back": "RETOUR"}
+	for i in OPT_IDS.size():
+		var id: String = OPT_IDS[i]
+		var r := Rect2(pr.position.x + 4, pr.position.y + 4 + i * 24.0, pr.size.x - 8, 20)
+		_hit(r, "menu:%d" % i)
+		var sel_i := i == menu_i
+		ui.draw_rect(r, MENU_ORANGE if sel_i else Color(0.06, 0.06, 0.07))
+		_bevel(r, Color(1, 1, 1, 0.18), Color(0, 0, 0, 0.6), 1.0)
+		var tc := Color(0.05, 0.04, 0.03) if sel_i else Color(0.92, 0.92, 0.92)
+		if id == "back":
+			_txt(Vector2(r.position.x, r.position.y + 15), labels[id], 12, tc, HORIZONTAL_ALIGNMENT_CENTER, r.size.x)
+			continue
+		_txt(Vector2(r.position.x + 8, r.position.y + 15), labels[id], 11, tc)
+		var val := ""
+		match id:
+			"diff": val = DIFF_NAMES[difficulty]
+			"volume": val = "%d / 10" % volume
+			"music": val = "%d / 10" % music_vol
+			"sens": val = "%d / 10" % sens
+			"full": val = "OUI" if fullscreen else "NON"
+		var mi := MENU.find(id)
+		var ax := r.end.x - 136
+		for side in 2:
+			var b := Rect2(ax if side == 0 else r.end.x - 26, r.position.y + 2, 22, 16)
+			var over := _hit(b, ("menuL:%d" if side == 0 else "menuR:%d") % mi)
+			ui.draw_rect(b, Color(1, 1, 1) if over else Color(0.15, 0.15, 0.17))
+			ui.draw_rect(b, Color(0.5, 0.5, 0.52), false, 1.0)
+			var tri := PackedVector2Array([b.get_center() + Vector2(-4, 0), b.get_center() + Vector2(3, -5), b.get_center() + Vector2(3, 5)]) if side == 0 else PackedVector2Array([b.get_center() + Vector2(4, 0), b.get_center() + Vector2(-3, -5), b.get_center() + Vector2(-3, 5)])
+			ui.draw_colored_polygon(tri, Color(0.05, 0.05, 0.06) if over else Color(1, 0.6, 0.2))
+		_txt(Vector2(ax + 24, r.position.y + 15), val, 11, tc, HORIZONTAL_ALIGNMENT_CENTER, r.end.x - 26 - ax - 24)
+		# jauge pour les réglages numériques
+		if id in ["volume", "music", "sens"]:
+			var vv: int = {"volume": volume, "music": music_vol, "sens": sens}[id]
+			for kk in 10:
+				ui.draw_rect(Rect2(ax + 28 + kk * 8.0, r.position.y + 17, 6, 2), (Color(0.05, 0.04, 0.03) if sel_i else Color(1, 0.6, 0.2)) if kk < vv else Color(0.3, 0.3, 0.32))
+	_txt(Vector2(0, pr.end.y + 14), MAIN_DESC[OPT_IDS[menu_i]], 9, Color(1, 0.75, 0.45), HORIZONTAL_ALIGNMENT_CENTER, size.x)
+	_txt(Vector2(0, size.y - 8), "HAUT/BAS : choisir   GAUCHE/DROITE ou CLIC SUR LES FLECHES : regler   MOLETTE : regler   ECHAP : retour", 8, Color(0.7, 0.65, 0.75), HORIZONTAL_ALIGNMENT_CENTER, size.x)
 
 
 func _draw_controls(size: Vector2) -> void:
-	ui.draw_rect(Rect2(0, 0, size.x, size.y), Color(0.04, 0.02, 0.05, 0.85))
-	_txt(Vector2(0, 26), "COMMANDES", 24, Color(1, 0.6, 0.15), HORIZONTAL_ALIGNMENT_CENTER, size.x)
-	_txt(Vector2(0, 40), "Cliquez sur une action puis appuyez sur une touche ou un bouton de souris (J1). ECHAP : annuler, RETOUR ARRIERE : effacer", 7, Color(0.75, 0.8, 0.9), HORIZONTAL_ALIGNMENT_CENTER, size.x)
-	_button(Rect2(10, 12, 100, 16), "PAR DEFAUT", "binds_reset")
+	_stripes(Rect2(0, 0, size.x, size.y), Color(0.13, 0.12, 0.14, 0.95))
+	_panel(Rect2(8, 32, size.x - 16, 172), "SYSTEME")
+	_button(Rect2(size.x - 214, 8, 100, 14), "PAR DEFAUT", "binds_reset")
 	var cw := (size.x - 20.0) / 3.0
 	for s in 2:
 		var x := 10.0 + s * cw
-		_txt(Vector2(x, 52), ["JOUEUR 1 (clavier + souris)", "JOUEUR 2 (clavier droit)"][s], 10, P_COLORS[s])
+		_txt(Vector2(x, 42), ["JOUEUR 1 (clavier + souris)", "JOUEUR 2 (clavier droit)"][s], 9, P_COLORS[s])
 		for i in PlayerInput.NAMES.size():
-			var r := Rect2(x, 55.0 + i * 8.2, cw - 8.0, 7.9)
+			var r := Rect2(x, 45.0 + i * 8.2, cw - 8.0, 7.9)
 			var id := "bind:%d:%d" % [s, i]
 			var over := _hit(r, id)
 			var waiting: bool = bind_wait.size() == 2 and bind_wait[0] == s and bind_wait[1] == i
 			if waiting or over:
-				ui.draw_rect(r, Color(1, 0.85, 0.3, 0.25) if waiting else Color(1, 1, 1, 0.08))
+				ui.draw_rect(r, MENU_ORANGE if over and not waiting else Color(1, 0.85, 0.3, 0.3))
 			var keys := []
 			for k in PlayerInput.SCHEMES[s][i]:
 				keys.append(PlayerInput.key_label(k))
@@ -1111,15 +1260,20 @@ func _draw_controls(size: Vector2) -> void:
 				kt = "SOURIS" if (s == 0 and i >= 10 and i <= 13) else "-"
 			if waiting:
 				kt = "TOUCHE ?" if int(mode_t * 3) % 2 == 0 else ""
-			_txt(Vector2(r.position.x + 2, r.position.y + 6.5), PlayerInput.NAMES[i], 6, Color(0.8, 0.8, 0.85))
-			_txt(Vector2(r.position.x + 62, r.position.y + 6.5), kt, 6, Color(1, 0.85, 0.3) if (waiting or over) else Color.WHITE)
-	_txt(Vector2(10, 213), "Une action peut avoir une touche ET un bouton de souris : la nouvelle touche remplace l'ancienne touche.", 6, Color(0.75, 0.8, 0.9))
+			var tcol := Color(0.05, 0.04, 0.03) if over and not waiting else Color(0.92, 0.92, 0.92)
+			_txt(Vector2(r.position.x + 2, r.position.y + 6.5), PlayerInput.NAMES[i], 6, tcol)
+			# touche dans une petite pastille claire, façon icône de bouton
+			var kw := minf(6.0 + kt.length() * 3.4, cw - 72.0)
+			var kr := Rect2(r.position.x + 62, r.position.y + 0.6, kw, 6.8)
+			ui.draw_rect(kr, Color(0.85, 0.85, 0.82) if not waiting else Color(1, 0.85, 0.3))
+			_txt(Vector2(kr.position.x + 1, r.position.y + 6.3), kt, 6, Color(0.05, 0.05, 0.06), HORIZONTAL_ALIGNMENT_CENTER, kw - 2)
+	_txt(Vector2(0, 213), "Clic sur une action, puis touche ou bouton de souris (J1). ECHAP : annuler. RETOUR ARRIERE : effacer.", 6, Color(0.75, 0.8, 0.9), HORIZONTAL_ALIGNMENT_CENTER, size.x)
 	var cols := [["", ""], ["", ""],
 		["MANETTE", "STICK G   deplacement\nSTICK D   visee\nA         saut (maintenir : boost)\nLB        dash\nB         parade (maintenir : garde)\nL3        glissade\nX         coup leger\nY         coup lourd (maintenir : charge)\nX + Y     projection\nR3        verrouiller\nRT        tir\nCROIX H   recharger\nLT        arme 2\nRB        special\nSTART     pause"]]
 	for i in range(2, 3):
 		var x := 10.0 + i * (size.x - 20.0) / 3.0
-		_txt(Vector2(x, 52), cols[i][0], 10, P_COLORS[i % 2] if i < 2 else Color(0.7, 1, 0.5))
-		var ly := 62.0
+		_txt(Vector2(x, 42), cols[i][0], 9, P_COLORS[i % 2] if i < 2 else Color(0.7, 1, 0.5))
+		var ly := 52.0
 		for line in str(cols[i][1]).split("\n"):
 			_txt(Vector2(x, ly), line, 6, Color(0.9, 0.9, 0.95))
 			ly += 7.4
@@ -1130,13 +1284,56 @@ func _draw_controls(size: Vector2) -> void:
 		"VERROUILLAGE (3 s, recharge 10 s) : la camera suit l'ennemi. Sinon visee libre. Lourd en l'air = ecrasement. Glissade : sous les tirs."]
 	for i in tips.size():
 		_txt(Vector2(0, 222 + i * 8.5), tips[i], 6, Color(1, 0.85, 0.4), HORIZONTAL_ALIGNMENT_CENTER, size.x)
-	_button(Rect2(size.x - 110, 12, 100, 16), "RETOUR", "act:back")
+	_button(Rect2(size.x - 110, 8, 100, 14), "RETOUR", "act:back")
+
+
+## Écran de choix façon hangar : liste des mechas en boutons encadrés,
+## fenêtre de prévisualisation sur fond noir, fiche technique dessous.
+func _hangar_frame(p: int, size: Vector2) -> Rect2:
+	var fw := minf(128.0, size.x * 0.5 - 112.0)
+	var fx := 104.0 if p == 0 else size.x - 104.0 - fw
+	return Rect2(fx, 30, fw, 128)
+
+
+func _hangar_list_x(p: int, size: Vector2) -> float:
+	return 6.0 if p == 0 else size.x - 6.0 - 94.0
+
+
+## Rayures diagonales dans un rectangle (fond de tôle striée).
+func _stripes(r: Rect2, col: Color) -> void:
+	ui.draw_rect(r, Color(0.07, 0.065, 0.075, 0.94))
+	var step := 12.0
+	var c := -r.size.y
+	while c < r.size.x:
+		var a := Vector2(r.position.x + maxf(c, 0.0), r.position.y + maxf(-c, 0.0))
+		var lb := minf(r.size.x - maxf(c, 0.0), r.size.y - maxf(-c, 0.0))
+		if lb > 0.0:
+			ui.draw_line(a, a + Vector2(lb, lb), col, 3.0)
+		c += step
+
+
+func _bevel(r: Rect2, light: Color, dark: Color, w := 2.0) -> void:
+	ui.draw_rect(Rect2(r.position, Vector2(r.size.x, w)), light)
+	ui.draw_rect(Rect2(r.position, Vector2(w, r.size.y)), light)
+	ui.draw_rect(Rect2(r.position + Vector2(0, r.size.y - w), Vector2(r.size.x, w)), dark)
+	ui.draw_rect(Rect2(r.position + Vector2(r.size.x - w, 0), Vector2(w, r.size.y)), dark)
 
 
 func _draw_select(size: Vector2) -> void:
-	_txt(Vector2(0, 20), "CHOIX DU MECHA", 20, Color(1, 0.6, 0.15), HORIZONTAL_ALIGNMENT_CENTER, size.x)
+	hangar_size = size
+	var f0 := _hangar_frame(0, size)
+	var f1 := _hangar_frame(1, size)
+	var sc := Color(0.13, 0.12, 0.14, 0.95)
+	# fond strié partout sauf dans les deux fenêtres (la 3D s'y voit)
+	_stripes(Rect2(0, 0, size.x, f0.position.y), sc)
+	_stripes(Rect2(0, f0.end.y, size.x, size.y - f0.end.y), sc)
+	_stripes(Rect2(0, f0.position.y, f0.position.x, f0.size.y), sc)
+	_stripes(Rect2(f0.end.x, f0.position.y, f1.position.x - f0.end.x, f0.size.y), sc)
+	_stripes(Rect2(f1.end.x, f0.position.y, size.x - f1.end.x, f0.size.y), sc)
+	# titre
+	_txt(Vector2(0, 21), "HANGAR", 20, Color(0.95, 0.95, 0.95), HORIZONTAL_ALIGNMENT_CENTER, size.x)
+	ui.draw_rect(Rect2(size.x / 2 - 46, 25, 92, 2), Color(1, 0.45, 0.1))
 	for p in 2:
-		var x := 8.0 if p == 0 else size.x - 160.0
 		var s: Array = sel[p] if (p == 0 or versus) else ai_pick
 		var cn: String = MechData.CLASSES[s[1]]
 		var d: Dictionary = MechData.make(MechData.frame_of(cn), cn)
@@ -1146,47 +1343,90 @@ func _draw_select(size: Vector2) -> void:
 		if net_on:
 			label = ("VOUS" if p == net_me else "ADVERSAIRE") + (" (HOTE)" if p == 0 else "")
 			human = p == net_me
-		ui.draw_rect(Rect2(x - 4, 28, 160, 214), Color(0, 0, 0, 0.62))
-		ui.draw_rect(Rect2(x - 4, 28, 160, 2), col)
-		_txt(Vector2(x, 40), label, 9, col)
-		if p == (net_me if net_on else 0):
-			# flèches cliquables pour le joueur 1 (en ligne : pour soi)
-			_hit(Rect2(x - 4, 44, 76, 22), "act:left")
-			_hit(Rect2(x + 76, 44, 80, 22), "act:right")
-			var r := Rect2(x - 4, 44, 160, 22)
-			if r.has_point(mouse_v):
-				ui.draw_rect(r, Color(1, 1, 1, 0.08))
-		_txt(Vector2(x, 62), ("< %s >" if human else "%s") % d.class_title, 18, d.glow)
-		_txt(Vector2(x, 74), str(d.style), 8, Color(0.85, 0.85, 0.9))
-		_txt(Vector2(x, 86), d.arms, 8, Color(1, 0.8, 0.5))
-		var by := 98.0
-		for kk in d.bars:
-			_txt(Vector2(x, by + 6), kk, 8, Color(0.8, 0.8, 0.85))
-			for b in 5:
-				ui.draw_rect(Rect2(x + 54 + b * 18, by, 15, 6), col if b < d.bars[kk] else Color(0.25, 0.22, 0.28))
-			by += 10.0
-		var dy := by + 8.0
-		for line in str(d.desc).split("\n"):
-			_txt(Vector2(x, dy), line, 8, Color(0.85, 0.85, 0.9))
-			dy += 9.0
-		if str(d.get("secondary_name", "")) != "":
-			_txt(Vector2(x, dy + 3), "ARME 2 : " + str(d.secondary_name), 9, Color(1, 0.8, 0.5))
-			dy += 10.0
-		_txt(Vector2(x, dy + 5), "SPECIAL : " + d.special_name, 9, d.glow)
-		dy += 14.0
-		for line in str(d.special_desc).split("\n"):
-			_txt(Vector2(x, dy + 4), line, 8, Color(0.75, 0.9, 0.75))
-			dy += 9.0
+		var mine := (p == net_me) if net_on else (p == 0 or versus)
+		# liste des mechas : boutons encadrés, sélection en orange
+		var lx := _hangar_list_x(p, size)
+		_txt(Vector2(lx, 38), label, 8, col)
+		for ci in MechData.CLASSES.size():
+			var cd: Dictionary = MechData.make(MechData.frame_of(MechData.CLASSES[ci]), MechData.CLASSES[ci])
+			var r := Rect2(lx, 42 + ci * 16.5, 94, 14)
+			var on: bool = ci == s[1]
+			ui.draw_rect(r.grow(1), Color(0.35, 0.33, 0.36))
+			ui.draw_rect(r, Color(1, 0.45, 0.08) if on else Color(0.02, 0.02, 0.03))
+			_bevel(r, Color(1, 1, 1, 0.25), Color(0, 0, 0, 0.6), 1.0)
+			if mine and not ready_p[p]:
+				_hit(r, "pick:%d:%d" % [p, ci])
+				if r.has_point(mouse_v) and not on:
+					ui.draw_rect(r, Color(1, 1, 1, 0.1))
+			var tc := Color(0.05, 0.04, 0.03) if on else (Color(0.92, 0.92, 0.92) if human or on else Color(0.5, 0.5, 0.52))
+			_txt(Vector2(r.position.x + 4, r.position.y + 10.5), str(cd.class_title), 9, tc)
+		# fenêtre de prévisualisation
+		var fr := _hangar_frame(p, size)
+		ui.draw_rect(fr.grow(3), Color(0.32, 0.3, 0.33), false, 3.0)
+		_bevel(fr.grow(1), Color(0.6, 0.58, 0.6), Color(0.1, 0.1, 0.12), 1.0)
+		_txt(Vector2(fr.position.x + 4, fr.position.y + 10), "%s  N.%s" % [d.class_title, MechModel.SERIALS.get(cn, "00")], 8, d.glow)
 		if ready_p[p]:
-			_txt(Vector2(x, 238), "PRET !", 12, Color(0.5, 1, 0.4))
-	_button(Rect2(size.x / 2 - 55, size.y - 44, 110, 18), "PRET !" if net_on else "COMBATTRE", "act:ok_all" if versus and not net_on else "act:ok", Color(0.6, 1, 0.4))
+			ui.draw_rect(Rect2(fr.position.x, fr.end.y - 16, fr.size.x, 16), Color(0, 0, 0, 0.7))
+			_txt(Vector2(fr.position.x, fr.end.y - 4), "PRET !", 12, Color(0.5, 1, 0.4), HORIZONTAL_ALIGNMENT_CENTER, fr.size.x)
+		# fiche technique sous la liste et la fenêtre
+		var x := lx if p == 0 else fr.position.x
+		var y := 166.0
+		var ww := fr.end.x - lx if p == 0 else (lx + 94.0) - fr.position.x
+		ui.draw_rect(Rect2(x, y - 4, ww, 66), Color(0, 0, 0, 0.6))
+		ui.draw_rect(Rect2(x, y - 4, ww, 1), col)
+		_txt(Vector2(x + 3, y + 5), str(d.style), 7, Color(0.85, 0.85, 0.9))
+		_txt(Vector2(x + 3, y + 14), str(d.arms), 7, Color(1, 0.8, 0.5))
+		var keys: Array = d.bars.keys()
+		for bi in keys.size():
+			var bx := x + 3 + (bi % 2) * (ww * 0.5)
+			var byy := y + 19 + (bi / 2) * 9
+			_txt(Vector2(bx, byy + 6), str(keys[bi]), 7, Color(0.75, 0.75, 0.8))
+			for b in 5:
+				ui.draw_rect(Rect2(bx + 42 + b * 11, byy + 1, 9, 5), col if b < d.bars[keys[bi]] else Color(0.25, 0.22, 0.28))
+		if str(d.get("secondary_name", "")) != "":
+			_txt(Vector2(x + 3, y + 46), "ARME 2 : " + str(d.secondary_name), 7, Color(1, 0.8, 0.5))
+		_txt(Vector2(x + 3, y + 55), "SPECIALE : " + str(d.special_name), 7, d.glow)
+	_button(Rect2(size.x / 2 - 55, size.y - 36, 110, 16), "PRET !" if net_on else "COMBATTRE", "act:ok_all" if versus and not net_on else "act:ok", Color(0.6, 1, 0.4))
 	if net_on:
 		var wait := "EN ATTENTE DE L'ADVERSAIRE..." if ready_p[net_me] and not ready_p[1 - net_me] else ("L'ADVERSAIRE EST PRET" if ready_p[1 - net_me] else "")
-		_txt(Vector2(0, size.y - 50), wait, 9, Color(0.6, 1, 0.5), HORIZONTAL_ALIGNMENT_CENTER, size.x)
-		_txt(Vector2(0, 30), "PING %d ms" % int(net.rtt * 1000.0), 8, Color(0.7, 0.8, 0.9), HORIZONTAL_ALIGNMENT_CENTER, size.x)
-	_button(Rect2(size.x / 2 - 40, size.y - 23, 80, 13), "RETOUR", "act:back")
-	var hint := "J1 : Q/D ou Z/S pour changer, ESPACE    J2 : FLECHES + ENTREE" if versus else "CLIC SUR < > OU FLECHES / MOLETTE : CHANGER DE MECHA"
-	_txt(Vector2(0, size.y - 2), hint, 7, Color(0.8, 0.75, 0.85), HORIZONTAL_ALIGNMENT_CENTER, size.x)
+		_txt(Vector2(0, size.y - 40), wait, 8, Color(0.6, 1, 0.5), HORIZONTAL_ALIGNMENT_CENTER, size.x)
+		_txt(Vector2(size.x - 80, 12), "PING %d ms" % int(net.rtt * 1000.0), 7, Color(0.7, 0.8, 0.9), HORIZONTAL_ALIGNMENT_CENTER, 80)
+	_button(Rect2(6, 6, 56, 13), "RETOUR", "act:back")
+	var hint := "J1 : Q/D ou Z/S, ESPACE    J2 : FLECHES + ENTREE" if versus else "CLIC SUR UN MECHA OU FLECHES / MOLETTE"
+	_txt(Vector2(0, size.y - 6), hint, 7, Color(0.8, 0.75, 0.85), HORIZONTAL_ALIGNMENT_CENTER, size.x)
+
+
+## Place les mechas du hangar dans leurs fenêtres et les fait tourner.
+func _hangar_cam(cam: Camera3D, delta: float) -> void:
+	cam.global_position = Vector3(0, 44.0, 14.0)
+	cam.look_at(Vector3(0, 43.0, 0))
+	cam.fov = 50.0
+	if hangar_bg == null:
+		hangar_bg = Node3D.new()
+		world.add_child(hangar_bg)
+		var wall := PS1.material(Color(0.06, 0.06, 0.07), "joint")
+		PS1.part(hangar_bg, "box", Vector3(40, 20, 0.5), Vector3(0, 44, -6), wall)
+		# plateaux tournants sous les mechas
+		for x in 2:
+			var disc := PS1.part(hangar_bg, "cyl", Vector3(1.8, 0.2, 0), Vector3.ZERO, PS1.material(Color(0.3, 0.29, 0.31), "plate"))
+			PS1.part(disc, "box", Vector3(3.0, 0.22, 0.12), Vector3.ZERO, PS1.material(Color(1.0, 0.6, 0.15), "hazard", 0.6))
+			hangar_discs.append(disc)
+	hangar_bg.visible = true
+	if mechs.size() < 2 or hangar_size == Vector2.ZERO:
+		return
+	hangar_spin += delta * 0.6
+	for p in 2:
+		var fr := _hangar_frame(p, hangar_size)
+		var vp := (fr.get_center() + Vector2(0, 6)) * k / SHRINK
+		var at := cam.project_position(vp, 14.0)
+		var m := mechs[p]
+		m.global_position = at - Vector3.UP * 2.3
+		if p < hangar_discs.size():
+			hangar_discs[p].global_position = m.global_position - Vector3.UP * 0.1
+			hangar_discs[p].rotation.y = -hangar_spin
+		m.velocity = Vector3.ZERO
+		var a := hangar_spin + (PI * 0.25 if p == 0 else -PI * 0.25)
+		m.look_dir = Vector3(sin(a), 0, cos(a))
 
 
 const PART_COLOR_OK := Color(0.35, 0.9, 0.35)
@@ -1268,101 +1508,7 @@ func _draw_hud(size: Vector2) -> void:
 				ui.draw_rect(Rect2(x0 + randf() * w, yy, randf_range(4, 40), 1), Color(1, 1, 1, randf_range(0.05, 0.3) * strength))
 			if randf() < 0.15 * strength:
 				ui.draw_rect(Rect2(x0, randf() * size.y, w, randf_range(2, 10)), Color(0.6, 0.9, 1, 0.15))
-		# Marqueur discret de l'ennemi (pas de verrouillage : il faut viser soi-même)
-		if is_instance_valid(e) and not e.dead and not m.radar_down() and not cam.is_position_behind(e.hurt_center()):
-			var sp := cam.unproject_position(e.hurt_center() + Vector3.UP * 2.2) * SHRINK / k + Vector2(x0, 0)
-			if sp.x > x0 and sp.x < x0 + w:
-				ui.draw_colored_polygon(PackedVector2Array([sp + Vector2(-3, -4), sp + Vector2(3, -4), sp + Vector2(0, 0)]), Color(1, 0.3, 0.2, 0.8))
-		# Viseur au centre
-		var c := Vector2(x0 + w * 0.5, size.y * 0.5)
-		var on := m.aim_on_target()
-		var rc := Color(1, 0.2, 0.15) if on else Color(1, 1, 1, 0.85)
-		var gap: float = 3.0 + v.kick * 6.0 + (2.0 if m.radar_down() else 0.0)
-		if m.radar_down():
-			c += Vector2(randf_range(-2, 2), randf_range(-2, 2))
-		for dv in [Vector2(1, 0), Vector2(-1, 0), Vector2(0, 1), Vector2(0, -1)]:
-			ui.draw_line(c + dv * gap, c + dv * (gap + 5.0), Color(0, 0, 0, 0.7), 2.0)
-			ui.draw_line(c + dv * gap, c + dv * (gap + 5.0), rc, 1.0)
-		ui.draw_rect(Rect2(c - Vector2(0.5, 0.5), Vector2(1, 1)), rc)
-		if on:
-			ui.draw_arc(c, gap + 7.0, 0, TAU, 16, rc, 1.0)
-		# Nom, manches gagnées, schémas des pièces (le sien et celui de l'ennemi)
-		var who := "J%d" % (i + 1) if (versus or i == 0) else "IA"
-		if net_on:
-			who = "VOUS" if i == net_me else "ADVERSAIRE"
-		var nx := x0 + (20.0 if n > 1 and vi == 1 else 6.0)
-		_txt(Vector2(nx, 13), "%s %s" % [who, m.data.name], 10, col)
-		for kk in WINS_NEEDED:
-			ui.draw_rect(Rect2(nx + 1 + kk * 9, 17, 7, 7), Color(1, 0.85, 0.3) if wins[i] > kk else Color(0.15, 0.12, 0.18))
-		_draw_parts(m, Vector2(x0 + 8, 36), 2.0, "VOUS", col)
-		# Pas d'état de l'ennemi à l'écran : on juge ses dégâts à l'œil (pièces arrachées, fuites)
-		# Bas : dash, parade, boost, munitions, énergie, spéciale
-		var by := size.y - 24.0
-		# Jauge d'énergie unique : dash, propulseurs, parade, spéciale
-		var emax: float = MechData.ENERGY.max
-		var ec: Color = m.data.glow
-		var elabel := "EN"
-		if m.en_lock > 0.0:
-			ec = Color(1, 0.2, 0.15) if int(mode_t * 8) % 2 == 0 else Color(0.5, 0.1, 0.1)
-			elabel = "EN VIDE"
-		elif m.dash_lock > 0.0:
-			ec = Color(0.5, 0.1, 0.1)
-		elif m.en < m.dash_cost():
-			ec = Color(1, 0.6, 0.2)
-		_txt(Vector2(x0 + 6, by - 2), elabel, 8, ec)
-		_bar(Rect2(x0 + 52, by - 8, w * 0.32, 5), m.en / emax, m.en / emax, ec)
-		# repère : coût d'un dash
-		var dx := x0 + 52 + w * 0.32 * m.dash_cost() / emax
-		ui.draw_rect(Rect2(dx, by - 9, 1, 7), Color(1, 1, 1, 0.6))
-		var pc := Color(0.9, 0.95, 1) if m.parry_cd <= 0.0 else Color(0.35, 0.35, 0.4)
-		if m.state == "parry":
-			pc = Color(1, 1, 0.4)
-		_txt(Vector2(x0 + 6, by - 14), "GARDE" if m.guarding else "PARADE", 8, pc)
-		if m.state == "heavy" and m.heavy_charging:
-			var cc: Color = Color(1, 1, 1) if m.heavy_charge >= 1.0 and int(mode_t * 10) % 2 == 0 else m.data.glow
-			_txt(Vector2(x0 + w * 0.5 - 40, size.y * 0.5 + 34), "CHARGE", 7, cc, HORIZONTAL_ALIGNMENT_CENTER, 80)
-			_bar(Rect2(x0 + w * 0.5 - 20, size.y * 0.5 + 37, 40, 3), m.heavy_charge, m.heavy_charge, cc)
-		if m.riposte_t > 0.0:
-			_txt(Vector2(x0 + 42, by - 14), "RIPOSTE !", 8, Color(1, 0.85, 0.3))
-		if m.locked:
-			_txt(Vector2(x0 + w * 0.5 - 40, size.y * 0.5 + 24), "VERROUILLE %.1f" % maxf(m.lock_t, 0.0), 7, Color(1, 0.35, 0.25), HORIZONTAL_ALIGNMENT_CENTER, 80)
-		elif m.lock_cd > 0.0:
-			_txt(Vector2(x0 + w * 0.5 - 40, size.y * 0.5 + 24), "VERROU : %d s" % ceili(m.lock_cd), 7, Color(0.6, 0.6, 0.65), HORIZONTAL_ALIGNMENT_CENTER, 80)
-		if m.lost.has("arm_r"):
-			_txt(Vector2(x0 + 6, by + 10), "LAME SECONDAIRE (TIR)", 8, Color(1, 0.7, 0.4))
-		elif m.cls == "vanguard":
-			_txt(Vector2(x0 + 6, by + 10), "BOUCLIER (TIR) : PARER", 8, Color(0.85, 0.85, 0.9) if not m.blocking else m.data.glow)
-		elif m.reload_t > 0.0:
-			var rr: float = 1.0 - m.reload_t / m.data.reload
-			var rcol := Color(1, 0.4, 0.3) if int(mode_t * 5) % 2 == 0 else Color(1, 0.85, 0.4)
-			_txt(Vector2(x0 + 6, by + 10), "BROUILLE" if m.jam_t > 0.0 else "RECHARGE", 8, rcol)
-			_bar(Rect2(x0 + 52, by + 4, w * 0.25, 4), rr, rr, Color(1, 0.6, 0.2))
-		else:
-			_txt(Vector2(x0 + 6, by + 10), "CHARGEUR", 8, Color(0.85, 0.85, 0.9))
-			var mag: int = m.data.mag
-			var pw := clampf(w * 0.3 / mag, 2.0, 9.0)
-			for kk in mag:
-				ui.draw_rect(Rect2(x0 + 52 + kk * (pw + 1.0), by + 3, pw, 7), m.data.glow if kk < m.ammo else Color(0.2, 0.2, 0.25))
-		var gy := by - 26.0
-		if m.id == "therm":
-			var hc := Color(1, 0.3, 0.05) if m.heat >= 60.0 else Color(1, 0.7, 0.2)
-			_txt(Vector2(x0 + 6, gy), "CHALEUR", 8, Color(0.85, 0.85, 0.9))
-			_bar(Rect2(x0 + 52, gy - 5, w * 0.25, 4), m.heat / 100.0, m.heat / 100.0, hc)
-			gy -= 11.0
-		var sp_ready := m.special_cd <= 0.0 and m.jam_t <= 0.0
-		var sx := x0 + w - 6 - 76
-		if str(m.data.get("secondary_name", "")) != "":
-			# Arme secondaire de classe, au-dessus de la spéciale
-			var s2_ready := m.sec_cd <= 0.0 and m.jam_t <= 0.0
-			var s2c := Color(1, 0.8, 0.5) if s2_ready else Color(0.5, 0.5, 0.55)
-			ui.draw_rect(Rect2(sx, by - 24, 76, 12), Color(0, 0, 0, 0.6))
-			ui.draw_rect(Rect2(sx, by - 14, 76 * (1.0 - m.sec_cd / m.data.secondary_cd), 2), Color(1, 0.7, 0.3))
-			_txt(Vector2(sx + 3, by - 16), str(m.data.secondary_name), 7, s2c)
-		ui.draw_rect(Rect2(sx, by - 10, 76, 22), Color(0, 0, 0, 0.6))
-		ui.draw_rect(Rect2(sx, by + 9, 76 * (1.0 - m.special_cd / m.data.special_cd), 3), m.data.glow)
-		_txt(Vector2(sx + 3, by), str(m.data.special_name), 8, m.data.glow if sp_ready else Color(0.5, 0.5, 0.55))
-		var sp_txt := "PRET !" if sp_ready else ("BROUILLE" if m.jam_t > 0.0 else "%.1f" % m.special_cd)
-		_txt(Vector2(sx + 3, by + 8), sp_txt, 8, Color.WHITE if sp_ready else Color(0.6, 0.6, 0.6))
+		_cockpit(m, e, v, cam, x0, w, size, vi, n, i)
 		# Statut ou dernier démembrement
 		var st := ""
 		var ev: Array = events[i]
@@ -1390,13 +1536,13 @@ func _draw_hud(size: Vector2) -> void:
 			var blink := Color(1, 0.5, 0.2) if int(mode_t * 6) % 2 == 0 else Color(1, 1, 0.5)
 			var lines := st.split("\n")
 			for li in lines.size():
-				_txt(Vector2(x0, size.y - 66 + li * 11), lines[li], 10, blink, HORIZONTAL_ALIGNMENT_CENTER, w)
+				_txt(Vector2(x0, size.y - 52 + li * 11), lines[li], 10, blink, HORIZONTAL_ALIGNMENT_CENTER, w)
 	if n > 1:
 		ui.draw_rect(Rect2(size.x / 2 - 1, 0, 2, size.y), Color(0, 0, 0))
 	# Chrono
 	# (plus de chrono : pas de limite de temps)
 	if net_on:
-		_txt(Vector2(size.x / 2 - 40, 26), "PING %d ms  DELAI %d" % [int(net.rtt * 1000.0), net_delay], 7, Color(0.7, 0.8, 0.9), HORIZONTAL_ALIGNMENT_CENTER, 80)
+		_txt(Vector2(size.x / 2 - 40, 30), "PING %d ms  DELAI %d" % [int(net.rtt * 1000.0), net_delay], 7, Color(0.7, 0.8, 0.9), HORIZONTAL_ALIGNMENT_CENTER, 80)
 		if stall_t > 0.25:
 			_txt(Vector2(0, size.y * 0.3), "ATTENTE DE L'ADVERSAIRE...", 12, Color(1, 0.85, 0.4), HORIZONTAL_ALIGNMENT_CENTER, size.x)
 		if quit_ask > 0.0:
@@ -1404,6 +1550,212 @@ func _draw_hud(size: Vector2) -> void:
 		if net.desync_tick >= 0:
 			_txt(Vector2(0, 40), "DESYNCHRONISATION DETECTEE (image %d)" % net.desync_tick, 8, Color(1, 0.3, 0.3), HORIZONTAL_ALIGNMENT_CENTER, size.x)
 
+
+const MENU_ORANGE := Color(1.0, 0.45, 0.08)
+const HUD_COLS := [Color(1.0, 0.58, 0.18), Color(0.4, 1.0, 0.45)]
+
+
+## HUD cockpit monochrome (phosphore ambre pour J1, vert pour J2) :
+## compteur de vitesse, jauge d'énergie verticale, bande de cap, cadre de visée,
+## radar, panneau d'armes, schéma du châssis, alerte de dégâts.
+func _cockpit(m: Mech, e: Mech, v: Dictionary, cam: Camera3D, x0: float, w: float, size: Vector2, vi: int, n: int, i: int) -> void:
+	var hc: Color = HUD_COLS[i]
+	var dim := Color(hc.r, hc.g, hc.b, 0.4)
+	var red := Color(1, 0.22, 0.15)
+	var blink := int(mode_t * 6) % 2 == 0
+	var H := size.y
+	var cx := x0 + w * 0.5
+	var cy := H * 0.5
+	var sh := Color(0, 0, 0, 0.55)
+	# --- zone de visée (invisible, sert à placer la flèche hors écran)
+	var fw := minf(w * 0.4, 180.0)
+	var fh := H * 0.36
+	# --- ennemi : crochets de cible, verrouillage, distance, flèche hors écran
+	if is_instance_valid(e) and not e.dead and not m.radar_down():
+		var dist := m.global_position.distance_to(e.global_position)
+		var behind := cam.is_position_behind(e.hurt_center())
+		var sp := cam.unproject_position(e.hurt_center()) * SHRINK / k + Vector2(x0, 0)
+		if not behind and sp.x > x0 and sp.x < x0 + w and sp.y > 0 and sp.y < H:
+			var bs := clampf(260.0 / maxf(dist, 3.0), 7.0, 40.0)
+			var bc := red if m.locked else hc
+			for cn in [Vector2(-1, -1), Vector2(1, -1), Vector2(-1, 1), Vector2(1, 1)]:
+				var q: Vector2 = sp + cn * bs
+				ui.draw_line(q, q - Vector2(cn.x * bs * 0.45, 0), bc, 1.0)
+				ui.draw_line(q, q - Vector2(0, cn.y * bs * 0.45), bc, 1.0)
+			_txt(Vector2(sp.x + bs + 3, sp.y + bs), "%d" % int(dist), 7, bc)
+			if m.locked:
+				_txt(Vector2(sp.x - 20, sp.y - bs - 3), "LOCK", 7, red if blink else hc, HORIZONTAL_ALIGNMENT_CENTER, 40)
+		else:
+			# flèche au bord du cadre vers l'ennemi
+			var to := e.global_position - m.global_position
+			var ang := atan2(to.x, to.z) - m.aim_yaw
+			var dv := Vector2(-sin(ang), -cos(ang))
+			var ap := Vector2(cx, cy) + dv * Vector2(fw * 0.5 + 8, fh * 0.5 + 8)
+			var perp := Vector2(-dv.y, dv.x)
+			ui.draw_colored_polygon(PackedVector2Array([ap + dv * 6, ap - dv * 3 + perp * 4, ap - dv * 3 - perp * 4]), hc)
+	# --- viseur central
+	var c := Vector2(cx, cy)
+	var on := m.aim_on_target()
+	var rc := red if on else hc
+	var gap: float = 4.0 + v.kick * 6.0 + (2.0 if m.radar_down() else 0.0)
+	if m.radar_down():
+		c += Vector2(randf_range(-2, 2), randf_range(-2, 2))
+	for dv2 in [Vector2(1, 0), Vector2(-1, 0), Vector2(0, 1)]:
+		ui.draw_line(c + dv2 * gap, c + dv2 * (gap + 6.0), sh, 3.0)
+		ui.draw_line(c + dv2 * gap, c + dv2 * (gap + 6.0), rc, 1.0)
+	ui.draw_rect(Rect2(c - Vector2(0.5, 0.5), Vector2(1, 1)), rc)
+	if on:
+		ui.draw_arc(c, gap + 8.0, PI * 1.1, PI * 1.9, 8, rc, 1.0)
+		ui.draw_arc(c, gap + 8.0, PI * 0.1, PI * 0.9, 8, rc, 1.0)
+	if m.locked:
+		_txt(Vector2(cx - 40, cy + 22), "VERROU %.1f" % maxf(m.lock_t, 0.0), 7, red, HORIZONTAL_ALIGNMENT_CENTER, 80)
+	elif m.lock_cd > 0.0:
+		_txt(Vector2(cx - 40, cy + 22), "VERROU %d s" % ceili(m.lock_cd), 7, dim, HORIZONTAL_ALIGNMENT_CENTER, 80)
+	if m.state == "heavy" and m.heavy_charging:
+		var cc: Color = Color(1, 1, 1) if m.heavy_charge >= 1.0 and blink else hc
+		_txt(Vector2(cx - 40, cy + 32), "CHARGE", 7, cc, HORIZONTAL_ALIGNMENT_CENTER, 80)
+		_bar(Rect2(cx - 20, cy + 35, 40, 3), m.heavy_charge, m.heavy_charge, cc)
+	# --- bande de cap (haut)
+	var tw := minf(w * 0.4, 150.0)
+	var ty := 8.0
+	var hd := fposmod(rad_to_deg(-m.aim_yaw) + 180.0, 360.0)
+	ui.draw_rect(Rect2(cx - tw / 2, ty - 2, tw, 12), Color(0, 0, 0, 0.35))
+	for deg in range(-90, 91, 5):
+		var hh := hd + deg
+		var snap := roundf(hh / 15.0) * 15.0
+		if absf(hh - snap) > 2.5:
+			continue
+		var xx := cx + (snap - hd) / 90.0 * tw * 0.5
+		if xx < cx - tw / 2 or xx > cx + tw / 2:
+			continue
+		var di := int(fposmod(snap, 360.0))
+		var letter: String = {0: "N", 90: "E", 180: "S", 270: "W"}.get(di, "")
+		if letter != "":
+			_txt(Vector2(xx - 5, ty + 9), letter, 8, hc, HORIZONTAL_ALIGNMENT_CENTER, 10)
+		else:
+			ui.draw_line(Vector2(xx, ty), Vector2(xx, ty + (4 if di % 45 == 0 else 2)), hc, 1.0)
+	ui.draw_colored_polygon(PackedVector2Array([Vector2(cx, ty + 12), Vector2(cx - 3, ty + 16), Vector2(cx + 3, ty + 16)]), hc)
+	# --- compteur de vitesse (gros chiffres) + identité
+	var kmh := int(Vector3(m.velocity.x, 0, m.velocity.z).length() * 3.6)
+	var lx := x0 + 16.0
+	_txt(Vector2(lx, 26), "%03d" % kmh, 24, hc)
+	_txt(Vector2(lx + 54, 15), "KM/H", 7, dim)
+	var who := "J%d" % (i + 1) if (versus or i == 0) else "IA"
+	if net_on:
+		who = "VOUS" if i == net_me else "ADV."
+	_txt(Vector2(lx + 54, 25), "%s %s" % [who, m.data.name], 7, hc)
+	for kk in WINS_NEEDED:
+		ui.draw_rect(Rect2(lx + 54 + kk * 8, 28, 6, 4), hc if wins[i] > kk else Color(hc.r, hc.g, hc.b, 0.2))
+	# --- énergie : barre horizontale segmentée en bas à gauche
+	var emax: float = MechData.ENERGY.max
+	var bw := minf(w * 0.3, 130.0)
+	var gx := x0 + 14.0
+	var gy := H - 22.0
+	var ec := hc
+	if m.en_lock > 0.0:
+		ec = red if blink else Color(0.4, 0.08, 0.05)
+	elif m.en < m.dash_cost():
+		ec = Color(1, 0.35, 0.2)
+	_txt(Vector2(gx, gy - 4), "EN VIDE" if m.en_lock > 0.0 else "ENERGIE", 7, ec)
+	ui.draw_rect(Rect2(gx - 1, gy - 1, bw + 2, 8), Color(0, 0, 0, 0.5))
+	ui.draw_rect(Rect2(gx - 1, gy - 1, bw + 2, 8), dim, false, 1.0)
+	var segs := 20
+	var fill := clampf(m.en / emax, 0.0, 1.0) * segs
+	for si in segs:
+		if si >= fill:
+			break
+		ui.draw_rect(Rect2(gx + 1 + si * bw / segs, gy + 1, bw / segs - 1.5, 4), ec)
+	var dx := gx + bw * m.dash_cost() / emax
+	ui.draw_line(Vector2(dx, gy - 3), Vector2(dx, gy + 8), Color(1, 1, 1, 0.8), 1.0)
+	if m.id == "therm":
+		ui.draw_rect(Rect2(gx, gy + 9, bw * m.heat / 100.0, 2), Color(1, 0.3, 0.05) if m.heat >= 60.0 else Color(1, 0.7, 0.2))
+	var pc := hc if m.parry_cd <= 0.0 else dim
+	if m.state == "parry":
+		pc = Color(1, 1, 0.5)
+	if m.riposte_t > 0.0:
+		_txt(Vector2(cx - 40, cy + 42), "RIPOSTE !", 9, Color(1, 0.9, 0.4), HORIZONTAL_ALIGNMENT_CENTER, 80)
+	# --- radar (haut droite)
+	var rr := 24.0
+	var rcn := Vector2(x0 + w - rr - 14, rr + 12)
+	ui.draw_circle(rcn, rr, Color(0, 0, 0, 0.45))
+	ui.draw_arc(rcn, rr, 0, TAU, 24, hc, 1.0)
+	ui.draw_arc(rcn, rr * 0.5, 0, TAU, 16, dim, 1.0)
+	ui.draw_line(rcn - Vector2(rr, 0), rcn + Vector2(rr, 0), dim, 1.0)
+	ui.draw_line(rcn - Vector2(0, rr), rcn + Vector2(0, rr), dim, 1.0)
+	if m.radar_down():
+		for kk in 14:
+			var a2 := randf() * TAU
+			ui.draw_rect(Rect2(rcn + Vector2(cos(a2), sin(a2)) * randf() * rr, Vector2(2, 1)), hc)
+		_txt(Vector2(rcn.x - 30, rcn.y + rr + 9), "NO SIGNAL", 7, red if blink else hc, HORIZONTAL_ALIGNMENT_CENTER, 60)
+	else:
+		var sa := mode_t * 3.0
+		ui.draw_line(rcn, rcn + Vector2(cos(sa), sin(sa)) * rr, dim, 1.0)
+		ui.draw_colored_polygon(PackedVector2Array([rcn + Vector2(0, -4), rcn + Vector2(-3, 3), rcn + Vector2(3, 3)]), hc)
+		if is_instance_valid(e) and not e.dead:
+			var to2 := e.global_position - m.global_position
+			var ang2 := atan2(to2.x, to2.z) - m.aim_yaw
+			var dd := minf(Vector2(to2.x, to2.z).length() / 60.0, 1.0) * rr
+			var bp := rcn + Vector2(-sin(ang2), -cos(ang2)) * dd
+			ui.draw_rect(Rect2(bp - Vector2(2, 2), Vector2(4, 4)), red)
+	# --- cadre fin autour de la vue, avec encoches aux coins
+	var fr2 := Rect2(x0 + 5, 4, w - 10, H - 8)
+	ui.draw_rect(fr2, Color(hc.r, hc.g, hc.b, 0.35), false, 1.0)
+	for cn in [Vector2(0, 0), Vector2(1, 0), Vector2(0, 1), Vector2(1, 1)]:
+		var p0: Vector2 = fr2.position + fr2.size * cn
+		var sx := 1.0 if cn.x == 0 else -1.0
+		var sy := 1.0 if cn.y == 0 else -1.0
+		ui.draw_line(p0, p0 + Vector2(18 * sx, 0), hc, 2.0)
+		ui.draw_line(p0, p0 + Vector2(0, 12 * sy), hc, 2.0)
+	# --- colonne des capacités à droite, de haut en bas, dans le cadre
+	var cw2 := 92.0
+	var px := x0 + w - cw2 - 12.0
+	var py := 78.0
+	ui.draw_line(Vector2(px - 5, py - 10), Vector2(px - 5, py + 108), Color(hc.r, hc.g, hc.b, 0.35), 1.0)
+	# 1) arme principale
+	var arm_name: String = str(m.data.arms).split(" + ")[0].to_upper()
+	if m.lost.has("arm_r"):
+		arm_name = "LAME SECONDAIRE"
+	_txt(Vector2(px, py), "BRAS DROIT", 6, dim)
+	_txt(Vector2(px, py + 8), arm_name, 7, hc)
+	if m.cls == "vanguard" and not m.lost.has("arm_r"):
+		_txt(Vector2(px, py + 21), "BOUCLIER", 11, hc if not m.blocking else Color(1, 1, 1))
+	elif m.lost.has("arm_r"):
+		_txt(Vector2(px, py + 21), "TIR = LAME", 10, hc)
+	elif m.reload_t > 0.0:
+		var rk: float = 1.0 - m.reload_t / m.data.reload
+		_txt(Vector2(px, py + 21), "BROUILLE" if m.jam_t > 0.0 else "RECHARGE", 10, red if blink else hc)
+		_bar(Rect2(px, py + 24, cw2, 2), rk, rk, hc)
+	else:
+		_txt(Vector2(px, py + 22), "%d" % m.ammo, 15, hc)
+		_txt(Vector2(px + 20, py + 22), "/ %d" % m.data.mag, 8, dim)
+		for kk in m.data.mag:
+			ui.draw_rect(Rect2(px + 44 + (kk % 8) * 6, py + 13 + (kk / 8) * 5, 4, 3), hc if kk < m.ammo else Color(hc.r, hc.g, hc.b, 0.18))
+	py += 36.0
+	# 2) arme 2
+	if str(m.data.get("secondary_name", "")) != "":
+		var s2_ready: bool = m.sec_cd <= 0.0 and m.jam_t <= 0.0
+		_txt(Vector2(px, py), "ARME 2", 6, dim)
+		_txt(Vector2(px, py + 8), str(m.data.secondary_name), 7, Color(1, 1, 1) if s2_ready else dim)
+		_txt(Vector2(px, py + 8), "PRET" if s2_ready else "%.1f s" % m.sec_cd, 7, hc if s2_ready else dim, HORIZONTAL_ALIGNMENT_RIGHT, cw2)
+		ui.draw_rect(Rect2(px, py + 11, cw2, 1), Color(hc.r, hc.g, hc.b, 0.2))
+		ui.draw_rect(Rect2(px, py + 11, cw2 * (1.0 - m.sec_cd / m.data.secondary_cd), 1), hc)
+		py += 24.0
+	# 3) spéciale
+	var sp_ready: bool = m.special_cd <= 0.0 and m.jam_t <= 0.0
+	_txt(Vector2(px, py), "SPECIALE", 6, dim)
+	_txt(Vector2(px, py + 8), str(m.data.special_name), 7, (Color(1, 1, 1) if blink else hc) if sp_ready else dim)
+	_txt(Vector2(px, py + 8), "PRET" if sp_ready else ("BROUILLE" if m.jam_t > 0.0 else "%.1f s" % m.special_cd), 7, hc if sp_ready else dim, HORIZONTAL_ALIGNMENT_RIGHT, cw2)
+	ui.draw_rect(Rect2(px, py + 11, cw2, 1), Color(hc.r, hc.g, hc.b, 0.2))
+	ui.draw_rect(Rect2(px, py + 11, cw2 * (1.0 - m.special_cd / m.data.special_cd), 1), hc)
+	py += 24.0
+	# 4) parade
+	var pc2 := hc if m.parry_cd <= 0.0 else dim
+	_txt(Vector2(px, py), "DEFENSE", 6, dim)
+	_txt(Vector2(px, py + 8), "GARDE" if m.guarding else "PARADE", 7, Color(1, 1, 0.5) if m.state == "parry" else pc2)
+	_txt(Vector2(px, py + 8), "PRET" if m.parry_cd <= 0.0 else "...", 7, pc2, HORIZONTAL_ALIGNMENT_RIGHT, cw2)
+	# --- alerte DAMAGE
+	if v.hurt > 0.15 and blink:
+		_txt(Vector2(cx - 40, cy - 30), "DAMAGE", 10, red, HORIZONTAL_ALIGNMENT_CENTER, 80)
 
 # ================================================================ en ligne
 
@@ -1420,6 +1772,10 @@ var net_msg := ""
 var ip_text := ""
 var ip_focus := false
 var lan_pick := ""
+var hangar_bg: Node3D
+var hangar_size := Vector2.ZERO
+var hangar_spin := 0.0
+var hangar_discs := []
 var bind_wait := [] # [joueur, action] en attente d'une touche
 
 
@@ -1559,8 +1915,9 @@ func _ip_key(e: InputEventKey) -> bool:
 
 
 func _draw_online(size: Vector2) -> void:
-	ui.draw_rect(Rect2(0, 0, size.x, size.y), Color(0.04, 0.02, 0.05, 0.8))
-	_txt(Vector2(0, 34), "EN LIGNE", 24, Color(1, 0.6, 0.15), HORIZONTAL_ALIGNMENT_CENTER, size.x)
+	_stripes(Rect2(0, 0, size.x, size.y), Color(0.13, 0.12, 0.14, 0.95))
+	_txt(Vector2(0, 34), "EN LIGNE", 24, Color(0.95, 0.95, 0.95), HORIZONTAL_ALIGNMENT_CENTER, size.x)
+	ui.draw_rect(Rect2(size.x / 2 - 50, 38, 100, 2), MENU_ORANGE)
 	var cx := size.x / 2
 	if net.transport != "":
 		# Attente : hébergement, connexion, salon Steam

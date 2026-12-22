@@ -23,6 +23,15 @@ Tout est généré par le code : modèles, textures, arène et bruitages. Il n'y
 - **En ligne** à deux : par adresse IP, ou par un salon Steam (voir plus bas).
 - Matchs en 2 manches gagnantes, sans limite de temps : la manche dure jusqu'à la destruction d'un mecha.
 
+## Direction artistique (version 0.7)
+
+- **Caméra TPS** derrière le mecha, centrée et en hauteur : la machine entière est visible en bas de l'écran, le viseur reste dégagé. Roulis en virage et en dash, balancement des pas lourds, plongée à l'atterrissage, orbite autour de l'épave au K.O.
+- **Mechas industriels** : textures « peintes » 64x64 (peinture écaillée, rayures, rouille, crasse), numéro de série au pochoir, axes d'articulation, vérins, câbles, boulons. Palette militaire (gris, noir, kaki, rouille, orange et jaune de sécurité). L'Artillery est asymétrique (caisson lance-roquettes à droite, mortier et radar à gauche).
+- **Démembrement** : à l'arrachement, l'intérieur reste visible (armature, tige d'actionneur, câbles sectionnés, braise).
+- **HUD cockpit** monochrome (ambre pour J1, vert pour J2) : compteur de vitesse, jauge d'énergie verticale, bande de cap, cadre de visée avec crochets de cible et distance, radar, panneau d'armes, schéma du châssis, alerte DAMAGE.
+- **Menus** : logo en italique métal usé, panneaux biseautés, sélection orange ; écran de choix en **hangar** (liste des mechas, fenêtre où le mecha tourne sur un plateau) ; écran de commandes **SYSTEME**.
+- **Arène Fonderie 7** (96 m) : Creuset central, Forge (piliers, combat rapproché, sauts muraux), Canal (allée de tir et passerelle), 4 tours hautes atteintes par des **tremplins**.
+
 ## 7 mechas
 
 **Chaque classe est un mecha à part**, avec sa propre silhouette, ses couleurs, son passif, son arme secondaire et sa spéciale. Les armes sont **intégrées aux mechas** (avant-bras-canons, lanceurs d'épaule) : aucun n'a d'arme tenue en main. À l'écran de choix, **gauche/droite** (ou haut/bas) change de mecha.

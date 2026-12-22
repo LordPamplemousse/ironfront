@@ -51,7 +51,10 @@ float bayer(vec2 p) {
 
 void fragment() {
 	vec2 uv = affine_uv.xy / affine_uv.z;
-	vec3 c = texture(tex, uv).rgb * albedo.rgb * light_col;
+	vec4 tx = texture(tex, uv);
+	// alpha de la texture = peinture : là où elle est écaillée, le métal nu apparaît
+	vec3 base = mix(tx.rgb * vec3(0.62, 0.6, 0.58), tx.rgb * albedo.rgb, tx.a);
+	vec3 c = base * light_col;
 	c += albedo.rgb * max(emission - 1.0, 0.0);
 	c = mix(c, fog_color, fog_k);
 	c = mix(c, flash_color.rgb, flash_color.a);
@@ -99,9 +102,15 @@ static func fx_shader() -> Shader:
 
 
 ## Petites textures 16x16 générées à la volée, filtrées au plus proche.
+## « plate » / « plate:NN » / « joint » : textures 64x64 « peintes à la main »
+## (peinture militaire écaillée, rayures, rouille, salissures, numéro de série).
 static func texture(kind: String) -> Texture2D:
 	if _textures.has(kind):
 		return _textures[kind]
+	if kind.begins_with("plate") or kind == "joint" or kind == "burnt":
+		var tx := ImageTexture.create_from_image(_worn(kind))
+		_textures[kind] = tx
+		return tx
 	var s := 16
 	var img := Image.create(s, s, false, Image.FORMAT_RGB8)
 	var rng := RandomNumberGenerator.new()
@@ -208,3 +217,106 @@ static func pivot(parent: Node3D, pos: Vector3) -> Node3D:
 	n.position = pos
 	parent.add_child(n)
 	return n
+
+
+const DIGITS := ["111101101101111", "010110010010111", "111001111100111", "111001111001111", "101101111001001",
+	"111100111001111", "111100111101111", "111001010010010", "111101111101111", "111101111001111"]
+
+
+## Texture de blindage usé 64x64 : plaques, rivets, écaillures (alpha = 0 :
+## métal nu), rayures, coulures de crasse, rouille, numéro au pochoir.
+static func _worn(kind: String) -> Image:
+	var s := 64
+	var img := Image.create(s, s, false, Image.FORMAT_RGBA8)
+	var rng := RandomNumberGenerator.new()
+	rng.seed = hash(kind) + 7
+	var joint := kind == "joint"
+	var burnt := kind == "burnt"
+	for y in s:
+		for x in s:
+			var v := 0.84 + rng.randf() * 0.08
+			var a := 1.0
+			var r := 1.0
+			var g := 1.0
+			var b := 1.0
+			if joint:
+				v = 0.5 + rng.randf() * 0.08
+				if y % 8 < 2:
+					v = 0.32 # rainures
+				if y % 8 == 2:
+					v = 0.72 # arête usée
+			else:
+				# joints de plaques et ligne d'ombre
+				if x % 32 == 0 or y % 32 == 0:
+					v = 0.42
+				elif x % 32 == 1 or y % 32 == 1:
+					v = 0.95
+				# rivets aux coins des plaques
+				var px := x % 32
+				var py := y % 32
+				if (px == 4 or px == 28) and (py == 4 or py == 28):
+					v = 1.0
+				elif (px == 5 or px == 29) and (py == 5 or py == 29):
+					v = 0.45
+				# crasse qui coule vers le bas de chaque plaque
+				v -= float(py) / 32.0 * 0.12
+			img.set_pixel(x, y, Color(v * r, v * g, v * b, a))
+	if not joint:
+		# écaillures : taches de métal nu sur les arêtes et au hasard
+		for i in 26:
+			var cx := rng.randi_range(0, s - 1)
+			var cy := rng.randi_range(0, s - 1)
+			if rng.randf() < 0.6:
+				cx = (cx / 32) * 32 + (rng.randi_range(0, 3) if rng.randf() < 0.5 else rng.randi_range(28, 31))
+			var rad := rng.randi_range(1, 3)
+			for yy in range(cy - rad, cy + rad + 1):
+				for xx in range(cx - rad, cx + rad + 1):
+					if xx < 0 or yy < 0 or xx >= s or yy >= s:
+						continue
+					if Vector2(xx - cx, yy - cy).length() + rng.randf() * 1.2 < rad + 0.3:
+						var m := 0.75 + rng.randf() * 0.2
+						img.set_pixel(xx, yy, Color(m, m, m * 1.02, 0.0))
+		# rayures
+		for i in 10:
+			var x0 := rng.randi_range(0, s - 1)
+			var y0 := rng.randi_range(0, s - 1)
+			var dx := rng.randf_range(-1.0, 1.0)
+			var ln := rng.randi_range(4, 12)
+			for k in ln:
+				var xx := int(x0 + dx * k)
+				var yy := y0 + k
+				if xx >= 0 and xx < s and yy < s:
+					img.set_pixel(xx, yy, Color(0.9, 0.9, 0.92, 0.0))
+		# rouille (brun, peinture absente)
+		for i in 6:
+			var cx := rng.randi_range(0, s - 1)
+			var cy := rng.randi_range(0, s - 1)
+			for k in 12:
+				var xx := clampi(cx + rng.randi_range(-2, 2), 0, s - 1)
+				var yy := clampi(cy + k / 2 + rng.randi_range(0, 1), 0, s - 1)
+				img.set_pixel(xx, yy, Color(0.55, 0.3, 0.16, 0.0))
+	if burnt:
+		for y in s:
+			for x in s:
+				var c := img.get_pixel(x, y)
+				var k := 0.35 + 0.4 * absf(sin(x * 0.21 + y * 0.13))
+				img.set_pixel(x, y, Color(c.r * k, c.g * k, c.b * k, c.a))
+	# numéro de série au pochoir (« plate:07 »)
+	if kind.begins_with("plate:"):
+		var num := kind.substr(6)
+		var ox := 36
+		for ci in num.length():
+			var dgt := int(num[ci])
+			var pat: String = DIGITS[clampi(dgt, 0, 9)]
+			for py in 5:
+				for px in 3:
+					if pat[py * 3 + px] == "1":
+						for sy in 2:
+							for sx in 2:
+								img.set_pixel(ox + ci * 8 + px * 2 + sx, 8 + py * 2 + sy, Color(0.92, 0.9, 0.82, 0.0))
+		# bande d'avertissement sous le numéro
+		for x in range(36, 58):
+			for y in range(21, 24):
+				var on := ((x + y) / 2) % 2 == 0
+				img.set_pixel(x, y, Color(0.95, 0.75, 0.1, 0.0) if on else Color(0.1, 0.1, 0.1, 0.0))
+	return img

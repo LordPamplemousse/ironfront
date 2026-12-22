@@ -102,7 +102,9 @@ func poll(delta: float) -> void:
 					special_pressed = d < 14.0 and randf() < 0.5
 		# Vanguard : lève le bouclier quand l'ennemi tire de loin
 		if me.cls == "vanguard":
-			want_shoot = d > 6.0 and t.cls != "vanguard" and randf() < level
+			# bouclier seulement quand l'adversaire vient de tirer et pas trop loin :
+			# sinon il fonce (le bouclier ralentit)
+			want_shoot = d > 6.0 and d < 22.0 and t.recoil > 0.3 and t.cls != "vanguard" and randf() < level * 0.8
 		# Bras armé perdu : la lame secondaire s'utilise de près
 		if me.lost.has("arm_r"):
 			want_shoot = d < 4.0
