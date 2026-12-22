@@ -6,7 +6,7 @@ const WINS_NEEDED := 2
 const P_COLORS := [Color(1.0, 0.6, 0.15), Color(0.3, 0.8, 1.0), Color(0.5, 1.0, 0.4), Color(1.0, 0.45, 0.85)]
 const DIFF_NAMES := ["FACILE", "NORMALE", "DIFFICILE"]
 const DIFF_LEVEL := [0.15, 0.55, 0.95]
-const GAME_VERSION := "1.3"
+const GAME_VERSION := "1.4"
 const MENU := ["solo", "versus", "online", "diff", "volume", "music", "sfx", "sens", "full", "controls", "quit", "options", "back", "p2", "p3", "p4"]
 ## Menu principal court ; les réglages sont dans un écran OPTIONS à part.
 const MAIN_IDS := ["solo", "versus", "online", "options", "controls", "quit"]
@@ -136,6 +136,7 @@ func _load_settings() -> void:
 		ip_text = str(c.get_value("net", "ip", ""))
 		if int(c.get_value("input", "binds_v", 0)) == 2: # v2 : boutons de souris inclus
 			PlayerInput.binds_from_save(c.get_value("input", "binds", null))
+		PlayerInput.pads_from_save(c.get_value("input", "pads", null))
 	_apply_settings()
 
 
@@ -149,6 +150,7 @@ func _save_settings() -> void:
 	c.set_value("net", "ip", ip_text)
 	c.set_value("input", "binds", PlayerInput.binds_to_save())
 	c.set_value("input", "binds_v", 2)
+	c.set_value("input", "pads", PlayerInput.pads_to_save())
 	c.save("user://settings.cfg")
 
 
@@ -602,7 +604,8 @@ func _go_select() -> void:
 	_set_mode("select")
 	sfx.db_offset = 0.0
 	if net_on:
-		ready_p[net_me] = false # l'adversaire a peut-être déjà choisi
+		ready_p[net_me] = false # les autres ont peut-être déjà choisi
+		net.in_match = false
 		_send_pick()
 	else:
 		ready_p = [false, false, false, false]
@@ -639,9 +642,9 @@ func _picked_ids() -> Array:
 	return out
 
 
-## Nombre de mechas du match (toujours 2 en ligne).
+## Nombre de mechas du match (en ligne : un par joueur connecté, 2 à 4).
 func fighters() -> int:
-	return 2 if net_on else n_fighters
+	return clampi(net.n_players, 2, 4) if net_on else n_fighters
 
 
 func _is_human(p: int) -> bool:
@@ -682,19 +685,19 @@ func _start_match(seed := -1) -> void:
 		(in2 as AIInput).level = DIFF_LEVEL[difficulty]
 	if net_on:
 		# En ligne : les deux mechas lisent les commandes synchronisées
-		var n0 := NetInput.new()
-		var n1 := NetInput.new()
-		n0.game = self
-		n1.game = self
-		n0.index = 0
-		n1.index = 1
+		var nins := []
+		for k in fighters():
+			var ni := NetInput.new()
+			ni.game = self
+			ni.index = k
+			nins.append(ni)
 		in1.pad = pads[0] if pads.size() > 0 else -1
 		net.begin_match(match_seed, net_delay, in1)
 		net_tick = 0
 		net_cur = 0
 		ready_p = [false, false, false, false]
 		_set_views(1)
-		_make_mechs(ids, [n0, n1])
+		_make_mechs(ids, nins)
 		views[0].follow = net_me
 		wins = [0, 0, 0, 0]
 		round_n = 1
@@ -869,6 +872,16 @@ func _update_music() -> void:
 # ================================================================ entrées des menus
 
 func _input(e: InputEvent) -> void:
+	if e is InputEventKey and e.pressed and not e.echo and bind_wait.size() == 2 and int(bind_wait[0]) >= 10:
+		# réglage d'une manette : Échap annule, Retour arrière retire le bouton
+		if e.physical_keycode in [KEY_BACKSPACE, KEY_DELETE]:
+			PlayerInput.set_pad_bind(int(bind_wait[0]) - 10, int(bind_wait[1]), -1)
+			_save_settings()
+		if e.physical_keycode in [KEY_ESCAPE, KEY_BACKSPACE, KEY_DELETE]:
+			bind_wait = []
+			sfx.play("menu")
+		get_viewport().set_input_as_handled()
+		return
 	if e is InputEventKey and e.pressed and not e.echo and bind_wait.size() == 2:
 		# Écran COMMANDES : la touche pressée devient celle de l'action choisie
 		if e.physical_keycode == KEY_ESCAPE:
@@ -973,6 +986,11 @@ func _mouse_click() -> void:
 	if a.begins_with("lan:"):
 		lan_pick = a.substr(4)
 		_online_action("join_lan")
+		return
+	if a.begins_with("padtab:"):
+		pad_tab = int(a.substr(7))
+		bind_wait = []
+		sfx.play("menu")
 		return
 	if a.begins_with("bind:"):
 		var parts := a.substr(5).split(":")
@@ -1087,7 +1105,24 @@ func _pad_player(device: int) -> int:
 	return p if p >= 0 else 0
 
 
+## Écran COMMANDES : attente d'un bouton pour la manette « slot » (bind_wait = [10 + slot, action]).
+func _pad_capture(device: int, code: int) -> bool:
+	if bind_wait.size() != 2 or int(bind_wait[0]) < 10:
+		return false
+	var slot := int(bind_wait[0]) - 10
+	var list := Input.get_connected_joypads()
+	if slot < list.size() and list[slot] != device:
+		return true # une autre manette : on attend celle qu'on règle
+	PlayerInput.set_pad_bind(slot, int(bind_wait[1]), code)
+	bind_wait = []
+	_save_settings()
+	sfx.play("ok")
+	return true
+
+
 func _pad_button(device: int, b: int) -> void:
+	if _pad_capture(device, b):
+		return
 	var p := _pad_player(device)
 	match b:
 		JOY_BUTTON_DPAD_UP: _action("up", p)
@@ -1101,6 +1136,9 @@ func _pad_button(device: int, b: int) -> void:
 
 
 func _pad_axis(device: int, axis: int, v: float) -> void:
+	if axis in [JOY_AXIS_TRIGGER_LEFT, JOY_AXIS_TRIGGER_RIGHT] and v > 0.6:
+		_pad_capture(device, PlayerInput.PAD_AXIS + axis)
+		return
 	if axis != JOY_AXIS_LEFT_X and axis != JOY_AXIS_LEFT_Y:
 		return
 	var key := "%d_%d" % [device, axis]
@@ -1592,16 +1630,48 @@ func _draw_controls(size: Vector2) -> void:
 			var kr := Rect2(r.position.x + 62, r.position.y + 0.6, kw, 6.8)
 			ui.draw_rect(kr, Color(0.85, 0.85, 0.82) if not waiting else Color(1, 0.85, 0.3))
 			_txt(Vector2(kr.position.x + 1, r.position.y + 6.3), kt, 6, Color(0.05, 0.05, 0.06), HORIZONTAL_ALIGNMENT_CENTER, kw - 2)
-	_txt(Vector2(0, 213), "Clic sur une action, puis la touche", 6, Color(0.6, 0.6, 0.65), HORIZONTAL_ALIGNMENT_CENTER, size.x)
-	var cols := [["", ""], ["", ""],
-		["MANETTE", "STICK G   deplacement\nSTICK D   visee\nA         saut (maintenir : boost)\nLB        dash\nB         parade (maintenir : garde)\nL3        glissade\nX         coup leger\nY         coup lourd (maintenir : charge)\nX + Y     projection\nR3        verrouiller\nRT        tir\nCROIX H   recharger\nLT        arme 2\nRB        special\nSTART     pause"]]
-	for i in range(2, 3):
-		var x := 10.0 + i * (size.x - 20.0) / 3.0
-		_txt(Vector2(x, 42), cols[i][0], 9, P_COLORS[i % 2] if i < 2 else Color(0.7, 1, 0.5))
-		var ly := 52.0
-		for line in str(cols[i][1]).split("\n"):
-			_txt(Vector2(x, ly), line, 6, Color(0.9, 0.9, 0.95))
-			ly += 7.4
+	_txt(Vector2(0, 213), "Clic sur une action, puis la touche ou le bouton de manette", 6, Color(0.6, 0.6, 0.65), HORIZONTAL_ALIGNMENT_CENTER, size.x)
+	# --- manettes : un onglet par manette branchée, boutons modifiables
+	var x := 10.0 + 2 * cw
+	var jl := Input.get_connected_joypads()
+	pad_tab = clampi(pad_tab, 0, 3)
+	var tw := (cw - 8.0) / 4.0
+	for k in 4:
+		var on := k < jl.size()
+		var tr := Rect2(x + k * tw, 36, tw - 2.0, 9)
+		var tid := "padtab:%d" % k
+		var tover := _hit(tr, tid)
+		ui.draw_rect(tr, MENU_ORANGE if k == pad_tab else (Color(0.3, 0.3, 0.32) if tover else Color(0.16, 0.16, 0.18)))
+		_txt(Vector2(tr.position.x, tr.position.y + 7), "MANETTE %d" % (k + 1) if tw > 60.0 else "M%d" % (k + 1), 6,
+			Color(0.05, 0.04, 0.03) if k == pad_tab else (Color(0.9, 0.9, 0.92) if on else Color(0.45, 0.45, 0.5)), HORIZONTAL_ALIGNMENT_CENTER, tw - 2.0)
+	var pname := Input.get_joy_name(jl[pad_tab]).to_upper().substr(0, 26) if pad_tab < jl.size() else "NON BRANCHEE"
+	_txt(Vector2(x, 52), pname, 6, Color(0.7, 1, 0.5) if pad_tab < jl.size() else Color(0.6, 0.45, 0.4))
+	_txt(Vector2(x, 60), "STICK G deplacement   STICK D visee", 6, Color(0.6, 0.6, 0.65))
+	var binds: Dictionary = PlayerInput.PAD_BINDS[pad_tab]
+	var row := 0
+	for i in PlayerInput.PAD_ACTIONS:
+		var r := Rect2(x, 63.0 + row * 8.2, cw - 8.0, 7.9)
+		row += 1
+		var id := "bind:%d:%d" % [10 + pad_tab, i]
+		var over := _hit(r, id)
+		var waiting: bool = bind_wait.size() == 2 and bind_wait[0] == 10 + pad_tab and bind_wait[1] == i
+		if waiting or over:
+			ui.draw_rect(r, MENU_ORANGE if over and not waiting else Color(1, 0.85, 0.3, 0.3))
+		var keys := []
+		for c in binds.get(i, []):
+			keys.append(PlayerInput.pad_label(c))
+		var kt := " / ".join(keys)
+		if kt == "":
+			kt = "-"
+		if waiting:
+			kt = "BOUTON ?" if int(mode_t * 3) % 2 == 0 else ""
+		var tcol := Color(0.05, 0.04, 0.03) if over and not waiting else Color(0.92, 0.92, 0.92)
+		_txt(Vector2(r.position.x + 2, r.position.y + 6.5), PlayerInput.NAMES[i], 6, tcol)
+		var kw := minf(6.0 + kt.length() * 3.4, cw - 72.0)
+		var kr := Rect2(r.position.x + 62, r.position.y + 0.6, kw, 6.8)
+		ui.draw_rect(kr, Color(0.85, 0.85, 0.82) if not waiting else Color(1, 0.85, 0.3))
+		_txt(Vector2(kr.position.x + 1, r.position.y + 6.3), kt, 6, Color(0.05, 0.05, 0.06), HORIZONTAL_ALIGNMENT_CENTER, kw - 2)
+	_txt(Vector2(x, 63.0 + row * 8.2 + 6), "START pause   (MANETTE n = joueur n)", 6, Color(0.6, 0.6, 0.65))
 	_button(Rect2(size.x - 110, 8, 100, 14), "RETOUR", "act:back")
 
 
@@ -1717,7 +1787,13 @@ func _draw_select(size: Vector2) -> void:
 		_txt(Vector2(x + 34, y + 49), str(d.special_name), 7, d.glow)
 	_button(Rect2(size.x / 2 - 55, size.y - 36, 110, 16), "PRET !" if net_on else "COMBATTRE", "act:ok_all" if versus and not net_on else "act:ok", Color(0.6, 1, 0.4))
 	if net_on:
-		var wait := "EN ATTENTE DE L'ADVERSAIRE..." if ready_p[net_me] and not ready_p[1 - net_me] else ("L'ADVERSAIRE EST PRET" if ready_p[1 - net_me] else "")
+		var nready := 0
+		for k in fighters():
+			if ready_p[k]:
+				nready += 1
+		var wait := "%d JOUEURS  -  PRETS : %d / %d" % [fighters(), nready, fighters()]
+		if net.is_host and net.n_players < 4:
+			wait += "   (D'AUTRES PEUVENT ENCORE REJOINDRE)"
 		_txt(Vector2(0, size.y - 40), wait, 8, Color(0.6, 1, 0.5), HORIZONTAL_ALIGNMENT_CENTER, size.x)
 		_txt(Vector2(size.x - 80, 12), "PING %d ms" % int(net.rtt * 1000.0), 7, Color(0.7, 0.8, 0.9), HORIZONTAL_ALIGNMENT_CENTER, 80)
 	_button(Rect2(6, 6, 56, 13), "RETOUR", "act:back")
@@ -2237,7 +2313,8 @@ var hangar_bg: Node3D
 var hangar_size := Vector2.ZERO
 var hangar_spin := 0.0
 var hangar_discs := []
-var bind_wait := [] # [joueur, action] en attente d'une touche
+var bind_wait := [] # [joueur, action] en attente d'une touche (joueur 10+n : manette n)
+var pad_tab := 0 # écran COMMANDES : manette affichée
 
 
 func _go_online() -> void:
@@ -2257,7 +2334,7 @@ func _on_net_connected() -> void:
 	net_me = net.me
 	versus = true
 	net_msg = ""
-	ready_p = [false, false]
+	ready_p = [false, false, false, false]
 	sfx.play("ok")
 	_go_select()
 
@@ -2273,25 +2350,35 @@ func _on_net_lost(reason: String) -> void:
 
 
 func _send_pick() -> void:
-	net.send(["pick", sel[net_me][1], ready_p[net_me]])
+	net.send(["pick", net_me, sel[net_me][1], ready_p[net_me]])
 
 
 func _on_net_message(msg: Array) -> void:
 	match str(msg[0]):
 		"pick":
-			var o := 1 - net_me
-			sel[o][1] = clampi(int(msg[1]), 0, MechData.CLASSES.size() - 1)
-			ready_p[o] = bool(msg[2])
+			var o := int(msg[1])
+			if o < 0 or o > 3 or o == net_me:
+				return
+			sel[o][1] = clampi(int(msg[2]), 0, MechData.CLASSES.size() - 1)
+			ready_p[o] = bool(msg[3])
 			if mode == "select":
 				_make_preview()
 				_net_try_start()
+		"roster":
+			# un joueur de plus : tout le monde repasse « pas prêt »
+			ready_p = [false, false, false, false]
+			if mode == "select":
+				_make_preview()
+				_send_pick()
 		"start":
 			if net.is_host:
 				return
 			# l'hôte lance le match : même graine, mêmes mechas, même délai
-			sel[0][1] = int(msg[2])
-			sel[1][1] = int(msg[3])
-			net_delay = int(msg[4])
+			var cl: Array = msg[2]
+			for k in mini(cl.size(), 4):
+				sel[k][1] = int(cl[k])
+			net_delay = int(msg[3])
+			net.n_players = int(msg[4])
 			_start_match(int(msg[1]))
 		"steam_joining":
 			if mode != "online":
@@ -2300,11 +2387,17 @@ func _on_net_message(msg: Array) -> void:
 
 ## L'hôte lance le match quand les deux joueurs sont prêts.
 func _net_try_start() -> void:
-	if not net.is_host or mode != "select" or not (ready_p[0] and ready_p[1]):
+	if not net.is_host or mode != "select" or net.n_players < 2:
 		return
+	for k in net.n_players:
+		if not ready_p[k]:
+			return
 	var seed := randi() % 1000000000
 	net_delay = net.suggested_delay()
-	net.send(["start", seed, sel[0][1], sel[1][1], net_delay])
+	var cl := []
+	for k in net.n_players:
+		cl.append(sel[k][1])
+	net.send(["start", seed, cl, net_delay, net.n_players])
 	_start_match(seed)
 
 

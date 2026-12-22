@@ -48,6 +48,17 @@ const DEFAULTS := [
 ## Touches en vigueur (modifiables dans l'écran COMMANDES, sauvegardées).
 static var SCHEMES: Array = DEFAULTS.duplicate(true)
 
+## Manettes : un jeu de boutons par manette (MANETTE 1 à 4 = ordre de branchement).
+## Code >= PAD_AXIS : gâchette analogique (axe = code - PAD_AXIS).
+const PAD_AXIS := 100
+const PAD_ACTIONS := [4, 5, 6, 7, 8, 9, 14, 15, 16, 17, 18]
+const PAD_DEFAULT := {
+	4: [JOY_BUTTON_A], 5: [JOY_BUTTON_LEFT_SHOULDER], 6: [JOY_BUTTON_LEFT_STICK],
+	7: [JOY_BUTTON_X], 8: [PAD_AXIS + JOY_AXIS_TRIGGER_RIGHT], 9: [JOY_BUTTON_RIGHT_SHOULDER],
+	14: [JOY_BUTTON_B], 15: [JOY_BUTTON_RIGHT_STICK], 16: [JOY_BUTTON_Y],
+	17: [PAD_AXIS + JOY_AXIS_TRIGGER_LEFT], 18: [JOY_BUTTON_DPAD_UP]}
+static var PAD_BINDS: Array = [PAD_DEFAULT.duplicate(true), PAD_DEFAULT.duplicate(true), PAD_DEFAULT.duplicate(true), PAD_DEFAULT.duplicate(true)]
+
 const NAMES := ["AVANCER", "RECULER", "GAUCHE", "DROITE", "SAUT/BOOST", "DASH", "GLISSADE", "COUP LEGER", "TIR", "SPECIAL",
 	"VISER G", "VISER D", "VISER H", "VISER B", "PARADE/GARDE", "VERROUILLER", "COUP LOURD", "ARME 2", "RECHARGER"]
 
@@ -71,6 +82,21 @@ func _key(i: int) -> bool:
 
 func _btn(b: int) -> bool:
 	return pad >= 0 and Input.is_joy_button_pressed(pad, b)
+
+
+## Action i sur la manette de ce joueur, d'après les boutons choisis pour elle.
+func _padb(i: int) -> bool:
+	if pad < 0:
+		return false
+	var slot := Input.get_connected_joypads().find(pad)
+	var binds: Dictionary = PAD_BINDS[slot] if slot >= 0 and slot < 4 else PAD_DEFAULT
+	for c in binds.get(i, []):
+		if c >= PAD_AXIS:
+			if Input.get_joy_axis(pad, c - PAD_AXIS) > 0.5:
+				return true
+		elif Input.is_joy_button_pressed(pad, c):
+			return true
+	return false
 
 
 func _axis(a: int) -> float:
@@ -109,16 +135,16 @@ func poll(delta: float) -> void:
 	lk += kl * 2.4 * delta
 	look = lk
 
-	jump_held = _key(4) or _btn(JOY_BUTTON_A)
-	var dash := _key(5) or _btn(JOY_BUTTON_LEFT_SHOULDER)
-	var parry := _key(14) or _btn(JOY_BUTTON_B)
-	slide_held = _key(6) or _btn(JOY_BUTTON_LEFT_STICK)
-	var melee := _key(7) or _btn(JOY_BUTTON_X)
-	var lock := _key(15) or _btn(JOY_BUTTON_RIGHT_STICK)
-	shoot_held = _key(8) or _axis(JOY_AXIS_TRIGGER_RIGHT) > 0.5
-	var special := _key(9) or _btn(JOY_BUTTON_RIGHT_SHOULDER)
-	heavy_held = _key(16) or _btn(JOY_BUTTON_Y)
-	var second := _key(17) or _axis(JOY_AXIS_TRIGGER_LEFT) > 0.5
+	jump_held = _key(4) or _padb(4)
+	var dash := _key(5) or _padb(5)
+	var parry := _key(14) or _padb(14)
+	slide_held = _key(6) or _padb(6)
+	var melee := _key(7) or _padb(7)
+	var lock := _key(15) or _padb(15)
+	shoot_held = _key(8) or _padb(8)
+	var special := _key(9) or _padb(9)
+	heavy_held = _key(16) or _padb(16)
+	var second := _key(17) or _padb(17)
 	parry_held = parry
 
 	jump_pressed = _edge("jump", jump_held)
@@ -130,7 +156,7 @@ func poll(delta: float) -> void:
 	lock_pressed = _edge("lock", lock)
 	heavy_pressed = _edge("heavy", heavy_held)
 	secondary_pressed = _edge("second", second)
-	reload_pressed = _edge("reload", _key(18) or _btn(JOY_BUTTON_DPAD_UP))
+	reload_pressed = _edge("reload", _key(18) or _padb(18))
 
 
 ## Commandes de cette image, pour l'enregistrement (rejeu, et plus tard le réseau).
@@ -167,6 +193,58 @@ func from_frame(f: Array) -> void:
 
 static func reset_binds() -> void:
 	SCHEMES = DEFAULTS.duplicate(true)
+	for k in 4:
+		PAD_BINDS[k] = PAD_DEFAULT.duplicate(true)
+
+
+## Manette « slot » : le bouton c devient celui de l'action i (un bouton par action ;
+## pris ailleurs sur la même manette, il y est retiré). c < 0 : action sans bouton.
+static func set_pad_bind(slot: int, i: int, c: int) -> void:
+	var b: Dictionary = PAD_BINDS[slot]
+	if c >= 0:
+		for j in b.keys():
+			b[j] = (b[j] as Array).filter(func(x): return x != c)
+	b[i] = [c] if c >= 0 else []
+
+
+static func pads_to_save() -> Array:
+	return PAD_BINDS.duplicate(true)
+
+
+static func pads_from_save(v) -> void:
+	if typeof(v) != TYPE_ARRAY or v.size() != 4:
+		return
+	for k in 4:
+		if typeof(v[k]) == TYPE_DICTIONARY:
+			var d := PAD_DEFAULT.duplicate(true)
+			for key in v[k].keys():
+				d[int(key)] = v[k][key]
+			PAD_BINDS[k] = d
+
+
+## Nom d'un bouton de manette (Xbox / PlayStation).
+static func pad_label(c: int) -> String:
+	if c >= PAD_AXIS:
+		return "RT / R2" if c - PAD_AXIS == JOY_AXIS_TRIGGER_RIGHT else "LT / L2"
+	match c:
+		JOY_BUTTON_A: return "A / CROIX"
+		JOY_BUTTON_B: return "B / ROND"
+		JOY_BUTTON_X: return "X / CARRE"
+		JOY_BUTTON_Y: return "Y / TRIANGLE"
+		JOY_BUTTON_LEFT_SHOULDER: return "LB / L1"
+		JOY_BUTTON_RIGHT_SHOULDER: return "RB / R1"
+		JOY_BUTTON_LEFT_STICK: return "L3"
+		JOY_BUTTON_RIGHT_STICK: return "R3"
+		JOY_BUTTON_DPAD_UP: return "CROIX HAUT"
+		JOY_BUTTON_DPAD_DOWN: return "CROIX BAS"
+		JOY_BUTTON_DPAD_LEFT: return "CROIX GAUCHE"
+		JOY_BUTTON_DPAD_RIGHT: return "CROIX DROITE"
+		JOY_BUTTON_BACK: return "SELECT"
+		JOY_BUTTON_START: return "START"
+		JOY_BUTTON_GUIDE: return "GUIDE"
+		JOY_BUTTON_MISC1: return "PARTAGE"
+		JOY_BUTTON_TOUCHPAD: return "PAVE TACTILE"
+	return "BOUTON %d" % c
 
 
 ## Une touche et un bouton de souris au plus par action : la nouvelle touche

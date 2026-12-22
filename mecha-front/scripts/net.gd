@@ -1,6 +1,7 @@
 class_name Net
 extends Node
-## Jeu en ligne à deux, par échange des commandes (« lockstep » avec délai).
+## Jeu en ligne de 2 à 4 joueurs, par échange des commandes (« lockstep » avec délai).
+## En IP / LAN, l'hôte relaie les paquets de chaque invité vers les autres.
 ##
 ## La simulation est déterministe (phase 0) : chaque joueur n'envoie que ses
 ## commandes, image par image. Les deux PC calculent exactement le même
@@ -18,13 +19,17 @@ signal message(msg: Array)
 
 const PORT := 7777
 const LAN_PORT := 7778 # annonces des parties sur le réseau local
-const VERSION := 13 # protocole : les deux jeux doivent avoir le même
+const VERSION := 14 # protocole : les deux jeux doivent avoir le même
 const STEAM_APP_ID := 480
 const TIMEOUT := 6.0
 
 var transport := "" # "", "enet", "steam"
 var is_host := false
-var me := 0 # 0 = hôte, 1 = invité (index du mecha)
+var me := 0 # 0 = hôte, 1..3 = invités (index du mecha)
+const MAX_PLAYERS := 4
+var n_players := 1 # joueurs connectés (hôte compris)
+var in_match := false # l'hôte refuse les nouveaux venus pendant un match
+var _peer_idx := {} # hôte ENet : identifiant de pair -> index du joueur
 var status := "" # texte affiché dans le menu
 var link_ok := false # liaison établie (bonjour échangé)
 var rtt := 0.0 # aller-retour en secondes
@@ -52,11 +57,11 @@ var peer_steam_id := 0
 # Lockstep
 var delay := 4
 var match_id := 0
-var frames := [{}, {}] # tick -> commandes, par joueur
-var peer_ack := -1 # dernière image de nos commandes reçue par l'autre (contiguë)
-var my_ack := -1 # dernière image contiguë des commandes de l'autre
+var frames := [] # par joueur : tick -> commandes
+var acks := [] # acks[i] = dernière image contiguë reçue du joueur i
+var their_acks := [] # their_acks[j] = tableau acks vu par le joueur j
 var local_input: PlayerInput
-var hashes := [{}, {}]
+var hashes := []
 var desync_tick := -1
 # Tests : mauvaise connexion simulée (retard en ms, perte de paquets non fiables)
 var sim_lag_ms := 0
@@ -185,12 +190,16 @@ func enet_host() -> int:
 	is_host = true
 	me = 0
 	_enet = ENetMultiplayerPeer.new()
-	var err := _enet.create_server(PORT, 1)
+	var err := _enet.create_server(PORT, MAX_PLAYERS - 1)
 	if err != OK:
 		status = "IMPOSSIBLE D'OUVRIR LE PORT %d" % PORT
 		transport = ""
 		return err
-	status = "EN ATTENTE D'UN ADVERSAIRE (PORT %d)" % PORT
+	n_players = 1
+	_peer_idx.clear()
+	in_match = false
+	_enet.peer_disconnected.connect(_on_peer_left)
+	status = "EN ATTENTE DE JOUEURS (PORT %d)" % PORT
 	_beacon = PacketPeerUDP.new()
 	_beacon.set_broadcast_enabled(true)
 	_beacon.set_dest_address("255.255.255.255", LAN_PORT)
@@ -206,13 +215,17 @@ static func machine_name() -> String:
 	return "PC"
 
 
+func _on_peer_left(_id: int) -> void:
+	_lost("UN JOUEUR EST PARTI")
+
+
 func _lan_update(delta: float) -> void:
-	# Hôte en attente : annonce toutes les secondes
-	if _beacon and transport == "enet" and is_host and not link_ok:
+	# Hôte avec des places libres : annonce toutes les secondes
+	if _beacon and transport == "enet" and is_host and n_players < MAX_PLAYERS and not in_match:
 		_beacon_t -= delta
 		if _beacon_t <= 0.0:
 			_beacon_t = 1.0
-			_beacon.put_packet(var_to_bytes(["DEADFRAME", VERSION, machine_name()]))
+			_beacon.put_packet(var_to_bytes(["DEADFRAME", VERSION, "%s  %d/%d" % [machine_name(), n_players, MAX_PLAYERS]]))
 	# Menu en ligne ouvert : écoute des annonces
 	if scanning and _listen == null:
 		_listen = PacketPeerUDP.new()
@@ -271,14 +284,21 @@ func _send(msg: Array, reliable := false) -> void:
 	_send_raw(data, reliable)
 
 
-func _send_raw(data: PackedByteArray, reliable: bool) -> void:
+func _send_raw(data: PackedByteArray, reliable: bool, target := 0, except := 0) -> void:
 	match transport:
 		"enet":
 			if _enet == null or _enet.get_connection_status() != MultiplayerPeer.CONNECTION_CONNECTED:
 				return
 			_enet.transfer_mode = MultiplayerPeer.TRANSFER_MODE_RELIABLE if reliable else MultiplayerPeer.TRANSFER_MODE_UNRELIABLE
 			_enet.transfer_channel = 0
-			_enet.set_target_peer(MultiplayerPeer.TARGET_PEER_BROADCAST)
+			if except != 0:
+				# relais de l'hôte : vers tous les invités sauf l'expéditeur
+				for pid in _peer_idx.keys():
+					if pid != except:
+						_enet.set_target_peer(pid)
+						_enet.put_packet(data)
+				return
+			_enet.set_target_peer(target if target != 0 else MultiplayerPeer.TARGET_PEER_BROADCAST)
 			_enet.put_packet(data)
 		"steam":
 			if steam_ok and peer_steam_id != 0:
@@ -302,8 +322,12 @@ func _process(delta: float) -> void:
 		"enet":
 			_enet.poll()
 			while _enet.get_available_packet_count() > 0:
+				var pid := _enet.get_packet_peer()
 				var p := _enet.get_packet()
-				_receive(p)
+				var kind := _receive(p, pid)
+				# l'hôte relaie les commandes et choix d'un invité vers les autres
+				if is_host and kind in ["in", "hash", "pick"] and _peer_idx.size() > 1:
+					_send_raw(p, kind != "in", 0, pid)
 			if _enet.get_connection_status() == MultiplayerPeer.CONNECTION_CONNECTED and not link_ok:
 				# client : la liaison ENet est montée, on se présente
 				if not is_host and _ping_t <= 0.0:
@@ -317,13 +341,13 @@ func _process(delta: float) -> void:
 						break
 					var pk: Dictionary = steam.readP2PPacket(size, 0)
 					if int(pk.get("remote_steam_id", pk.get("steam_id_remote", 0))) == peer_steam_id or peer_steam_id == 0:
-						_receive(pk.get("data", PackedByteArray()))
+						_receive(pk.get("data", PackedByteArray()), 0)
 	_ping_t -= delta
 	if link_ok:
 		_since_rx += delta
 		if _ping_t <= 0.0:
 			_ping_t = 0.5
-			_send(["ping", Time.get_ticks_msec()])
+			_send(["ping", Time.get_ticks_msec(), me])
 		if _since_rx > TIMEOUT:
 			_lost("CONNEXION PERDUE")
 	elif not is_host and transport == "enet":
@@ -332,27 +356,52 @@ func _process(delta: float) -> void:
 			_lost("AUCUNE REPONSE DE L'HOTE")
 
 
-func _receive(data: PackedByteArray) -> void:
+func _receive(data: PackedByteArray, pid := 0) -> String:
 	var v = bytes_to_var(data)
 	if typeof(v) != TYPE_ARRAY or v.is_empty():
-		return
+		return ""
 	var msg: Array = v
 	_since_rx = 0.0
-	match str(msg[0]):
+	var kind := str(msg[0])
+	match kind:
 		"hello":
+			if not is_host:
+				return kind
 			if int(msg[1]) != VERSION:
-				_send(["bye", "VERSIONS DIFFERENTES"], true)
+				_send_raw(var_to_bytes(["bye", "VERSIONS DIFFERENTES"]), true, pid)
+				return kind
+			if transport == "steam":
+				# Steam : salon à deux
+				_welcome(1, pid)
+				return kind
+			if _peer_idx.has(pid):
+				return kind
+			if in_match or n_players >= MAX_PLAYERS:
+				_send_raw(var_to_bytes(["bye", "PARTIE PLEINE OU EN COURS"]), true, pid)
+				return kind
+			_peer_idx[pid] = n_players
+			_welcome(n_players, pid)
+		"welcome":
+			if int(msg[1]) != VERSION:
 				_lost("VERSIONS DU JEU DIFFERENTES : TELECHARGEZ LA DERNIERE")
-				return
-			if is_host:
-				_send(["hello", VERSION], true)
+				return kind
+			me = int(msg[2])
+			n_players = int(msg[3])
 			if not link_ok:
 				link_ok = true
 				status = "CONNECTE"
 				emit_signal("connected")
+		"roster":
+			n_players = int(msg[1])
+			emit_signal("message", msg)
 		"ping":
-			_send(["pong", msg[1]])
+			if is_host:
+				_send(["pong", msg[1], msg[2]])
+			else:
+				_send(["pong", msg[1], 0])
 		"pong":
+			if int(msg[2]) != me:
+				return kind
 			var r := (Time.get_ticks_msec() - int(msg[1])) / 1000.0
 			rtt = r if rtt <= 0.0 else lerpf(rtt, r, 0.3)
 		"bye":
@@ -360,11 +409,25 @@ func _receive(data: PackedByteArray) -> void:
 		"in":
 			_on_inputs(msg)
 		"hash":
-			if int(msg[1]) == match_id:
-				hashes[1 - me][int(msg[2])] = int(msg[3])
-				_check_hash(int(msg[2]))
+			if int(msg[1]) == match_id and int(msg[2]) < hashes.size():
+				hashes[int(msg[2])][int(msg[3])] = int(msg[4])
+				_check_hash(int(msg[3]))
 		_:
 			emit_signal("message", msg)
+	return kind
+
+
+## Hôte : accueille un invité (son numéro de joueur) et prévient tout le monde.
+func _welcome(idx: int, pid: int) -> void:
+	n_players = maxi(n_players, idx + 1)
+	_send_raw(var_to_bytes(["welcome", VERSION, idx, n_players]), true, pid)
+	_send(["roster", n_players], true)
+	status = "%d JOUEURS CONNECTES" % n_players
+	if not link_ok:
+		link_ok = true
+		emit_signal("connected")
+	else:
+		emit_signal("message", ["roster", n_players])
 
 
 func _lost(reason: String) -> void:
@@ -390,6 +453,9 @@ func close() -> void:
 			steam.closeP2PSessionWithUser(peer_steam_id)
 	lobby_id = 0
 	peer_steam_id = 0
+	_peer_idx.clear()
+	n_players = 1
+	in_match = false
 	transport = ""
 	link_ok = false
 	rtt = 0.0
@@ -410,56 +476,80 @@ func begin_match(id: int, d: int, local: PlayerInput) -> void:
 	match_id = id
 	delay = d
 	local_input = local
-	frames = [{}, {}]
-	hashes = [{}, {}]
-	peer_ack = -1
-	my_ack = -1
+	in_match = true
+	frames = []
+	hashes = []
+	acks = []
+	their_acks = []
 	desync_tick = -1
 	var empty := PlayerInput.new().to_frame()
-	for t in delay:
-		frames[0][t] = empty
-		frames[1][t] = empty
-	my_ack = delay - 1
+	for i in n_players:
+		var f := {}
+		for t in delay:
+			f[t] = empty
+		frames.append(f)
+		hashes.append({})
+		acks.append(delay - 1)
+		var ta := []
+		ta.resize(n_players)
+		ta.fill(-1)
+		their_acks.append(ta)
 
 
 ## Appelé une fois par image de simulation. Produit nos commandes pour
-## l'image t + délai et dit si l'image t peut être jouée.
+## l'image t + délai et dit si l'image t peut être jouée (commandes de tous là).
 func ready_for(t: int, dt: float) -> bool:
 	var mine: Dictionary = frames[me]
 	var lt := t + delay
 	if not mine.has(lt):
 		local_input.poll(dt)
 		mine[lt] = local_input.to_frame()
+	acks[me] = lt
 	_send_inputs(lt)
-	return frames[1 - me].has(t)
+	for i in n_players:
+		if not frames[i].has(t):
+			return false
+	return true
 
 
 func _send_inputs(latest: int) -> void:
-	var first := maxi(peer_ack + 1, latest - 40)
+	# on renvoie tout ce que le plus en retard des autres n'a pas encore reçu
+	var lowest := latest
+	for j in n_players:
+		if j != me:
+			lowest = mini(lowest, int(their_acks[j][me]))
+	var first := maxi(lowest + 1, latest - 40)
 	first = maxi(first, delay)
 	if first > latest:
 		first = latest
 	var list := []
 	for t in range(first, latest + 1):
 		list.append(frames[me].get(t, frames[me].get(latest)))
-	_send(["in", match_id, my_ack, first, list])
+	_send(["in", match_id, me, acks.duplicate(), first, list])
 
 
 func _on_inputs(msg: Array) -> void:
-	if int(msg[1]) != match_id:
+	if int(msg[1]) != match_id or frames.is_empty():
 		return
-	peer_ack = maxi(peer_ack, int(msg[2]))
-	var first: int = msg[3]
-	var list: Array = msg[4]
-	var theirs: Dictionary = frames[1 - me]
+	var from := int(msg[2])
+	if from < 0 or from >= n_players or from == me:
+		return
+	var their: Array = msg[3]
+	for k in mini(their.size(), n_players):
+		their_acks[from][k] = maxi(int(their_acks[from][k]), int(their[k]))
+	var first: int = msg[4]
+	var list: Array = msg[5]
+	var theirs: Dictionary = frames[from]
 	for i in list.size():
 		if not theirs.has(first + i):
 			theirs[first + i] = list[i]
-	while theirs.has(my_ack + 1):
-		my_ack += 1
+	while theirs.has(int(acks[from]) + 1):
+		acks[from] = int(acks[from]) + 1
 
 
 func frame(idx: int, t: int) -> Array:
+	if idx >= frames.size():
+		return []
 	return frames[idx].get(t, [])
 
 
@@ -474,11 +564,15 @@ func forget_before(t: int) -> void:
 ## Empreinte de l'état, comparée entre les deux PC : détecte une désynchro.
 func post_hash(t: int, h: int) -> void:
 	hashes[me][t] = h
-	_send(["hash", match_id, t, h], true)
+	_send(["hash", match_id, me, t, h], true)
 	_check_hash(t)
 
 
 func _check_hash(t: int) -> void:
-	if hashes[0].has(t) and hashes[1].has(t) and hashes[0][t] != hashes[1][t] and desync_tick < 0:
-		desync_tick = t
-		push_warning("Desynchronisation a l'image %d" % t)
+	if not hashes[me].has(t) or desync_tick >= 0:
+		return
+	for i in n_players:
+		if hashes[i].has(t) and hashes[i][t] != hashes[me][t]:
+			desync_tick = t
+			push_warning("Desynchronisation a l'image %d" % t)
+			return

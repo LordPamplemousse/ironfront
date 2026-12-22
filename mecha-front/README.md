@@ -171,6 +171,11 @@ godot --headless --fixed-fps 60 --script res://tests/determinism_test.gd
 
 Options après `--` : `seed=`, `fam0=`, `cls0=`, `fam1=`, `cls1=` (index dans `data/mechs.json`).
 
+## Version 1.4
+
+- **En ligne jusqu'à 4 joueurs** (chacun pour soi) : l'hôte clique HEBERGER, jusqu'à 3 joueurs le rejoignent (LAN ou IP). Le match se lance quand tout le monde est PRET. Une partie en cours refuse les nouveaux venus.
+- **Manettes dans COMMANDES** : onglets M1 à M4 (manette 1 = joueur 1, etc.). Clic sur une action, puis le bouton voulu sur cette manette (gâchettes comprises). Échap annule, Retour arrière retire le bouton. Réglages sauvegardés par manette.
+
 ## Version 1.3
 
 - **Plus nerveux** : vitesse au sol +20 %, dash +15 %, saut +6 %, accélérations plus fortes.
