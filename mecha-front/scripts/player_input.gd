@@ -24,6 +24,10 @@ var reload_pressed := false
 
 var scheme := 0 # 0 = clavier gauche + souris, 1 = clavier droit, -1 = aucun
 var pad := -1
+## Seul joueur sur ce PC (solo, en ligne) : il prend la dernière manette qui
+## a servi. Steam peut remplacer la manette physique par une manette
+## virtuelle avec un autre numéro : on la suit sans rien régler.
+var any_pad := false
 var mouse := false
 var _prev := {}
 var _mouse_acc := Vector2.ZERO
@@ -111,7 +115,24 @@ func _edge(name: String, held: bool) -> bool:
 	return held and not was
 
 
+func _follow_pad() -> void:
+	var list := Input.get_connected_joypads()
+	for d in list:
+		for b in 16:
+			if Input.is_joy_button_pressed(d, b):
+				pad = d
+				return
+		for ax in [JOY_AXIS_LEFT_X, JOY_AXIS_LEFT_Y, JOY_AXIS_RIGHT_X, JOY_AXIS_RIGHT_Y, JOY_AXIS_TRIGGER_LEFT, JOY_AXIS_TRIGGER_RIGHT]:
+			if absf(Input.get_joy_axis(d, ax)) > 0.5:
+				pad = d
+				return
+	if not pad in list:
+		pad = list[0] if list.size() > 0 else -1
+
+
 func poll(delta: float) -> void:
+	if any_pad:
+		_follow_pad()
 	var m := Vector2(
 		float(_key(3)) - float(_key(2)),
 		float(_key(1)) - float(_key(0)))

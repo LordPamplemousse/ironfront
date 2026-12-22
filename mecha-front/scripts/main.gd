@@ -11,7 +11,7 @@ const RESPAWN_TICKS := 180
 const P_COLORS := [Color(1.0, 0.6, 0.15), Color(0.3, 0.8, 1.0), Color(0.5, 1.0, 0.4), Color(1.0, 0.45, 0.85), Color(1.0, 0.92, 0.3)]
 const DIFF_NAMES := ["FACILE", "NORMALE", "DIFFICILE"]
 const DIFF_LEVEL := [0.15, 0.55, 0.95]
-const GAME_VERSION := "1.33"
+const GAME_VERSION := "1.34"
 const MENU := ["solo", "versus", "online", "diff", "volume", "music", "sfx", "sens", "full", "controls", "quit", "options", "back", "p2", "p3", "p4"]
 ## Menu principal court ; les réglages sont dans un écran OPTIONS à part.
 const MAIN_IDS := ["solo", "range", "tuto", "versus", "online", "defis", "options", "controls", "quit"]
@@ -1419,6 +1419,8 @@ func _start_match(seed := -1) -> void:
 	var pmap := _pad_map()
 	in1.pad = pmap[0]
 	_apply_dev(in1, 0)
+	# seul humain et pas de manette imposée : n'importe quelle manette convient
+	in1.any_pad = not versus and not _dev_chosen()
 	var in2: PlayerInput
 	if versus:
 		in2 = PlayerInput.new()
@@ -1437,6 +1439,7 @@ func _start_match(seed := -1) -> void:
 			ni.index = k
 			nins.append(ni)
 		in1.pad = pads[0] if pads.size() > 0 else -1
+		in1.any_pad = true
 		net.begin_match(match_seed, net_delay, in1)
 		net_tick = 0
 		net_cur = 0
@@ -1743,6 +1746,8 @@ func _input(e: InputEvent) -> void:
 			_mouse_click()
 		elif e.button_index == MOUSE_BUTTON_RIGHT:
 			_action("back_pad", 0)
+		elif e.button_index in [MOUSE_BUTTON_WHEEL_UP, MOUSE_BUTTON_WHEEL_DOWN] and friends_open:
+			friends_scroll += -1 if e.button_index == MOUSE_BUTTON_WHEEL_UP else 1
 		elif e.button_index in [MOUSE_BUTTON_WHEEL_UP, MOUSE_BUTTON_WHEEL_DOWN]:
 			var up: bool = e.button_index == MOUSE_BUTTON_WHEEL_UP
 			var a := _hit_at()
@@ -2099,6 +2104,13 @@ func _focus_move(d: Vector2) -> void:
 		if s < best_s:
 			best_s = s
 			best = i
+	if best >= 0 and friends_open and d.y != 0.0 and str(hits[best][1]) == "act:friends_close" and str(hits[cur][1]).begins_with("finv:") and _friends_more(1):
+		best = -1 # en bas de la liste : on fait défiler avant d'aller sur FERMER
+	if best < 0 and friends_open and d.y != 0.0 and str(hits[cur][1]).begins_with("finv:"):
+		if _friends_more(int(signf(d.y))):
+			friends_scroll += int(signf(d.y))
+			sfx.play("menu")
+		return
 	if best >= 0:
 		mouse_v = hits[best][0].get_center()
 		sfx.play("menu")
@@ -2407,15 +2419,17 @@ func _action(a: String, p: int) -> void:
 
 func _txt(pos: Vector2, s: String, size: int, col: Color, align := HORIZONTAL_ALIGNMENT_LEFT, width := -1.0) -> void:
 	ui.draw_set_transform(Vector2.ZERO, 0.0, Vector2.ONE)
-	var fs := maxi(6, int(round(size * k)))
-	var w := width * k if width > 0.0 else -1.0
-	var p := pos * k + hud_px
+	var kk := k * grp_s
+	var org := hud_px + grp_o * k * (1.0 - grp_s)
+	var fs := maxi(6, int(round(size * kk)))
+	var w := width * kk if width > 0.0 else -1.0
+	var p := pos * kk + org
 	# contour noir seulement pour les textes clairs : sur un texte sombre
 	# (case sélectionnée orange, bouton clair), il bave et rend le mot flou
 	if col.get_luminance() > 0.35:
 		ui.draw_string_outline(font, p, s, align, w, fs, maxi(2, int(k * 1.6)), Color(0, 0, 0, 0.9))
 	ui.draw_string(font, p, s, align, w, fs, col)
-	ui.draw_set_transform(hud_px, 0.0, Vector2(k, k))
+	ui.draw_set_transform(org, 0.0, Vector2(kk, kk))
 
 
 func _bar(r: Rect2, v: float, ghost: float, col: Color) -> void:
@@ -3518,7 +3532,7 @@ func _draw_hud(size: Vector2) -> void:
 		elif m.stun_t > 0.0 and m.hard_stun:
 			st = "SONNE ! (OUVERT)"
 		elif m.stun_t > 0.0:
-			st = "SONNE : DASH OU PARADE !"
+			st = "SONNE : PARE POUR T'EN SORTIR !"
 		elif m.frenzy_t > 0.0:
 			st = "FRENESIE !"
 		elif m.jam_t > 0.5:
@@ -3571,6 +3585,27 @@ const HUD_COLS := [Color(1.0, 0.58, 0.18), Color(0.35, 0.85, 1.0), Color(0.4, 1.
 ## HUD cockpit monochrome (phosphore ambre pour J1, vert pour J2) :
 ## compteur de vitesse, jauge d'énergie verticale, bande de cap, cadre de visée,
 ## radar, panneau d'armes, schéma du châssis, alerte de dégâts.
+const HUD_SCALE := 0.78
+
+
+## Réduit ce qui suit autour d'un point d'ancrage (coin de l'écran), dans le
+## repère courant du HUD (décalage hud_px, échelle k).
+var grp_o := Vector2.ZERO # groupe réduit en cours : point d'ancrage
+var grp_s := 1.0 # et échelle (1 = aucun)
+
+
+func _hud_scale(anchor: Vector2, sc: float) -> void:
+	grp_o = anchor
+	grp_s = sc
+	ui.draw_set_transform(hud_px + anchor * k * (1.0 - sc), 0.0, Vector2(k * sc, k * sc))
+
+
+func _hud_reset() -> void:
+	grp_o = Vector2.ZERO
+	grp_s = 1.0
+	ui.draw_set_transform(hud_px, 0.0, Vector2(k, k))
+
+
 ## Plaque de blindage du HUD : coins coupés, fond sombre translucide,
 ## liseré, reflet en haut, rivets et lignes de balayage.
 func _plate(r: Rect2, hc: Color, cut := 6.0, accent := true) -> void:
@@ -3598,7 +3633,10 @@ func _plate(r: Rect2, hc: Color, cut := 6.0, accent := true) -> void:
 func _chassis(m: Mech, r: Rect2, hc: Color, red: Color, blink: bool) -> void:
 	_plate(r, hc, 6.0)
 	_txt(r.position + Vector2(7, 9), "CHASSIS", 6, Color(hc.r, hc.g, hc.b, 0.6))
-	var tot := clampf(m.hp / m.max_hp, 0.0, 1.0)
+	# vie réelle : le mecha meurt quand son blindage OU son torse tombe à zéro
+	var torso_full: float = m.max_hp * MechData.PARTS["torso"][0]
+	var torso_k := 0.0 if m.lost.has("torso") else clampf(m.part_hp["torso"] / torso_full, 0.0, 1.0)
+	var tot := minf(clampf(m.hp / m.max_hp, 0.0, 1.0), torso_k)
 	var tc := hc if tot > 0.5 else (Color(1, 0.85, 0.2) if tot > 0.25 else red)
 	_txt(r.position + Vector2(7, 9), "%d %%" % int(tot * 100.0), 7, tc, HORIZONTAL_ALIGNMENT_RIGHT, r.size.x - 12)
 	var o := r.position + Vector2(r.size.x * 0.5 - 13, 13)
@@ -3721,10 +3759,12 @@ func _cockpit(m: Mech, e: Mech, v: Dictionary, cam: Camera3D, x0: float, w: floa
 		var cc: Color = Color(1, 1, 1) if m.heavy_charge >= 1.0 and blink else hc
 		_txt(Vector2(cx - 40, cy + 32), "CHARGE", 7, cc, HORIZONTAL_ALIGNMENT_CENTER, 80)
 		_bar(Rect2(cx - 20, cy + 35, 40, 3), m.heavy_charge, m.heavy_charge, cc)
+	# HUD plus compact : chaque bloc est réduit autour de son coin d'écran
+	_hud_scale(Vector2(x0, 0), HUD_SCALE)
 	# --- compteur de vitesse (gros chiffres) + identité
 	var kmh := int(Vector3(m.velocity.x, 0, m.velocity.z).length() * 3.6)
 	var lx := x0 + 16.0
-	_plate(Rect2(lx - 7, 8, 150, 34), hc, 7.0)
+	_plate(Rect2(lx - 7, 8, 122, 34), hc, 7.0)
 	_seg_bar(Rect2(lx, 32, 48, 4), clampf(kmh / 160.0, 0.0, 1.0), hc, 8)
 	_txt(Vector2(lx, 26), "%03d" % kmh, 24, hc)
 	_txt(Vector2(lx + 54, 15), "KM/H", 7, dim)
@@ -3741,6 +3781,8 @@ func _cockpit(m: Mech, e: Mech, v: Dictionary, cam: Camera3D, x0: float, w: floa
 	else:
 		for kk in wins_needed():
 			ui.draw_rect(Rect2(lx + 54 + kk * 8, 28, 6, 4), hc if wins[i] > kk else Color(hc.r, hc.g, hc.b, 0.2))
+	_hud_reset()
+	_hud_scale(Vector2(x0, H), HUD_SCALE)
 	# --- chaleur : barre horizontale segmentée en bas à gauche (se remplit en chauffant)
 	var bw := minf(w * 0.3, 130.0)
 	var gx := x0 + 14.0
@@ -3762,6 +3804,7 @@ func _cockpit(m: Mech, e: Mech, v: Dictionary, cam: Camera3D, x0: float, w: floa
 	ui.draw_line(Vector2(dx, gy - 3), Vector2(dx, gy + 8), Color(1, 1, 1, 0.6), 1.0)
 	# --- état du châssis : schéma de MON mecha au-dessus de la chaleur
 	_chassis(m, Rect2(gx - 7, gy - 72, 74, 56), hc, red, blink)
+	_hud_reset()
 	var pc := hc if m.parry_cd <= 0.0 else dim
 	if m.state == "parry":
 		pc = Color(1, 1, 0.5)
@@ -3784,6 +3827,7 @@ func _cockpit(m: Mech, e: Mech, v: Dictionary, cam: Camera3D, x0: float, w: floa
 		var gl := 6.0 if kk % 4 == 0 else 3.0
 		ui.draw_line(Vector2(fr2.position.x, gy2), Vector2(fr2.position.x + gl, gy2), Color(hc.r, hc.g, hc.b, 0.5), 1.0)
 		ui.draw_line(Vector2(fr2.end.x, gy2), Vector2(fr2.end.x - gl, gy2), Color(hc.r, hc.g, hc.b, 0.5), 1.0)
+	_hud_scale(Vector2(x0 + w, 0), HUD_SCALE)
 	# --- colonne des capacités à droite, de haut en bas, dans le cadre
 	var cw2 := 92.0
 	var px := x0 + w - cw2 - 12.0
@@ -3853,6 +3897,7 @@ func _cockpit(m: Mech, e: Mech, v: Dictionary, cam: Camera3D, x0: float, w: floa
 	_txt(Vector2(px, py), "DEFENSE", 6, dim)
 	_txt(Vector2(px, py + 8), "GARDE" if m.guarding else "PARADE", 7, Color(1, 1, 0.5) if m.state == "parry" else pc2)
 	_txt(Vector2(px, py + 8), "PRET" if m.parry_cd <= 0.0 else "...", 7, pc2, HORIZONTAL_ALIGNMENT_RIGHT, cw2)
+	_hud_reset()
 	# --- alerte DAMAGE
 	if v.hurt > 0.15 and blink:
 		_txt(Vector2(cx - 40, cy - 30), "DAMAGE", 10, red, HORIZONTAL_ALIGNMENT_CENTER, 80)
@@ -3876,6 +3921,7 @@ var hangar_bg: Node3D
 var hangar_size := Vector2.ZERO
 var friends_open := false
 var friends_sent := {}
+var friends_scroll := 0
 var hangar_spin := 0.0
 var hangar_discs := []
 var bind_wait := [] # [joueur, action] en attente d'une touche (joueur 10+n : manette n)
@@ -4127,6 +4173,15 @@ func _draw_online(size: Vector2) -> void:
 
 ## Inviter des amis Steam : overlay Steam s'il est là, et toujours la liste
 ## d'amis en ligne dans le jeu (l'overlay peut être désactivé ou bloqué).
+var friends_rows := 10
+
+
+## Reste-t-il des amis à faire défiler dans ce sens ?
+func _friends_more(dirn: int) -> bool:
+	var n := net.steam_friends().size()
+	return friends_scroll + dirn >= 0 and friends_scroll + dirn <= n - friends_rows
+
+
 func _open_invite() -> void:
 	if net.overlay_ok():
 		net.steam_invite()
@@ -4148,14 +4203,25 @@ func _draw_friends(size: Vector2) -> void:
 	var fl := net.steam_friends()
 	if fl.is_empty():
 		_txt(Vector2(r.position.x, r.position.y + 40), "Aucun ami Steam en ligne.", 7, Color(0.7, 0.7, 0.75), HORIZONTAL_ALIGNMENT_CENTER, w)
-	var rows := int((r.size.y - 50) / 14.0)
-	for i in mini(fl.size(), rows):
-		var fid: int = fl[i][0]
-		var br := Rect2(r.position.x + 8, r.position.y + 24 + i * 14.0, w - 16, 12)
+	var rows := int((r.size.y - 56) / 14.0)
+	friends_rows = rows
+	friends_scroll = clampi(friends_scroll, 0, maxi(0, fl.size() - rows))
+	for i in mini(fl.size() - friends_scroll, rows):
+		var fi: int = i + friends_scroll
+		var fid: int = fl[fi][0]
+		var br := Rect2(r.position.x + 8, r.position.y + 24 + i * 14.0, w - 20, 12)
 		var sent: bool = friends_sent.has(fid)
 		var over := _hit(br, "finv:%d" % fid)
 		ui.draw_rect(br, Color(1, 1, 1, 0.14) if over else Color(0.1, 0.1, 0.12))
-		_txt(Vector2(br.position.x + 4, br.position.y + 9), str(fl[i][1]), 7, Color(0.92, 0.92, 0.95))
+		_txt(Vector2(br.position.x + 4, br.position.y + 9), str(fl[fi][1]), 7, Color(0.92, 0.92, 0.95))
 		_txt(Vector2(br.position.x, br.position.y + 9), "INVITE  " if sent else "INVITER >  ", 7, Color(0.5, 1, 0.4) if sent else Color(0.5, 0.8, 1), HORIZONTAL_ALIGNMENT_RIGHT, br.size.x)
+	# barre de défilement et compteur
+	if fl.size() > rows:
+		var tr := Rect2(r.end.x - 9, r.position.y + 24, 3, rows * 14.0 - 2)
+		ui.draw_rect(tr, Color(1, 1, 1, 0.1))
+		var th := maxf(8.0, tr.size.y * rows / fl.size())
+		var ty := tr.position.y + (tr.size.y - th) * friends_scroll / maxf(1.0, fl.size() - rows)
+		ui.draw_rect(Rect2(tr.position.x, ty, tr.size.x, th), MENU_ORANGE)
+		_txt(Vector2(r.position.x, r.end.y - 24), "%d - %d / %d   (molette ou croix pour defiler)" % [friends_scroll + 1, mini(fl.size(), friends_scroll + rows), fl.size()], 6, Color(0.7, 0.7, 0.75), HORIZONTAL_ALIGNMENT_CENTER, w)
 	_button(Rect2(r.position.x + w / 2 - 40, r.end.y - 18, 80, 13), "FERMER", "act:friends_close")
 

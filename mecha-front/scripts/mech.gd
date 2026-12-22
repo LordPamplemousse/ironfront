@@ -356,7 +356,7 @@ func speed_mult() -> float:
 	if fortress_t > 0.0:
 		m *= 0.8
 	if overheat > 0.0:
-		m *= 0.75
+		m *= 0.45
 	if blocking:
 		m *= 0.5
 	if flame_t > 0.0:
@@ -939,18 +939,8 @@ func take_hit(dmg: float, knock: Vector3, stun: float, from: Mech, at := Vector3
 			from.hp = minf(from.max_hp, from.hp + dmg * ls)
 	if legless():
 		knock *= 0.3
-	# Coups de mêlée reçus à la suite : l'étourdissement diminue, puis au 3e
-	# coup le mecha encaisse sans être sonné (« armure ») et est repoussé.
-	if from and from.state in MELEE_STATES and not broken and kind != "throw":
-		chain_hits = chain_hits + 1 if chain_t > 0.0 else 1
-		chain_t = 1.1
-		stun *= pow(0.55, chain_hits - 1)
-		if chain_hits >= 3:
-			stun = 0.0
-			knock *= 1.6
-			stun_immune = 0.9
-			chain_hits = 0
-			game.fx.ring(hurt_center(), 2.5, Color(1, 1, 1), 0.2)
+	# Combo au corps à corps : pas de limite, la victime reste sonnée tant
+	# qu'elle ne pare pas (la parade reste possible pendant l'étourdissement).
 	if stun_immune > 0.0 and not broken and kind != "throw":
 		stun = 0.0
 	if knock != Vector3.ZERO:
@@ -1256,15 +1246,9 @@ func _physics_process(delta: float) -> void:
 		heavy_buf = 0.2
 	blocking = cls == "vanguard" and input.shoot_held and can_act() and not lost.has("arm_r") and state in ["move", "slide"]
 
-	# Dégagement : un dash (ou une parade) casse l'étourdissement d'un coup normal
+	# Dégagement : seule une parade casse l'étourdissement d'un coup normal
 	if stun_t > 0.0 and not hard_stun and not dead and game.fighting and state_t > 0.0:
-		if input.dash_pressed and can_dash() and spend(dash_cost()):
-			stun_t = 0.0
-			invuln = maxf(invuln, 0.25)
-			game.fx.ring(hurt_center(), 2.0, data.glow, 0.2)
-			_set_state("move")
-			_start_dash(wish_dir())
-		elif input.parry_pressed and parry_cd <= 0.0 and spend(MechData.ENERGY.parry):
+		if input.parry_pressed and parry_cd <= 0.0 and spend(MechData.ENERGY.parry):
 			stun_t = 0.0
 			_set_state("parry")
 			parried = false
@@ -1886,8 +1870,9 @@ func _st_melee(delta: float, on_floor: bool) -> void:
 			_set_state("move")
 			return
 	if state_t >= dur * (0.62 if combo_queued else 1.0):
-		if combo_queued and combo < 2:
-			combo += 1
+		if combo_queued:
+			# combo sans fin : 1, 2, 3, 1, 2, 3... seule une parade l'arrête
+			combo = (combo + 1) % 3
 			_start_melee("normal")
 		else:
 			if combo >= 2:
@@ -1915,7 +1900,7 @@ func _melee_check(d: float, rng: float) -> void:
 		dmg *= 1.6 # riposte après une parade parfaite
 		riposte_t = 0.0
 	dmg *= power_mult()
-	var knock := to.normalized() * (19.0 if finisher else 9.0) + Vector3.UP * (9.0 if finisher else 2.5)
+	var knock := to.normalized() * (12.0 if finisher else 9.0) + Vector3.UP * (3.5 if finisher else 2.5)
 	var stun := 0.55 if finisher else 0.3
 	if cls == "heavy" and finisher:
 		knock *= 1.35
@@ -2634,7 +2619,7 @@ func _add_heat(v: float) -> void:
 	heat += v
 	if heat >= 100.0 and overheat <= 0.0:
 		heat = 100.0
-		overheat = 1.6
+		overheat = 2.2
 		if game:
 			var bp := global_position + Vector3.UP * 2.4 - facing() * 0.8
 			game.fx.burst(bp, Color(0.85, 0.85, 0.88), 24, 9.0, 0.6, 0.9, false)
@@ -3134,7 +3119,20 @@ func _process(delta: float) -> void:
 		reload_vis = 0
 	if cls == "vanguard":
 		arm_r_x = -1.55 if blocking else -0.9
-	var torso_y := 0.0
+	# Garde de combat à l'arrêt : jambes écartées et décalées, genoux pliés,
+	# châssis bas et penché en avant, buste tourné, bras libre levé en garde.
+	var guard_k := 0.0
+	if on_floor and state == "move" and legs_lost() == 0 and not dead:
+		guard_k = 1.0 - gait
+	body_y -= 0.22 * guard_k
+	leg_a_l += 0.28 * guard_k
+	leg_a_r -= 0.12 * guard_k
+	knee_l_a += 0.3 * guard_k
+	knee_r_a += 0.45 * guard_k
+	if reload_t <= 0.0 and cls != "lancer":
+		arm_l_x = lerpf(arm_l_x, -0.85, guard_k)
+		arm_l_z = lerpf(arm_l_z, -0.3, guard_k)
+	var torso_y := 0.22 * guard_k
 	# sustentation : le mecha s'incline dans le sens de la glisse, comme un patineur
 	var roll := clampf(-local.x * 0.012, -0.2, 0.2) if hovering else 0.0
 	if wallrun:
@@ -3306,6 +3304,9 @@ func _process(delta: float) -> void:
 		knee_r_a = -knee_r_a * 0.6
 	leg_l.rotation.x = lerpf(leg_l.rotation.x, -leg_a_l - rt, k)
 	leg_r.rotation.x = lerpf(leg_r.rotation.x, -leg_a_r - rt, k)
+	leg_l.rotation.z = lerpf(leg_l.rotation.z, -0.2 * guard_k, k)
+	leg_r.rotation.z = lerpf(leg_r.rotation.z, 0.2 * guard_k, k)
+	torso.rotation.x = lerpf(torso.rotation.x, 0.14 * guard_k, k)
 	knee_l.rotation.x = lerpf(knee_l.rotation.x, knee_l_a + rk, k)
 	knee_r.rotation.x = lerpf(knee_r.rotation.x, knee_r_a + rk, k)
 	# les bras ballottent avec l'inertie

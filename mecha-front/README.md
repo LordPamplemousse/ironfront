@@ -171,6 +171,16 @@ godot --headless --fixed-fps 60 --script res://tests/determinism_test.gd
 
 Options après `--` : `seed=`, `fam0=`, `cls0=`, `fam1=`, `cls1=` (index dans `data/mechs.json`).
 
+## Version 1.34
+
+- **Corps à corps sans limite** : le combo enchaîne 1, 2, 3, 1, 2, 3… tant que tu frappes. **Seule une parade l'arrête** : elle reste possible même sonné, le dash ne libère plus. Le 3e coup ne projette plus la cible au loin.
+- **Encore plus vite** : vitesse au sol +62 % et dash +56 % par rapport aux valeurs d'origine.
+- **Chaleur** : dash 36 et parade 22 (au lieu de 26 et 14). La surchauffe dure 2,2 s et ralentit le mecha à 45 % de sa vitesse.
+- **HUD plus compact** (réduit à 78 % autour de chaque coin). Le pourcentage du CHASSIS suit maintenant ce qui tue vraiment : le blindage ou le torse, le plus bas des deux.
+- **Hangar** : les mechas se tiennent en garde de combat (jambes écartées et fléchies, buste penché et tourné, bras libre levé).
+- **Manette** : seul sur ton PC (solo, en ligne), tu joues avec n'importe quelle manette, même si Steam la remplace par une manette virtuelle en rejoignant une partie.
+- **Liste d'amis Steam** : défilement à la molette ou à la croix, avec une barre et un compteur.
+
 ## Version 1.33
 
 - **Encore plus vite** : vitesse au sol +47 % et dash +42 % par rapport aux valeurs d'origine.

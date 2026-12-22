@@ -1404,13 +1404,13 @@
   ]
  },
  "energy": {
-  "_doc": "Jauge de chaleur unique : dash, propulseurs, parade, speciale chauffent ; a 100 = surchauffe (1,6 s).",
+  "_doc": "Jauge de chaleur unique : dash, propulseurs, parade, speciale chauffent ; a 100 = surchauffe (2,2 s, mecha tres ralenti).",
   "max": 100.0,
   "regen_ground": 45.0,
   "regen_air": 15.0,
   "regen_delay": 0.45,
-  "dash": 26.0,
-  "parry": 14.0,
+  "dash": 36.0,
+  "parry": 22.0,
   "boost_per_s": 38.0,
   "special": 30.0,
   "empty_lock": 1.3,
