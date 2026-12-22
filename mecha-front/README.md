@@ -171,6 +171,11 @@ godot --headless --fixed-fps 60 --script res://tests/determinism_test.gd
 
 Options après `--` : `seed=`, `fam0=`, `cls0=`, `fam1=`, `cls1=` (index dans `data/mechs.json`).
 
+## Version 1.27
+
+- **Spectre** : camouflage de 8 s au lieu de 5.
+- **Hangar à 3, 4 ou 5 mechas** : les stats (blindage, vitesse, mêlée, tir) s'affichent aussi sous chaque mecha.
+
 ## Version 1.26 : impacts
 
 - **Chaque coup qui porte** (tir ou corps à corps) : gerbe d'étincelles, éclats de blindage de la couleur du mecha touché, traits de choc en éventail, flash, fumée, secousse et coup de caméra dans le sens du coup. Anneau de choc pour les coups de mêlée et les coups lourds.

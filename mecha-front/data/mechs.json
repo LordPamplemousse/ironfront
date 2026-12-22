@@ -1363,7 +1363,7 @@
    "style": "Infiltrateur : rafales, fumee, invisible",
    "desc": "Infiltrateur : rafales, fumee, invisible",
    "special_name": "CAMOUFLAGE",
-   "special_desc": "5 s quasi invisible, les ennemis perdent leur visee."
+   "special_desc": "8 s quasi invisible, les ennemis perdent leur visee."
   }
  },
  "parts": {

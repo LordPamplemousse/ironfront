@@ -2790,7 +2790,7 @@ func _special() -> void:
 	special_cd = data.special_cd
 	match id:
 		"spectre":
-			cloak_t = 5.0
+			cloak_t = 8.0
 			game.fx.burst(hurt_center(), data.glow, 18, 5.0, 0.25, 0.4)
 			game.sfx.play("emp", global_position, -4.0)
 		"reaper":

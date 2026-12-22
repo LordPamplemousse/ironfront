@@ -11,7 +11,7 @@ const RESPAWN_TICKS := 180
 const P_COLORS := [Color(1.0, 0.6, 0.15), Color(0.3, 0.8, 1.0), Color(0.5, 1.0, 0.4), Color(1.0, 0.45, 0.85), Color(1.0, 0.92, 0.3)]
 const DIFF_NAMES := ["FACILE", "NORMALE", "DIFFICILE"]
 const DIFF_LEVEL := [0.15, 0.55, 0.95]
-const GAME_VERSION := "1.26"
+const GAME_VERSION := "1.27"
 const MENU := ["solo", "versus", "online", "diff", "volume", "music", "sfx", "sens", "full", "controls", "quit", "options", "back", "p2", "p3", "p4"]
 ## Menu principal court ; les réglages sont dans un écran OPTIONS à part.
 const MAIN_IDS := ["solo", "range", "tuto", "versus", "online", "defis", "options", "controls", "quit"]
@@ -3136,7 +3136,8 @@ func _match_opts(size: Vector2) -> void:
 			var over := _hit(b, "act:ar_down" if side == 0 else "act:ar_up")
 			ui.draw_rect(b, MENU_ORANGE if over else Color(0.2, 0.2, 0.22))
 			_txt(Vector2(b.position.x, b.position.y + 9), "<" if side == 0 else ">", 9, Color.WHITE, HORIZONTAL_ALIGNMENT_CENTER, b.size.x)
-	_txt(Vector2(r.position.x, r.position.y - 3), Arena.DESCS[arena_id], 6, Color(0.7, 0.7, 0.72), HORIZONTAL_ALIGNMENT_CENTER, r.size.x)
+	if fighters() <= 2:
+		_txt(Vector2(r.position.x, r.position.y - 3), Arena.DESCS[arena_id], 6, Color(0.7, 0.7, 0.72), HORIZONTAL_ALIGNMENT_CENTER, r.size.x)
 	# objectif et durée : une ligne en bas à droite
 	var can_set := not net_on or net.is_host
 	var gy := size.y - 20 if fighters() != 4 else size.y - 35
@@ -3214,7 +3215,18 @@ func _draw_select_multi(size: Vector2) -> void:
 					ui.draw_rect(r, Color(1, 1, 1, 0.12))
 			var tc := Color(0.05, 0.04, 0.03) if on else Color(0.92, 0.92, 0.92)
 			_txt(Vector2(r.position.x + 2, r.position.y + 7), str(cd.class_title), 6, tc)
-		var y := fr.end.y + 6 + 8 * 10.0 + 8
+		var y := fr.end.y + 6 + 8 * 10.0 + 6
+		# stats compactes : blindage, vitesse, mêlée, tir (5 crans chacune)
+		var keys: Array = d.bars.keys()
+		var half_w := fr.size.x * 0.5
+		var sq := clampf((half_w - 18.0) / 5.0, 3.0, 8.0)
+		for bi in keys.size():
+			var bx := fr.position.x + (bi % 2) * half_w
+			var byy := y + (bi / 2) * 7.0
+			_txt(Vector2(bx, byy + 5), str(keys[bi]).substr(0, 3), 5, Color(0.75, 0.75, 0.8))
+			for b in 5:
+				ui.draw_rect(Rect2(bx + 15 + b * sq, byy, sq - 1, 4), col if b < int(d.bars[keys[bi]]) else Color(0.25, 0.22, 0.28))
+		y += 20
 		var maxc := int(fr.size.x / 3.6)
 		var arms_t := str(d.arms)
 		if arms_t.length() > maxc:
