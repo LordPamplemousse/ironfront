@@ -3318,20 +3318,20 @@ func _process(delta: float) -> void:
 				match pat:
 					0: # coup droit horizontal : de la droite vers la gauche
 						arm_r_x = _arc4(t, wnd, hend, dur_m, -1.2, -1.55, -1.45, -1.35)
-						arm_r_z = _arc4(t, wnd, hend, dur_m, -0.4, -1.2, 0.55, 0.7)
-						torso_y = TW * _arc4(t, wnd, hend, dur_m, 0.0, -0.95, 0.9, 1.1)
+						arm_r_z = _arc4(t, wnd, hend, dur_m, -0.4, -1.5, 1.0, 1.15)
+						torso_y = TW * _arc4(t, wnd, hend, dur_m, 0.0, -1.55, 1.45, 1.65)
 						lean_x = _arc4(t, wnd, hend, dur_m, 0.0, -0.08, 0.2, 0.22)
 						body_y += _arc4(t, wnd, hend, dur_m, 0.0, -0.1, -0.22, -0.24)
 					1: # revers horizontal : de gauche à droite
 						arm_r_x = _arc4(t, wnd, hend, dur_m, -1.2, -1.6, -1.45, -1.3)
-						arm_r_z = _arc4(t, wnd, hend, dur_m, -0.4, 0.45, -1.1, -1.25)
-						torso_y = TW * _arc4(t, wnd, hend, dur_m, 0.0, 0.75, -0.95, -1.15)
+						arm_r_z = _arc4(t, wnd, hend, dur_m, -0.4, 1.0, -1.5, -1.6)
+						torso_y = TW * _arc4(t, wnd, hend, dur_m, 0.0, 1.45, -1.55, -1.75)
 						lean_x = _arc4(t, wnd, hend, dur_m, 0.0, -0.1, 0.22, 0.24)
 						body_y += _arc4(t, wnd, hend, dur_m, 0.0, -0.12, -0.2, -0.22)
 					2: # coup final : grand balayage horizontal, châssis accroupi
 						arm_r_x = _arc4(t, wnd, hend, dur_m, -1.2, -1.5, -1.4, -1.3)
-						arm_r_z = _arc4(t, wnd, hend, dur_m, -0.4, -1.4, 0.75, 0.9)
-						torso_y = TW * _arc4(t, wnd, hend, dur_m, 0.0, -1.35, 1.25, 1.5)
+						arm_r_z = _arc4(t, wnd, hend, dur_m, -0.4, -1.6, 1.2, 1.35)
+						torso_y = TW * _arc4(t, wnd, hend, dur_m, 0.0, -1.8, 1.8, 2.05)
 						lean_x = _arc4(t, wnd, hend, dur_m, 0.0, -0.12, 0.26, 0.3)
 						body_y += _arc4(t, wnd, hend, dur_m, 0.0, -0.18, -0.42, -0.46)
 					_: # estoc : l'arme recule à la hanche puis part droit devant

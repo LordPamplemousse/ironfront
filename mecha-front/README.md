@@ -171,6 +171,10 @@ godot --headless --fixed-fps 60 --script res://tests/determinism_test.gd
 
 Options après `--` : `seed=`, `fam0=`, `cls0=`, `fam1=`, `cls1=` (index dans `data/mechs.json`).
 
+## Version 1.44
+
+- **Vrais balayages latéraux** : l'arme part loin sur le côté du mecha (bras tendu, buste vrillé presque d'un quart de tour) et balaie tout l'avant jusqu'à l'autre côté, comme une épée qu'on fait tourner. Le coup final fait un demi-tour complet du buste.
+
 ## Version 1.43
 
 - **Frappes à l'horizontale** : plus aucun coup vertical. Les armes à deux mains enchaînent coup droit (de droite à gauche), revers (de gauche à droite) et grand balayage final accroupi ; les mechas à armes à feu finissent par un grand crochet horizontal.
