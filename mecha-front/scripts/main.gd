@@ -11,7 +11,7 @@ const RESPAWN_TICKS := 180
 const P_COLORS := [Color(1.0, 0.6, 0.15), Color(0.3, 0.8, 1.0), Color(0.5, 1.0, 0.4), Color(1.0, 0.45, 0.85), Color(1.0, 0.92, 0.3)]
 const DIFF_NAMES := ["FACILE", "NORMALE", "DIFFICILE"]
 const DIFF_LEVEL := [0.15, 0.55, 0.95]
-const GAME_VERSION := "1.29"
+const GAME_VERSION := "1.30"
 const MENU := ["solo", "versus", "online", "diff", "volume", "music", "sfx", "sens", "full", "controls", "quit", "options", "back", "p2", "p3", "p4"]
 ## Menu principal court ; les réglages sont dans un écran OPTIONS à part.
 const MAIN_IDS := ["solo", "range", "tuto", "versus", "online", "defis", "options", "controls", "quit"]
@@ -3571,6 +3571,38 @@ const HUD_COLS := [Color(1.0, 0.58, 0.18), Color(0.35, 0.85, 1.0), Color(0.4, 1.
 ## HUD cockpit monochrome (phosphore ambre pour J1, vert pour J2) :
 ## compteur de vitesse, jauge d'énergie verticale, bande de cap, cadre de visée,
 ## radar, panneau d'armes, schéma du châssis, alerte de dégâts.
+## Plaque de blindage du HUD : coins coupés, fond sombre translucide,
+## liseré, reflet en haut, rivets et lignes de balayage.
+func _plate(r: Rect2, hc: Color, cut := 6.0, accent := true) -> void:
+	var a := r.position
+	var b := r.end
+	var pts := PackedVector2Array([a + Vector2(cut, 0), Vector2(b.x, a.y), Vector2(b.x, b.y - cut), b - Vector2(cut, 0), Vector2(a.x, b.y), a + Vector2(0, cut)])
+	ui.draw_colored_polygon(pts, Color(0.02, 0.025, 0.035, 0.74))
+	var yy := a.y + 2.0
+	while yy < b.y - 1.0:
+		ui.draw_line(Vector2(a.x + 2, yy), Vector2(b.x - 2, yy), Color(hc.r, hc.g, hc.b, 0.045), 1.0)
+		yy += 3.0
+	var ol := pts.duplicate()
+	ol.append(pts[0])
+	ui.draw_polyline(ol, Color(hc.r, hc.g, hc.b, 0.55), 1.0)
+	ui.draw_line(a + Vector2(cut + 1, 1.5), Vector2(b.x - 1, a.y + 1.5), Color(1, 1, 1, 0.12), 1.0)
+	if accent:
+		ui.draw_rect(Rect2(a.x + 1, a.y + cut + 1, 2, r.size.y - cut - 3), hc)
+	for rv in [Vector2(b.x - 4, a.y + 3), Vector2(a.x + 4, b.y - 4)]:
+		ui.draw_rect(Rect2(rv, Vector2(2, 2)), Color(hc.r, hc.g, hc.b, 0.7))
+
+
+## Jauge segmentée en parallélogrammes (style instrument de bord).
+func _seg_bar(r: Rect2, frac: float, col: Color, segs := 10) -> void:
+	var sw := r.size.x / segs
+	for si in segs:
+		var x := r.position.x + si * sw
+		var on := si < roundi(frac * segs)
+		var c := col if on else Color(col.r, col.g, col.b, 0.16)
+		var sk := r.size.y * 0.6
+		ui.draw_colored_polygon(PackedVector2Array([Vector2(x + sk, r.position.y), Vector2(x + sw - 1, r.position.y), Vector2(x + sw - 1 - sk, r.end.y), Vector2(x, r.end.y)]), c)
+
+
 func _cockpit(m: Mech, e: Mech, v: Dictionary, cam: Camera3D, x0: float, w: float, size: Vector2, vi: int, n: int, i: int) -> void:
 	var hc: Color = HUD_COLS[i]
 	var dim := Color(hc.r, hc.g, hc.b, 0.4)
@@ -3655,7 +3687,7 @@ func _cockpit(m: Mech, e: Mech, v: Dictionary, cam: Camera3D, x0: float, w: floa
 	var tw := minf(w * 0.4, 150.0)
 	var ty := 8.0
 	var hd := fposmod(rad_to_deg(-m.aim_yaw) + 180.0, 360.0)
-	ui.draw_rect(Rect2(cx - tw / 2, ty - 2, tw, 12), Color(0, 0, 0, 0.35))
+	_plate(Rect2(cx - tw / 2 - 8, ty - 4, tw + 16, 16), hc, 5.0, false)
 	for deg in range(-90, 91, 5):
 		var hh := hd + deg
 		var snap := roundf(hh / 15.0) * 15.0
@@ -3674,6 +3706,8 @@ func _cockpit(m: Mech, e: Mech, v: Dictionary, cam: Camera3D, x0: float, w: floa
 	# --- compteur de vitesse (gros chiffres) + identité
 	var kmh := int(Vector3(m.velocity.x, 0, m.velocity.z).length() * 3.6)
 	var lx := x0 + 16.0
+	_plate(Rect2(lx - 7, 8, 150, 34), hc, 7.0)
+	_seg_bar(Rect2(lx, 32, 48, 4), clampf(kmh / 160.0, 0.0, 1.0), hc, 8)
 	_txt(Vector2(lx, 26), "%03d" % kmh, 24, hc)
 	_txt(Vector2(lx + 54, 15), "KM/H", 7, dim)
 	var who := "J%d" % (i + 1) if (versus or i == 0) else "IA"
@@ -3697,15 +3731,14 @@ func _cockpit(m: Mech, e: Mech, v: Dictionary, cam: Camera3D, x0: float, w: floa
 	var ec := Color(1.0, lerpf(0.85, 0.25, hot), lerpf(0.4, 0.05, hot))
 	if m.overheat > 0.0:
 		ec = red if blink else Color(0.5, 0.1, 0.05)
+	_plate(Rect2(gx - 7, gy - 13, bw + 14, 25), hc, 6.0)
 	_txt(Vector2(gx, gy - 4), "SURCHAUFFE" if m.overheat > 0.0 else "CHALEUR", 7, ec)
-	ui.draw_rect(Rect2(gx - 1, gy - 1, bw + 2, 8), Color(0, 0, 0, 0.5))
-	ui.draw_rect(Rect2(gx - 1, gy - 1, bw + 2, 8), dim, false, 1.0)
-	var segs := 20
-	var fill := hot * segs
-	for si in segs:
-		if si >= fill:
-			break
-		ui.draw_rect(Rect2(gx + 1 + si * bw / segs, gy + 1, bw / segs - 1.5, 4), ec)
+	_txt(Vector2(gx, gy - 4), "%d %%" % int(hot * 100.0), 7, ec, HORIZONTAL_ALIGNMENT_RIGHT, bw)
+	# bandes de danger au bout de la jauge
+	for hz in 3:
+		var hx := gx + bw - 12 + hz * 4
+		ui.draw_line(Vector2(hx, gy + 9), Vector2(hx + 3, gy + 6), Color(1, 0.75, 0.1, 0.7), 1.0)
+	_seg_bar(Rect2(gx, gy, bw, 6), hot, ec, 20)
 	# repère : au-delà, un dash fait surchauffer
 	var dx := gx + bw * (1.0 - m.dash_cost() / 100.0)
 	ui.draw_line(Vector2(dx, gy - 3), Vector2(dx, gy + 8), Color(1, 1, 1, 0.6), 1.0)
@@ -3717,7 +3750,16 @@ func _cockpit(m: Mech, e: Mech, v: Dictionary, cam: Camera3D, x0: float, w: floa
 	# --- radar (haut droite)
 	var rr := 24.0
 	var rcn := Vector2(x0 + w - rr - 14, rr + 12)
-	ui.draw_circle(rcn, rr, Color(0, 0, 0, 0.45))
+	var oct := PackedVector2Array()
+	for kk in 9:
+		var ao := PI / 8.0 + kk * TAU / 8.0
+		oct.append(rcn + Vector2(cos(ao), sin(ao)) * (rr + 6.0))
+	ui.draw_colored_polygon(oct, Color(0.02, 0.025, 0.035, 0.74))
+	ui.draw_polyline(oct, Color(hc.r, hc.g, hc.b, 0.55), 1.0)
+	for kk in 24:
+		var at := kk * TAU / 24.0
+		var l := 3.0 if kk % 6 == 0 else 1.5
+		ui.draw_line(rcn + Vector2(cos(at), sin(at)) * (rr + 1.0), rcn + Vector2(cos(at), sin(at)) * (rr + 1.0 + l), hc, 1.0)
 	ui.draw_arc(rcn, rr, 0, TAU, 24, hc, 1.0)
 	ui.draw_arc(rcn, rr * 0.5, 0, TAU, 16, dim, 1.0)
 	ui.draw_line(rcn - Vector2(rr, 0), rcn + Vector2(rr, 0), dim, 1.0)
@@ -3744,13 +3786,29 @@ func _cockpit(m: Mech, e: Mech, v: Dictionary, cam: Camera3D, x0: float, w: floa
 		var p0: Vector2 = fr2.position + fr2.size * cn
 		var sx := 1.0 if cn.x == 0 else -1.0
 		var sy := 1.0 if cn.y == 0 else -1.0
-		ui.draw_line(p0, p0 + Vector2(18 * sx, 0), hc, 2.0)
-		ui.draw_line(p0, p0 + Vector2(0, 12 * sy), hc, 2.0)
+		# équerre épaisse à coin coupé
+		var br := PackedVector2Array([p0 + Vector2(0, 22 * sy), p0 + Vector2(0, 6 * sy), p0 + Vector2(6 * sx, 0), p0 + Vector2(30 * sx, 0), p0 + Vector2(30 * sx, 3 * sy), p0 + Vector2(7 * sx, 3 * sy), p0 + Vector2(3 * sx, 7 * sy), p0 + Vector2(3 * sx, 22 * sy)])
+		ui.draw_colored_polygon(br, hc)
+		ui.draw_rect(Rect2(p0 + Vector2(34 * sx - (6 if sx < 0 else 0), 0 if sy > 0 else -2), Vector2(6, 2)), Color(hc.r, hc.g, hc.b, 0.6))
+	# graduations sur les bords gauche et droit
+	for kk in 9:
+		var gy2 := H * 0.3 + kk * H * 0.05
+		var gl := 6.0 if kk % 4 == 0 else 3.0
+		ui.draw_line(Vector2(fr2.position.x, gy2), Vector2(fr2.position.x + gl, gy2), Color(hc.r, hc.g, hc.b, 0.5), 1.0)
+		ui.draw_line(Vector2(fr2.end.x, gy2), Vector2(fr2.end.x - gl, gy2), Color(hc.r, hc.g, hc.b, 0.5), 1.0)
 	# --- colonne des capacités à droite, de haut en bas, dans le cadre
 	var cw2 := 92.0
 	var px := x0 + w - cw2 - 12.0
 	var py := 78.0
-	ui.draw_line(Vector2(px - 5, py - 10), Vector2(px - 5, py + 108), Color(hc.r, hc.g, hc.b, 0.35), 1.0)
+	# plaques de la colonne (arme, arme 2, spéciale, défense)
+	var has2: bool = m.held_part != "" or str(m.data.get("secondary_name", "")) != ""
+	_plate(Rect2(px - 8, py - 9, cw2 + 14, 42), hc, 7.0)
+	var pyy := py + 36.0
+	if has2:
+		_plate(Rect2(px - 8, pyy - 8, cw2 + 14, 21), hc, 5.0)
+		pyy += 24.0
+	_plate(Rect2(px - 8, pyy - 8, cw2 + 14, 21), hc, 5.0)
+	_plate(Rect2(px - 8, pyy + 16, cw2 + 14, 21), hc, 5.0)
 	# 1) arme principale
 	var arm_name: String = str(m.data.arms).split(" + ")[0].to_upper()
 	if m.lost.has("arm_r"):
@@ -3785,6 +3843,7 @@ func _cockpit(m: Mech, e: Mech, v: Dictionary, cam: Camera3D, x0: float, w: floa
 		_txt(Vector2(px, py), "ARME 2", 6, dim)
 		_txt(Vector2(px, py + 8), "LANCER LE BRAS", 7, Color(1, 0.9, 0.4) if blink else hc)
 		ui.draw_rect(Rect2(px, py + 11, cw2, 1), Color(hc.r, hc.g, hc.b, 0.2))
+		py += 24.0
 	elif str(m.data.get("secondary_name", "")) != "":
 		var s2_ready: bool = m.sec_cd <= 0.0 and m.jam_t <= 0.0
 		_txt(Vector2(px, py), "ARME 2", 6, dim)

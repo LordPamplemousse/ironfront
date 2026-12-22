@@ -19,7 +19,7 @@ signal message(msg: Array)
 
 const PORT := 7777
 const LAN_PORT := 7778 # annonces des parties sur le réseau local
-const VERSION := 34 # protocole : les deux jeux doivent avoir le même
+const VERSION := 35 # protocole : les deux jeux doivent avoir le même
 const STEAM_APP_ID := 480
 const TIMEOUT := 15.0
 
@@ -85,9 +85,11 @@ var _outbox := [] # [heure d'envoi, données, fiable]
 
 func _ready() -> void:
 	process_mode = Node.PROCESS_MODE_ALWAYS
-	# Steam est démarré par l'extension avant le premier rendu (réglage du
-	# projet steam/initialization), sinon l'overlay ne peut pas s'accrocher.
-	init_steam()
+	# Steam ne démarre qu'au menu MULTIJOUEUR (ou depuis une invitation) :
+	# démarré au lancement, Steam Input prend les manettes avec le profil de
+	# Spacewar et le jeu ne les voit plus correctement.
+	if "+connect_lobby" in OS.get_cmdline_args():
+		init_steam()
 
 
 var steam_tried := false

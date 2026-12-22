@@ -171,6 +171,12 @@ godot --headless --fixed-fps 60 --script res://tests/determinism_test.gd
 
 Options après `--` : `seed=`, `fam0=`, `cls0=`, `fam1=`, `cls1=` (index dans `data/mechs.json`).
 
+## Version 1.30
+
+- **Time to kill plus long** : tous les mechas ont 50 % de blindage en plus (réglage unique `TTK` dans `scripts/mech_data.gd`).
+- **HUD façon instrument de bord** : plaques de blindage à coins coupés (rivets, liseré, lignes de balayage), jauges segmentées en biseau, radar dans une lunette octogonale graduée, grosses équerres aux coins de l'écran et graduations sur les bords.
+- **Manettes** : Steam ne démarre plus au lancement du jeu mais au menu MULTIJOUEUR. Démarré au lancement, Steam Input pouvait prendre les manettes avec le profil de Spacewar.
+
 ## Version 1.29 : menus à la manette
 
 - Dans le hangar (solo et en ligne), le menu en ligne, les commandes, les défis, la fin de match et la liste d'amis Steam, **la croix ou le stick gauche déplace un cadre orange de bouton en bouton**, **A valide**, **B revient**. Plus besoin de viser avec le pointeur au stick droit (il reste disponible).

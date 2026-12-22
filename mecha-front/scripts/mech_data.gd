@@ -41,6 +41,11 @@ static func frame_of(cls: String) -> String:
 	return str(CLASS[cls].get("frame", FAMILIES[0]))
 
 
+## Multiplicateur global de blindage : plus il est grand, plus un mecha met
+## de temps à tomber (time to kill), pour toutes les classes à la fois.
+const TTK := 1.5
+
+
 static func make(fam: String, cls: String) -> Dictionary:
 	var c: Dictionary = CLASS[cls]
 	if c.has("frame"):
@@ -52,7 +57,7 @@ static func make(fam: String, cls: String) -> Dictionary:
 	d["family_name"] = f.name
 	d["class_title"] = c.name
 	d["name"] = c.name if c.has("frame") else "%s %s" % [f.short, c.name]
-	d["hp"] = f.hp * c.hp
+	d["hp"] = f.hp * c.hp * TTK
 	d["speed"] = f.speed * c.speed
 	d["mass"] = f.mass * c.mass
 	return d
