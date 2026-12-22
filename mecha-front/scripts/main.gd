@@ -11,7 +11,7 @@ const RESPAWN_TICKS := 180
 const P_COLORS := [Color(1.0, 0.6, 0.15), Color(0.3, 0.8, 1.0), Color(0.5, 1.0, 0.4), Color(1.0, 0.45, 0.85)]
 const DIFF_NAMES := ["FACILE", "NORMALE", "DIFFICILE"]
 const DIFF_LEVEL := [0.15, 0.55, 0.95]
-const GAME_VERSION := "1.14"
+const GAME_VERSION := "1.15"
 const MENU := ["solo", "versus", "online", "diff", "volume", "music", "sfx", "sens", "full", "controls", "quit", "options", "back", "p2", "p3", "p4"]
 ## Menu principal court ; les réglages sont dans un écran OPTIONS à part.
 const MAIN_IDS := ["solo", "range", "tuto", "versus", "online", "defis", "options", "controls", "quit"]
@@ -1265,11 +1265,36 @@ func _go_select() -> void:
 		ai_picks[p] = randi() % MechData.CLASSES.size()
 	ai_picks[1] = ai_pick[1]
 	_set_views(1)
-	_make_preview()
+	_make_preview(true)
 
 
-func _make_preview() -> void:
+func _make_preview(full := false) -> void:
 	var ids := _picked_ids()
+	# Même nombre de mechas : on ne remplace que ceux dont la classe a changé,
+	# les autres continuent de tourner sans bouger.
+	if not full and mechs.size() == ids.size() and mode == "select":
+		for i in ids.size():
+			var old: Mech = mechs[i]
+			if is_instance_valid(old) and old.cls == ids[i][1] and old.id == ids[i][0]:
+				continue
+			var keep_pos: Vector3 = old.global_position if is_instance_valid(old) else Vector3(-1.7 + i * 3.4, 2.6, 0)
+			var keep_dir: Vector3 = old.look_dir if is_instance_valid(old) else Vector3(0, 0, 1)
+			if is_instance_valid(old):
+				old.queue_free()
+			var m := Mech.new()
+			world.add_child(m)
+			m.setup(self, ids[i][0], ids[i][1], i)
+			m.input = PlayerInput.new()
+			if team_mode():
+				m.team = i % 2
+			m.global_position = keep_pos
+			m.look_dir = keep_dir
+			m.yaw = atan2(keep_dir.x, keep_dir.z)
+			mechs[i] = m
+		for i in mechs.size():
+			mechs[i].target = mechs[(i + 1) % mechs.size()]
+		fighting = false
+		return
 	var ins := []
 	for i in ids.size():
 		ins.append(PlayerInput.new())
@@ -2174,6 +2199,8 @@ func _action(a: String, p: int) -> void:
 				_go_select() # revanche : on choisit à nouveau, puis l'hôte relance
 			elif a == "ok":
 				_start_match()
+			elif a == "hangar":
+				_go_select() # retour au hangar avec les mêmes réglages
 			elif a in ["back", "back_pad", "quit"] and net_on:
 				_go_online()
 			elif a in ["back", "back_pad", "quit"]:
@@ -2242,8 +2269,9 @@ func _draw_ui() -> void:
 		_banner(size, message, sub_message)
 	if mode == "result":
 		_draw_stats(size)
-		_button(Rect2(size.x / 2 - 110, size.y * 0.42 + 40, 100, 20), "REVANCHE", "act:ok")
-		_button(Rect2(size.x / 2 + 10, size.y * 0.42 + 40, 100, 20), "MENU", "act:back")
+		_button(Rect2(size.x / 2 - 165, size.y * 0.42 + 40, 100, 20), "REVANCHE", "act:ok")
+		_button(Rect2(size.x / 2 - 55, size.y * 0.42 + 40, 110, 20), "CHANGER DE MECHA", "act:hangar")
+		_button(Rect2(size.x / 2 + 65, size.y * 0.42 + 40, 100, 20), "MENU", "act:back")
 	if paused:
 		ui.draw_rect(Rect2(Vector2.ZERO, size), Color(0, 0, 0, 0.55))
 		_panel(Rect2(size.x / 2 - 130, size.y * 0.42 - 26, 260, 90), "PAUSE")

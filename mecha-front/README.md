@@ -171,6 +171,11 @@ godot --headless --fixed-fps 60 --script res://tests/determinism_test.gd
 
 Options après `--` : `seed=`, `fam0=`, `cls0=`, `fam1=`, `cls1=` (index dans `data/mechs.json`).
 
+## Version 1.15
+
+- **CHANGER DE MECHA** en fin de match : retour direct au hangar (mêmes joueurs, arène et réglages), sans repasser par le menu.
+- **Hangar** : changer de classe ne remplace que son propre mecha ; celui de l'adversaire continue de tourner sans bouger.
+
 ## Version 1.14 : ressenti du combat
 
 - **Impact** : chaque coup qui porte donne un coup de caméra dans son sens, arrache des plaques de blindage, et l'attaquant encaisse aussi (à-coup des articulations).
