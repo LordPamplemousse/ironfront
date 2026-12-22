@@ -1070,7 +1070,8 @@ func _detach(part: String, node_name: String, knock: Vector3) -> void:
 
 func _explode_apart(knock: Vector3) -> void:
 	for part in ["head", "arm_r", "arm_l", "reactor", "leg_l", "leg_r"]:
-		_detach(part, part, knock + Vector3(randf_range(-6, 6), randf_range(2, 8), randf_range(-6, 6)))
+		# hasard de la simulation : les bras tombés au sol en dépendent (jeu en ligne)
+		_detach(part, part, knock + Vector3(game.rng.randf_range(-6, 6), game.rng.randf_range(2, 8), game.rng.randf_range(-6, 6)))
 	_detach("core", "torso", knock)
 	knee_l = leg_l
 	knee_r = leg_r
@@ -2096,7 +2097,10 @@ func _secondary() -> bool:
 				pv.y = 0
 				if m.take_hit(data.secondary_dmg if data.secondary_dmg > 0.0 else 12.0, pv.normalized() * clampf(pv.length() * 1.5, 8.0, 26.0) + Vector3.UP * 4.0, 0.45, self):
 					var hc := m.hurt_center()
-					game.fx.beam(c, hc, Color(0.35, 0.33, 0.32), 0.12, 0.5)
+					var me2: WeakRef = weakref(self)
+					var prey: WeakRef = weakref(m)
+					game.fx.tether(func(): return me2.get_ref().hurt_center() + Vector3.UP * 0.6 if me2.get_ref() and not me2.get_ref().dead else Vector3.INF,
+						func(): return prey.get_ref().hurt_center() if prey.get_ref() and not prey.get_ref().dead else Vector3.INF, 0.6)
 					game.fx.impact(hc, hc - c, Color(1, 0.7, 0.3))
 		"wall":
 			wall_t = 3.0
@@ -2281,7 +2285,7 @@ func _weapons() -> void:
 		return
 	if id == "therm" and overheat > 0.0:
 		return
-	if cls == "recon" and get_tree().get_nodes_in_group("drone").size() >= 4:
+	if cls == "recon" and get_tree().get_nodes_in_group("drone").filter(func(d): return not d.is_queued_for_deletion()).size() >= 4:
 		return
 	var mz := muzzle()
 	var aim := aim_point()

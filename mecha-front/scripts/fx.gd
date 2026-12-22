@@ -5,6 +5,7 @@ extends Node3D
 var parts := [] # [MeshInstance3D, vel, life, max_life, size, gravity]
 var streaks := [] # [MeshInstance3D, life, max_life, épaisseur]
 var smokes := [] # [MeshInstance3D, vel, life, max_life, taille début, taille fin]
+var tethers := [] # [Callable a, Callable b, life, [maillons], couleur, sag]
 var _box: BoxMesh
 var _mats := {}
 
@@ -337,7 +338,55 @@ func clear() -> void:
 	smokes.clear()
 
 
+## Chaîne à maillons tendue entre deux points qui bougent (grappin, harpons).
+## a et b renvoient un Vector3, ou Vector3.INF quand l'extrémité a disparu.
+func tether(a: Callable, b: Callable, life: float, col := Color(0.88, 0.86, 0.8), sag := 0.0) -> void:
+	tethers.append([a, b, life, [], col, sag])
+	_update_tether(tethers[tethers.size() - 1])
+
+
+func _update_tether(t: Array) -> bool:
+	var pa: Vector3 = t[0].call()
+	var pb: Vector3 = t[1].call()
+	var links: Array = t[3]
+	if pa == Vector3.INF or pb == Vector3.INF:
+		return false
+	var ln := pa.distance_to(pb)
+	if ln < 0.1:
+		return true
+	var n := clampi(int(ln / 0.55), 1, 70)
+	while links.size() < n:
+		var mi := MeshInstance3D.new()
+		mi.mesh = _box
+		# maillons acier clair / jaune sécurité : la chaîne se lit sur tous les fonds
+		mi.material_override = _mat(t[4] if links.size() % 2 == 0 else Color(0.95, 0.72, 0.12), links.size() % 2 == 1)
+		add_child(mi)
+		links.append(mi)
+	while links.size() > n:
+		links.pop_back().queue_free()
+	var d := (pb - pa) / maxf(ln, 0.001)
+	var up := Vector3.UP if absf(d.y) < 0.98 else Vector3.RIGHT
+	for i in n:
+		var u: float = (i + 0.5) / n
+		var p: Vector3 = pa.lerp(pb, u) + Vector3.DOWN * float(t[5]) * 4.0 * u * (1.0 - u)
+		var mi: MeshInstance3D = links[i]
+		mi.global_position = p
+		mi.look_at(p + d, up)
+		# maillons alternés à plat / debout : on lit une vraie chaîne
+		if i % 2 == 1:
+			mi.rotate_object_local(Vector3.FORWARD, PI * 0.5)
+		mi.scale = Vector3(0.26, 0.12, 0.62)
+	return true
+
+
 func _process(delta: float) -> void:
+	for i in range(tethers.size() - 1, -1, -1):
+		var t = tethers[i]
+		t[2] -= delta
+		if t[2] <= 0.0 or not _update_tether(t):
+			for mi in t[3]:
+				mi.queue_free()
+			tethers.remove_at(i)
 	if get_parent().get_parent().has_method("frozen") and get_parent().get_parent().frozen():
 		return
 	for i in range(smokes.size() - 1, -1, -1):

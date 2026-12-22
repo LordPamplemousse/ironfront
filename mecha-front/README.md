@@ -171,6 +171,11 @@ godot --headless --fixed-fps 60 --script res://tests/determinism_test.gd
 
 Options après `--` : `seed=`, `fam0=`, `cls0=`, `fam1=`, `cls1=` (index dans `data/mechs.json`).
 
+## Version 1.8
+
+- **Grappin bien visible** : une vraie chaîne à maillons (acier clair et jaune de sécurité) relie le bras au crochet pendant tout le vol, puis reste tendue jusqu'à l'ennemi pendant qu'il est tiré. Crochet plus gros, à trois griffes. Même chaîne pour le lance-chaîne du Reaper et les harpons du Scatter.
+- **Désynchronisation en ligne corrigée** : quand un mecha explosait, ses bras tombaient à des endroits légèrement différents d'un écran à l'autre (hasard non partagé), puis tout divergeait si quelqu'un les ramassait. Les objets détruits ne peuvent plus agir pendant les images où la machine rame. Vérifié par 8 rejeux avec des ralentissements forcés.
+
 ## Version 1.7
 
 - **Grosses douilles à chaque tir** : une douille de 30 à 70 mm (selon le recul de l'arme) jaillit de la culasse avec un filet de fumée et tinte au sol une demi-seconde plus tard. Cartouches rouges pour le canon à pompe du Brawler.

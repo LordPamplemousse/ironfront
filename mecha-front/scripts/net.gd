@@ -19,7 +19,7 @@ signal message(msg: Array)
 
 const PORT := 7777
 const LAN_PORT := 7778 # annonces des parties sur le réseau local
-const VERSION := 17 # protocole : les deux jeux doivent avoir le même
+const VERSION := 18 # protocole : les deux jeux doivent avoir le même
 const STEAM_APP_ID := 480
 const TIMEOUT := 6.0
 

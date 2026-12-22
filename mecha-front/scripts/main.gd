@@ -11,7 +11,7 @@ const RESPAWN_TICKS := 180
 const P_COLORS := [Color(1.0, 0.6, 0.15), Color(0.3, 0.8, 1.0), Color(0.5, 1.0, 0.4), Color(1.0, 0.45, 0.85)]
 const DIFF_NAMES := ["FACILE", "NORMALE", "DIFFICILE"]
 const DIFF_LEVEL := [0.15, 0.55, 0.95]
-const GAME_VERSION := "1.7"
+const GAME_VERSION := "1.8"
 const MENU := ["solo", "versus", "online", "diff", "volume", "music", "sfx", "sens", "full", "controls", "quit", "options", "back", "p2", "p3", "p4"]
 ## Menu principal court ; les réglages sont dans un écran OPTIONS à part.
 const MAIN_IDS := ["solo", "range", "tuto", "versus", "online", "defis", "options", "controls", "quit"]
@@ -1505,7 +1505,16 @@ func state_dump() -> String:
 	for m in mechs:
 		a.append([m.global_position, m.velocity, m.hp, m.en, m.state, m.state_t, m.aim_yaw, m.aim_pitch, m.yaw, m.part_hp.values(), m.lost.keys(), m.ammo, m.stun_t, m.locked, m.lock_t, m.lock_cd])
 	for p in get_tree().get_nodes_in_group("projectile"):
-		a.append([p.kind, p.global_position])
+		if not p.is_queued_for_deletion():
+			a.append([p.kind, p.global_position])
+	for m in mechs:
+		a.append([m.held_part, m.heat, m.overheat, m.wallrun, m.combo])
+	for p in get_tree().get_nodes_in_group("pickup"):
+		if not p.is_queued_for_deletion():
+			a.append(["pk", p.part, p.global_position, p.landed, p.life])
+	for d in get_tree().get_nodes_in_group("drone"):
+		if not d.is_queued_for_deletion():
+			a.append(["dr", d.global_position])
 	return var_to_str(a)
 
 

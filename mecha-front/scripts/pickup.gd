@@ -29,7 +29,10 @@ func setup(g, m: Mech, p: String, node: Node3D, pos: Vector3, v: Vector3) -> voi
 
 
 func _physics_process(delta: float) -> void:
-	if game.frozen():
+	# détruit pendant une image précédente de la simulation : il n'agit plus
+	# (sinon, quand plusieurs pas tournent dans une même image affichée, il
+	# continue d'agir et le jeu en ligne se désynchronise)
+	if is_queued_for_deletion() or game.frozen():
 		return
 	life -= delta
 	if life <= 0.0:

@@ -80,8 +80,13 @@ func setup(g, from: Mech, k: String, pos: Vector3, v: Vector3, dmg: float) -> vo
 			radius = 0.55
 			knock = 0.0
 			stun = 0.55
-			PS1.part(self, "box", Vector3(0.35, 0.35, 0.5), Vector3.ZERO, PS1.material(Color(0.75, 0.75, 0.8), "metal"))
-			PS1.part(self, "prism", Vector3(0.5, 0.4, 0.2), Vector3(0, 0, 0.35), fx_mat, Vector3(90, 0, 0))
+			# crochet à trois griffes, bien visible
+			var hm := PS1.material(Color(0.75, 0.75, 0.8), "metal")
+			PS1.part(self, "box", Vector3(0.45, 0.45, 0.8), Vector3.ZERO, hm)
+			for kk in 3:
+				var an := kk * TAU / 3.0
+				PS1.part(self, "box", Vector3(0.14, 0.14, 0.7), Vector3(cos(an) * 0.35, sin(an) * 0.35, 0.45), hm, Vector3(sin(an) * 35.0, -cos(an) * 35.0, 0))
+			PS1.part(self, "prism", Vector3(0.5, 0.4, 0.3), Vector3(0, 0, 0.55), fx_mat, Vector3(90, 0, 0))
 			effect = 0.0
 		"grenade":
 			grav = 26.0
@@ -175,8 +180,9 @@ func setup(g, from: Mech, k: String, pos: Vector3, v: Vector3, dmg: float) -> vo
 			radius = 0.55
 			knock = 0.0
 			stun = 0.35
-			PS1.part(self, "box", Vector3(0.3, 0.3, 0.5), Vector3.ZERO, PS1.material(Color(0.5, 0.5, 0.55), "metal"))
-			PS1.part(self, "prism", Vector3(0.6, 0.45, 0.2), Vector3(0, 0, 0.35), fx_mat, Vector3(90, 0, 0))
+			var cm := PS1.material(Color(0.5, 0.5, 0.55), "metal")
+			PS1.part(self, "box", Vector3(0.4, 0.4, 0.7), Vector3.ZERO, cm)
+			PS1.part(self, "prism", Vector3(0.8, 0.55, 0.3), Vector3(0, 0, 0.5), fx_mat, Vector3(90, 0, 0))
 			effect = 0.0
 		"mortar":
 			grav = 30.0
@@ -189,6 +195,7 @@ func setup(g, from: Mech, k: String, pos: Vector3, v: Vector3, dmg: float) -> vo
 			PS1.part(self, "box", Vector3(0.2, 0.2, 0.3), Vector3(0, 0, -0.35), fx_mat)
 			effect = 1.0
 	_orient()
+	_cable_start()
 
 
 func _orient() -> void:
@@ -197,8 +204,31 @@ func _orient() -> void:
 		rotate_object_local(Vector3.UP, PI) # le modèle pointe vers +Z
 
 
+## Chaîne visible entre le bras et le crochet tant qu'il vole.
+func _cable_start() -> void:
+	if not kind in ["hook", "chain"] or not is_instance_valid(shooter):
+		return
+	var sh: WeakRef = weakref(shooter)
+	var me: WeakRef = weakref(self)
+	game.fx.tether(func(): return sh.get_ref().muzzle() if sh.get_ref() else Vector3.INF,
+		func(): return me.get_ref().global_position if me.get_ref() and not me.get_ref().is_queued_for_deletion() else Vector3.INF,
+		2.0)
+
+
+## Après la prise : la chaîne reste tendue pendant que la proie est tirée.
+func _cable_pull(prey: Node3D, life: float) -> void:
+	var sh: WeakRef = weakref(shooter)
+	var pr: WeakRef = weakref(prey)
+	game.fx.tether(func(): return sh.get_ref().muzzle() if sh.get_ref() and not sh.get_ref().dead else Vector3.INF,
+		func(): return pr.get_ref().hurt_center() if pr.get_ref() and not pr.get_ref().dead else Vector3.INF,
+		life)
+
+
 func _physics_process(delta: float) -> void:
-	if game.frozen():
+	# détruit pendant une image précédente de la simulation : il n'agit plus
+	# (sinon, quand plusieurs pas tournent dans une même image affichée, il
+	# continue d'agir et le jeu en ligne se désynchronise)
+	if is_queued_for_deletion() or game.frozen():
 		return
 	life -= delta
 	if life <= 0.0:
@@ -258,11 +288,6 @@ func _physics_process(delta: float) -> void:
 			game.fx.burst(global_position, color, 1, 1.0, 0.3 if kind == "plasma" else 0.2, 0.25)
 			if kind == "missile":
 				game.fx.burst(global_position, Color(0.4, 0.38, 0.36), 1, 0.5, 0.35, 0.5, false)
-		if kind in ["hook", "chain"] and is_instance_valid(shooter):
-			# câble : une traînée de maillons entre le bras et le crochet
-			var a := shooter.muzzle()
-			for i in 4:
-				game.fx.burst(a.lerp(global_position, randf()), Color(0.7, 0.7, 0.75), 1, 0.2, 0.08, 0.1, false)
 		if kind in ["mortar", "grenade", "shell"]:
 			game.fx.burst(global_position, color, 1, 1.0, 0.25, 0.3)
 			game.fx.burst(global_position, Color(0.3, 0.27, 0.28), 1, 0.6, 0.4, 0.6, false)
@@ -304,6 +329,7 @@ func _hit_mech(at: Vector3) -> void:
 			game.hitstop(0.08)
 			game.fx.flash(at, color, 2.0)
 			game.sfx.play("clack", at, 3.0)
+			_cable_pull(target, 0.45)
 		queue_free()
 		return
 	if kind == "plasma" and is_instance_valid(target):
@@ -318,6 +344,7 @@ func _hit_mech(at: Vector3) -> void:
 			game.shake_at(at, 0.5)
 			game.fx.flash(at, color, 2.0)
 			game.sfx.play("clack", at, 3.0)
+			_cable_pull(target, 0.6)
 		queue_free()
 		return
 	var k := Vector3(dir.x, 0, dir.z).normalized() * knock + Vector3.UP * knock * 0.25
