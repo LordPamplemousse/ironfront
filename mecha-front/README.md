@@ -171,6 +171,12 @@ godot --headless --fixed-fps 60 --script res://tests/determinism_test.gd
 
 Options après `--` : `seed=`, `fam0=`, `cls0=`, `fam1=`, `cls1=` (index dans `data/mechs.json`).
 
+## Version 1.37
+
+- **Nouvel écran HANGAR** dans le menu principal : un grand hangar industriel où les mechas pendent à de grosses chaînes. On choisit une classe dans la liste (ou PRECEDENT / SUIVANT, croix de la manette) : sa fiche affiche stats, armes, dégâts, combo, arme 2, spéciale et leurs temps de recharge, et le mecha fait la démonstration de ses attaques en boucle sur un mannequin (tir, combo léger, coup lourd, arme 2, spéciale).
+- **Musique de combat** : « Techno Rave Moment » est maintenant la seule musique des combats.
+- **Poses** : à l'arrêt, les mechas se tiennent presque droits et, hors combat (hangar, menus), ils baissent leurs armes. En glissant, ils s'accroupissent et plient les jambes vers où ils filent.
+
 ## Version 1.36
 
 - **Nouvelle musique de combat** (« Techno Rave Moment ») : 4 musiques de combat qui tournent d'un match à l'autre.

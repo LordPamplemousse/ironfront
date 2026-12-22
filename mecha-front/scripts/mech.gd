@@ -2622,9 +2622,21 @@ func _add_heat(v: float) -> void:
 		overheat = 2.2
 		if game:
 			var bp := global_position + Vector3.UP * 2.4 - facing() * 0.8
-			game.fx.burst(bp, Color(0.85, 0.85, 0.88), 24, 9.0, 0.6, 0.9, false)
-			game.fx.burst(bp, Color(1, 0.6, 0.15), 14, 11.0, 0.15, 0.4)
-			game.sfx.play("boom", bp, -10.0)
+			game.fx.burst(bp, Color(0.85, 0.85, 0.88), 34, 10.0, 0.7, 1.1, false)
+			game.fx.burst(bp, Color(1, 0.6, 0.15), 26, 13.0, 0.16, 0.5)
+			game.fx.flash(bp, Color(1, 0.35, 0.08), 4.0)
+			game.fx.ring(bp, 5.5, Color(1, 0.4, 0.1), 0.35)
+			game.fx.shockwave(global_position + Vector3.UP * 0.1, 6.0, Color(1, 0.3, 0.05), 0.45)
+			game.fx.column(bp, 9.0, 0.9, Color(1, 0.5, 0.15), 0.5)
+			# deux jets de vapeur crèvent les évents des épaules
+			var side := facing().rotated(Vector3.UP, PI * 0.5)
+			for sg in [-1.0, 1.0]:
+				var vp: Vector3 = bp + side * 0.9 * sg
+				game.fx.streak(vp, Vector3.UP + side * 0.4 * sg - facing() * 0.3, 6.0, Color(0.95, 0.95, 1.0), 0.6, 0.35)
+				game.fx.streak(vp, Vector3.UP + side * 0.4 * sg - facing() * 0.3, 4.0, Color(1, 0.5, 0.15), 0.4, 0.18)
+			game.shake_at(bp, 0.6)
+			game.sfx.play("boom", bp, -4.0)
+			game.sfx.play("emp", bp, -6.0)
 		flame_t = 0.0
 		game.sfx.play("overheat", global_position)
 		game.fx.burst(global_position + Vector3.UP * 2.4, Color(1, 0.4, 0.1), 16, 7.0, 0.3, 0.5)
@@ -2666,6 +2678,16 @@ func _overheat_visual(delta: float) -> void:
 		# liaison avec le dos : barres chauffées à blanc
 		for x in [-0.3, 0.0, 0.3]:
 			PS1.part(reactor_core, "cyl", Vector3(0.07, 0.8, 0), Vector3(x, 0.25, 0.35), hot, Vector3(90, 0, 0))
+		# ailettes de refroidissement déployées, chauffées au rouge
+		for i in 4:
+			PS1.part(reactor_core, "box", Vector3(1.5, 0.06, 0.4), Vector3(0, -0.25 + i * 0.33, -0.3), hot)
+		# lueur rouge qui éclaire le mecha et le sol
+		var gl := OmniLight3D.new()
+		gl.light_color = Color(1.0, 0.35, 0.08)
+		gl.light_energy = 3.0
+		gl.omni_range = 7.0
+		gl.position = Vector3(0, 0.25, -1.0)
+		reactor_core.add_child(gl)
 	reactor_core.visible = true
 	var pulse := 0.85 + 0.15 * sin(Time.get_ticks_msec() * 0.025)
 	reactor_core.scale = Vector3.ONE * reactor_out * pulse
@@ -2675,8 +2697,17 @@ func _overheat_visual(delta: float) -> void:
 		game.fx.burst(rp + Vector3(randf_range(-0.4, 0.4), 0.3, randf_range(-0.4, 0.4)), Color(0.3, 0.29, 0.3), 1, 2.5, 0.7, 1.2, false)
 	if randf() < 0.5 * reactor_out:
 		game.fx.burst(rp, Color(0.8, 0.8, 0.82), 1, 4.0, 0.5, 0.6, false)
-	if randf() < 0.4 * reactor_out:
-		game.fx.burst(rp, Color(1, 0.5, 0.1), 2, 5.0, 0.12, 0.4)
+	if randf() < 0.55 * reactor_out:
+		game.fx.burst(rp, Color(1, 0.5, 0.1), 3, 6.0, 0.12, 0.45)
+	# jets de vapeur par à-coups, étincelles et arcs sur le réacteur
+	if randf() < 0.12 * reactor_out:
+		var up := Vector3(randf_range(-0.3, 0.3), 1.0, randf_range(-0.3, 0.3))
+		game.fx.streak(rp, up, 3.5 + randf() * 2.0, Color(0.95, 0.95, 1.0), 0.35, 0.22)
+	if randf() < 0.06 * reactor_out:
+		game.fx.arc(rp, rp + Vector3(randf_range(-1.6, 1.6), randf_range(-0.6, 1.2), randf_range(-1.6, 1.6)), Color(1, 0.55, 0.2))
+	# la carcasse rougeoie et le sol brûle sous les patins
+	if randf() < 0.25 * reactor_out and is_on_floor():
+		game.fx.burst(global_position + Vector3(randf_range(-0.8, 0.8), 0.1, randf_range(-0.8, 0.8)), Color(1, 0.4, 0.1), 1, 1.5, 0.2, 0.5)
 
 
 func _foes_near(r: float) -> Array:
@@ -3159,6 +3190,16 @@ func _process(delta: float) -> void:
 	var leg_a_r := 0.12 + 0.3 * gait - drift
 	var knee_l_a := 0.4 + 0.3 * gait
 	var knee_r_a := 0.4 + 0.3 * gait
+	# Carre de patineur : en glissant, le mecha s'accroupit et plie les jambes
+	# vers où il file (en avant, en arrière ou sur le côté).
+	var carve_f := clampf(local.z / maxf(spd, 1.0), -1.0, 1.0) * gait
+	var carve_s := clampf(-local.x / maxf(spd, 1.0), -1.0, 1.0) * gait
+	body_y -= 0.32 * gait
+	leg_a_l += 0.45 * carve_f + 0.15 * absf(carve_s)
+	leg_a_r += 0.45 * carve_f - 0.1 * absf(carve_s)
+	knee_l_a += 0.55 * gait + 0.25 * maxf(carve_s, 0.0)
+	knee_r_a += 0.55 * gait + 0.25 * maxf(-carve_s, 0.0)
+	var side_tilt := carve_s * 0.45
 	var arm_l_x := -0.2 + sin(hover_t * 2.2 + 0.6) * 0.04
 	var arm_r_x := -1.45 - recoil * 0.06 # le canon ne se relève (presque) pas : il recule
 	var arm_r_z := 0.0
@@ -3201,15 +3242,15 @@ func _process(delta: float) -> void:
 	var guard_k := 0.0
 	if on_floor and state == "move" and legs_lost() == 0 and not dead:
 		guard_k = 1.0 - gait
-	body_y -= 0.22 * guard_k
-	leg_a_l += 0.28 * guard_k
-	leg_a_r -= 0.12 * guard_k
-	knee_l_a += 0.3 * guard_k
-	knee_r_a += 0.45 * guard_k
+	body_y -= 0.06 * guard_k
+	leg_a_l += 0.08 * guard_k
+	leg_a_r -= 0.04 * guard_k
+	knee_l_a += 0.1 * guard_k
+	knee_r_a += 0.12 * guard_k
 	if reload_t <= 0.0 and cls != "lancer":
-		arm_l_x = lerpf(arm_l_x, -0.85, guard_k)
-		arm_l_z = lerpf(arm_l_z, -0.3, guard_k)
-	var torso_y := 0.22 * guard_k
+		arm_l_x = lerpf(arm_l_x, -0.35, guard_k)
+		arm_l_z = lerpf(arm_l_z, -0.08, guard_k)
+	var torso_y := 0.08 * guard_k
 	# sustentation : le mecha s'incline dans le sens de la glisse, comme un patineur
 	var roll := clampf(-local.x * 0.012, -0.2, 0.2) if hovering else 0.0
 	if wallrun:
@@ -3381,11 +3422,17 @@ func _process(delta: float) -> void:
 		knee_r_a = -knee_r_a * 0.6
 	leg_l.rotation.x = lerpf(leg_l.rotation.x, -leg_a_l - rt, k)
 	leg_r.rotation.x = lerpf(leg_r.rotation.x, -leg_a_r - rt, k)
-	leg_l.rotation.z = lerpf(leg_l.rotation.z, -0.2 * guard_k, k)
-	leg_r.rotation.z = lerpf(leg_r.rotation.z, 0.2 * guard_k, k)
-	torso.rotation.x = lerpf(torso.rotation.x, 0.14 * guard_k, k)
+	var tilt := side_tilt if state == "move" else 0.0
+	leg_l.rotation.z = lerpf(leg_l.rotation.z, -0.04 * guard_k + tilt, k)
+	leg_r.rotation.z = lerpf(leg_r.rotation.z, 0.04 * guard_k + tilt, k)
+	torso.rotation.x = lerpf(torso.rotation.x, 0.04 * guard_k, k)
 	knee_l.rotation.x = lerpf(knee_l.rotation.x, knee_l_a + rk, k)
 	knee_r.rotation.x = lerpf(knee_r.rotation.x, knee_r_a + rk, k)
+	# Hors combat (hangar, menus) : armes baissées, bras le long du corps
+	if game and not game.fighting and not dead:
+		arm_r_x = -0.6 if cls == "lancer" else -0.22
+		arm_l_x = -0.15
+		arm_l_z = -0.06
 	# les bras ballottent avec l'inertie
 	arm_l.rotation.x = lerpf(arm_l.rotation.x, arm_l_x - sway.x * 0.9, k)
 	arm_r.rotation.x = lerpf(arm_r.rotation.x, arm_r_x - sway.x * 0.5, k)

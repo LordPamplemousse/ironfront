@@ -11,10 +11,10 @@ const RESPAWN_TICKS := 180
 const P_COLORS := [Color(1.0, 0.6, 0.15), Color(0.3, 0.8, 1.0), Color(0.5, 1.0, 0.4), Color(1.0, 0.45, 0.85), Color(1.0, 0.92, 0.3)]
 const DIFF_NAMES := ["FACILE", "NORMALE", "DIFFICILE"]
 const DIFF_LEVEL := [0.15, 0.55, 0.95]
-const GAME_VERSION := "1.36"
+const GAME_VERSION := "1.37"
 const MENU := ["solo", "versus", "online", "diff", "volume", "music", "sfx", "sens", "full", "controls", "quit", "options", "back", "p2", "p3", "p4"]
 ## Menu principal court ; les réglages sont dans un écran OPTIONS à part.
-const MAIN_IDS := ["solo", "range", "tuto", "versus", "online", "defis", "options", "controls", "quit"]
+const MAIN_IDS := ["solo", "range", "tuto", "versus", "online", "garage", "defis", "options", "controls", "quit"]
 ## ÉCRAN SCINDÉ : nombre de joueurs sur la même machine
 const SPLIT_IDS := ["p2", "p3", "p4", "back"]
 const OPT_IDS := ["volume", "music", "sfx", "sens", "full", "back"]
@@ -23,6 +23,7 @@ const MAIN_DESC := {
 	"solo": "Un joueur contre l'IA.",
 	"tuto": "Apprendre les bases en 2 minutes.",
 	"range": "S'entrainer sur des cibles, avec le compteur de degats.",
+	"garage": "Les mechas suspendus : stats, armes et demonstration des attaques.",
 	"defis": "Relever des defis pour gagner des stickers.",
 	"versus": "Deux joueurs sur le meme ecran (clavier ou manettes).",
 	"online": "Combat en ligne : reseau local (LAN), adresse IP ou Steam.",
@@ -233,7 +234,7 @@ func _load_mp3(path: String) -> AudioStreamMP3:
 ## Musiques en boucle : une pour les menus, une pour les combats.
 func _start_music() -> void:
 	music_menu = _load_mp3("res://audio/music.mp3")
-	for pth in ["res://audio/music_fight.mp3", "res://audio/music_fight2.mp3", "res://audio/music_fight3.mp3", "res://audio/music_fight4.mp3"]:
+	for pth in ["res://audio/music_fight4.mp3"]:
 		var ms := _load_mp3(pth)
 		if ms:
 			music_fights.append(ms)
@@ -331,6 +332,9 @@ func _update_cams(delta: float) -> void:
 			continue
 		if mode == "select":
 			_hangar_cam(cam, delta)
+			continue
+		if mode == "garage":
+			_garage_cam(cam, delta)
 			continue
 		if hangar_bg:
 			hangar_bg.visible = false
@@ -813,6 +817,8 @@ func _pname(i: int) -> String:
 func _set_mode(m: String) -> void:
 	mode = m
 	mode_t = 0.0
+	if m != "garage" and garage_node:
+		garage_node.visible = false
 
 
 func _clear_world() -> void:
@@ -1536,6 +1542,7 @@ func _physics_process(_delta: float) -> void:
 	if freeze > 0:
 		freeze -= 1
 		return
+	_garage_tick()
 	match mode:
 		"intro":
 			if tick >= INTRO_TICKS:
@@ -1885,6 +1892,8 @@ func _mouse_click() -> void:
 			_make_preview()
 			if net_on:
 				_send_pick()
+	elif a.begins_with("gar:"):
+		_garage_pick(int(a.substr(4)))
 	elif a.begins_with("pick:"):
 		var pp := a.split(":")
 		var who := int(pp[1])
@@ -2295,6 +2304,8 @@ func _action(a: String, p: int) -> void:
 						_start_tuto()
 					"defis":
 						_set_mode("defis")
+					"garage":
+						_go_garage()
 					"versus":
 						_set_mode("split")
 						menu_i = 0
@@ -2307,6 +2318,13 @@ func _action(a: String, p: int) -> void:
 						menu_i = 0
 					"quit":
 						get_tree().quit()
+		"garage":
+			if a in ["left", "up"]:
+				_garage_pick(garage_i - 1)
+			elif a in ["right", "down"]:
+				_garage_pick(garage_i + 1)
+			elif a in ["back", "back_pad", "quit"]:
+				_leave_garage()
 		"defis":
 			if a in ["ok", "back", "back_pad", "quit"]:
 				_set_mode("title")
@@ -2461,6 +2479,7 @@ func _draw_ui() -> void:
 		"split": _draw_split(size)
 		"controls": _draw_controls(size)
 		"defis": _draw_defis(size)
+		"garage": _draw_garage(size)
 		"select": _draw_select(size)
 		"online": _draw_online(size)
 		_: _draw_hud(size)
@@ -2659,7 +2678,7 @@ func _draw_title(size: Vector2) -> void:
 	if not flick:
 		_logo(size, 58.0, 44)
 	_txt(Vector2(0, 72), "COMBAT DE MECHAS  -  PILOTES AUTORISES SEULEMENT", 7, Color(0.75, 0.5, 0.3), HORIZONTAL_ALIGNMENT_CENTER, size.x)
-	var names := {"solo": "SOLO", "tuto": "TUTORIEL", "range": "STAND DE TIR", "defis": "DEFIS", "versus": "ECRAN SCINDE", "online": "MULTIJOUEUR", "options": "OPTIONS", "controls": "COMMANDES", "quit": "QUITTER"}
+	var names := {"solo": "SOLO", "tuto": "TUTORIEL", "range": "STAND DE TIR", "garage": "HANGAR", "defis": "DEFIS", "versus": "ECRAN SCINDE", "online": "MULTIJOUEUR", "options": "OPTIONS", "controls": "COMMANDES", "quit": "QUITTER"}
 	_menu_list(size, MAIN_IDS, names, 98.0)
 	# fiche pilote sous la description : état du poste
 	var ir := Rect2(size.x - 200, 168, 172, 52)
@@ -4225,3 +4244,277 @@ func _draw_friends(size: Vector2) -> void:
 		_txt(Vector2(r.position.x, r.end.y - 24), "%d - %d / %d   (molette ou croix pour defiler)" % [friends_scroll + 1, mini(fl.size(), friends_scroll + rows), fl.size()], 6, Color(0.7, 0.7, 0.75), HORIZONTAL_ALIGNMENT_CENTER, w)
 	_button(Rect2(r.position.x + w / 2 - 40, r.end.y - 18, 80, 13), "FERMER", "act:friends_close")
 
+
+
+
+# ---------------------------------------------------------------- hangar des mechas
+## Grand hangar industriel : chaque mecha est suspendu par des chaînes.
+## Celui qu'on choisit est au premier plan et montre ses attaques sur un mannequin.
+
+const GARAGE_O := Vector3(0, 160, 0)
+const GARAGE_LIFT := 1.6 # hauteur des pieds au-dessus du sol (suspendu)
+var garage_i := 0
+var garage_node: Node3D
+var garage_dyn: Node3D # chaînes et socles, refaits à chaque choix
+var garage_demo: DemoInput
+var garage_t := 0.0
+
+
+func _go_garage() -> void:
+	_clear_world()
+	_set_mode("garage")
+	_set_views(1)
+	garage_i = clampi(int(sel[0][1]), 0, MechData.CLASSES.size() - 1)
+	if garage_node == null:
+		_garage_build()
+	garage_node.visible = true
+	if hangar_bg:
+		hangar_bg.visible = false
+	_garage_spawn()
+
+
+func _leave_garage() -> void:
+	_clear_world()
+	fighting = false
+	_set_mode("title")
+	menu_i = MAIN_IDS.find("garage")
+	sfx.play("menu")
+
+
+func _garage_pick(i: int) -> void:
+	var n := MechData.CLASSES.size()
+	garage_i = (i % n + n) % n
+	sfx.play("menu")
+	_garage_spawn()
+
+
+func _garage_build() -> void:
+	garage_node = Node3D.new()
+	world.add_child(garage_node)
+	var o := GARAGE_O
+	var conc := PS1.material(Color(0.32, 0.31, 0.3), "concrete")
+	var wall := PS1.material(Color(0.2, 0.2, 0.22), "joint")
+	var plate := PS1.material(Color(0.26, 0.25, 0.27), "plate")
+	var steel := PS1.material(Color(0.16, 0.16, 0.18), "plate")
+	var rust := PS1.material(Color(0.36, 0.2, 0.12), "plate")
+	var haz := PS1.material(Color(1.0, 0.6, 0.15), "hazard", 0.6)
+	var lamp := PS1.fx_material(Color(1.0, 0.85, 0.55))
+	var red := PS1.fx_material(Color(1.0, 0.2, 0.1))
+	# sol en dalles, murs, plafond
+	PS1.part(garage_node, "box", Vector3(70, 1, 44), o + Vector3(0, -0.5, -4), conc)
+	PS1.part(garage_node, "box", Vector3(70, 26, 1), o + Vector3(0, 13, -16), wall)
+	PS1.part(garage_node, "box", Vector3(1, 26, 44), o + Vector3(-30, 13, -4), wall)
+	PS1.part(garage_node, "box", Vector3(1, 26, 44), o + Vector3(30, 13, -4), wall)
+	PS1.part(garage_node, "box", Vector3(70, 1, 44), o + Vector3(0, 26, -4), steel)
+	# bandes de sécurité au sol
+	for z in [3.2, -3.4]:
+		PS1.part(garage_node, "box", Vector3(60, 0.04, 0.6), o + Vector3(0, 0.02, z), haz)
+	# piliers en H et poutres du plafond
+	for x in [-24, -12, 0, 12, 24]:
+		PS1.part(garage_node, "box", Vector3(1.2, 26, 1.2), o + Vector3(x, 13, -15), steel)
+		PS1.part(garage_node, "box", Vector3(0.3, 26, 2.2), o + Vector3(x, 13, -15), steel)
+		PS1.part(garage_node, "box", Vector3(1.0, 1.4, 40), o + Vector3(x, 24.5, -4), steel)
+	for z in [-12, -4, 4]:
+		PS1.part(garage_node, "box", Vector3(64, 1.0, 0.8), o + Vector3(0, 23.2, z), rust)
+	# lampes suspendues
+	for x in [-18, -6, 6, 18]:
+		for z in [-8, 2]:
+			PS1.part(garage_node, "box", Vector3(0.06, 4.5, 0.06), o + Vector3(x, 20.8, z), steel)
+			PS1.part(garage_node, "box", Vector3(1.6, 0.25, 0.8), o + Vector3(x, 18.5, z), steel)
+			PS1.part(garage_node, "box", Vector3(1.3, 0.08, 0.55), o + Vector3(x, 18.35, z), lamp)
+	# voyants rouges et numéros de baies sur le mur du fond
+	for x in [-24, -12, 0, 12, 24]:
+		PS1.part(garage_node, "box", Vector3(0.5, 0.5, 0.1), o + Vector3(x + 2.5, 9.0, -15.4), red)
+		PS1.part(garage_node, "box", Vector3(3.0, 0.4, 0.1), o + Vector3(x, 15.0, -15.4), haz)
+	# caisses et fûts
+	for c in [[-26, -10], [-25, -12.4], [26, -11], [22, 6], [-22, 7]]:
+		PS1.part(garage_node, "box", Vector3(2.2, 2.2, 2.2), o + Vector3(c[0], 1.1, c[1]), plate)
+	for c in [[-27, 4], [-27.6, 5.6], [27, 0]]:
+		PS1.part(garage_node, "cyl", Vector3(0.6, 1.8, 0), o + Vector3(c[0], 0.9, c[1]), rust)
+	var light := OmniLight3D.new()
+	light.light_color = Color(1.0, 0.85, 0.6)
+	light.light_energy = 3.4
+	light.omni_range = 40.0
+	garage_node.add_child(light)
+	light.global_position = o + Vector3(2, 14, 6)
+
+
+## Chaîne : maillons qui alternent de sens, du point a (bas) au point b (haut).
+func _garage_chain(parent: Node3D, a: Vector3, b: Vector3, mat: Material) -> void:
+	var d := b - a
+	var n := int(d.length() / 0.34)
+	for i in n:
+		var p := a + d * (float(i) + 0.5) / float(n)
+		var l := PS1.part(parent, "box", Vector3(0.1, 0.34, 0.22) if i % 2 == 0 else Vector3(0.22, 0.34, 0.1), p, mat)
+		l.look_at(p + d.normalized(), Vector3.FORWARD if absf(d.normalized().y) > 0.9 else Vector3.UP)
+		l.rotate_object_local(Vector3.RIGHT, PI * 0.5)
+
+
+func _garage_spawn() -> void:
+	_clear_world()
+	if garage_dyn:
+		garage_dyn.queue_free()
+	garage_dyn = Node3D.new()
+	garage_node.add_child(garage_dyn)
+	var o := GARAGE_O
+	var n := MechData.CLASSES.size()
+	var chain := PS1.material(Color(0.42, 0.4, 0.38), "plate")
+	var hook := PS1.material(Color(0.8, 0.5, 0.12), "hazard", 0.5)
+	# 0 = mecha choisi (devant), 1-3 = voisins suspendus au fond, 4 = mannequin
+	# (5 mechas au plus : les tableaux par joueur en ont 5)
+	var slots := [
+		[0, Vector3(0, GARAGE_LIFT, 0), Vector3(1, 0, 0)],
+		[-1, Vector3(-7, GARAGE_LIFT, -8), Vector3(0, 0, 1)],
+		[1, Vector3(7, GARAGE_LIFT, -8), Vector3(0, 0, 1)],
+		[2, Vector3(17, GARAGE_LIFT, -9), Vector3(0, 0, 1)],
+	]
+	for si in slots.size():
+		var cls: String = MechData.CLASSES[(garage_i + int(slots[si][0]) + n) % n]
+		_garage_mech(cls, o + slots[si][1], slots[si][2], 0, si)
+		var base: Vector3 = o + slots[si][1]
+		# socle invisible sous les patins (le mecha ne tombe pas) et chaînes aux épaules
+		var sb := StaticBody3D.new()
+		var cs := CollisionShape3D.new()
+		var bx := BoxShape3D.new()
+		bx.size = Vector3(3, 0.4, 3)
+		cs.shape = bx
+		sb.add_child(cs)
+		garage_dyn.add_child(sb)
+		sb.global_position = base - Vector3.UP * 0.2
+		var side := Vector3(-slots[si][2].z, 0, slots[si][2].x)
+		for sgn in [-1.0, 1.0]:
+			var sh: Vector3 = base + Vector3.UP * 4.1 + side * 1.15 * sgn
+			_garage_chain(garage_dyn, sh, Vector3(sh.x, o.y + 23.0, sh.z), chain)
+			PS1.part(garage_dyn, "box", Vector3(0.5, 0.35, 0.5), sh, hook)
+		# crochet de grue et barre d'écartement au-dessus
+		PS1.part(garage_dyn, "box", Vector3(0.4, 0.4, 3.2) if absf(side.z) > 0.5 else Vector3(3.2, 0.4, 0.4), base + Vector3.UP * 7.5, hook)
+	# mannequin d'essai sur une caisse, face au mecha choisi
+	var dpos := o + Vector3(6.2, GARAGE_LIFT, 0)
+	PS1.part(garage_dyn, "box", Vector3(3.2, GARAGE_LIFT, 3.2), o + Vector3(6.2, GARAGE_LIFT * 0.5, 0), PS1.material(Color(0.3, 0.28, 0.26), "plate"))
+	_garage_mech("heavy", dpos, Vector3(-1, 0, 0), 1, 4)
+	var dummy: Mech = mechs[4]
+	dummy.set_meta("garage_dummy", true)
+	var me: Mech = mechs[0]
+	me.target = dummy
+	dummy.target = me
+	for i in range(1, 4):
+		mechs[i].target = dummy
+	garage_demo = me.input
+	garage_demo.active = true
+	fighting = true
+
+
+func _garage_mech(cls: String, pos: Vector3, dir: Vector3, team: int, slot: int) -> void:
+	var m := Mech.new()
+	world.add_child(m)
+	m.setup(self, MechData.frame_of(cls), cls, slot)
+	m.set_meta("paint", "")
+	m.input = DemoInput.new()
+	m.team = team
+	m.global_position = pos
+	m.look_dir = dir
+	m.yaw = atan2(dir.x, dir.z)
+	m.set_meta("garage_home", pos)
+	mechs.append(m)
+
+
+## Chaque image : les mechas restent accrochés, le mannequin ne casse jamais,
+## le mecha choisi a toujours munitions et capacités prêtes pour la démo.
+func _garage_tick() -> void:
+	if mode != "garage":
+		return
+	for m: Mech in mechs:
+		if not is_instance_valid(m):
+			continue
+		var home: Vector3 = m.get_meta("garage_home", m.global_position)
+		m.global_position = home
+		m.velocity = Vector3.ZERO
+		m.heat = 0.0
+		m.overheat = 0.0
+		if m.has_meta("garage_dummy"):
+			m.hp = m.max_hp
+			for pp in m.part_hp:
+				m.part_hp[pp] = m.max_hp * float(MechData.PARTS[pp][0])
+	var me: Mech = mechs[0] if mechs.size() > 0 else null
+	if me and garage_demo:
+		me.special_cd = 0.0
+		me.sec_cd = 0.0
+		if garage_demo.t > 9.6:
+			me.ammo = int(me.data.mag)
+
+
+func _garage_cam(cam: Camera3D, delta: float) -> void:
+	garage_t += delta
+	var c := GARAGE_O + Vector3(1.2, 5.2, -1.5)
+	var a := 0.35 + sin(garage_t * 0.18) * 0.12
+	cam.global_position = c + Vector3(sin(a) * 5.0, 0.6, cos(a) * 16.0)
+	cam.look_at(c)
+	cam.fov = 64.0
+
+
+func _draw_garage(size: Vector2) -> void:
+	_txt(Vector2(0, 22), "HANGAR", 18, MENU_ORANGE, HORIZONTAL_ALIGNMENT_CENTER, size.x)
+	_button(Rect2(8, 8, 60, 14), "RETOUR", "act:back")
+	var n := MechData.CLASSES.size()
+	# liste des mechas à gauche
+	for ci in n:
+		var cd: Dictionary = MechData.make(MechData.frame_of(MechData.CLASSES[ci]), MechData.CLASSES[ci])
+		var r := Rect2(8 + (ci % 2) * 48.0, 30 + (ci / 2) * 14.0, 46, 12.5)
+		var on := ci == garage_i
+		ui.draw_rect(r.grow(1), Color(0.35, 0.33, 0.36))
+		ui.draw_rect(r, Color(1, 0.45, 0.08) if on else Color(0.02, 0.02, 0.03, 0.85))
+		_hit(r, "gar:%d" % ci)
+		if r.has_point(mouse_v) and not on:
+			ui.draw_rect(r, Color(1, 1, 1, 0.1))
+		_txt(Vector2(r.position.x + 3, r.position.y + 9.0), str(cd.class_title), 7, Color(0.05, 0.04, 0.03) if on else Color(0.92, 0.92, 0.92))
+	# fiche à droite
+	var d: Dictionary = MechData.make(MechData.frame_of(MechData.CLASSES[garage_i]), MechData.CLASSES[garage_i])
+	var col: Color = d.glow
+	var w := 150.0
+	var x := size.x - w - 8
+	var y := 30.0
+	_plate(Rect2(x, y, w, 196), col, 7.0)
+	_txt(Vector2(x + 6, y + 14), str(d.class_title), 13, col)
+	_txt(Vector2(x + 6, y + 24), str(d.role), 7, Color(0.85, 0.85, 0.9))
+	_txt(Vector2(x + 6, y + 33), str(d.style), 7, Color(0.7, 0.7, 0.75))
+	var keys: Array = d.bars.keys()
+	for bi in keys.size():
+		var byy := y + 40 + bi * 9
+		_txt(Vector2(x + 6, byy + 6), str(keys[bi]), 7, Color(0.75, 0.75, 0.8))
+		for b in 5:
+			ui.draw_rect(Rect2(x + 58 + b * 17, byy + 1, 15, 5), col if b < int(d.bars[keys[bi]]) else Color(0.25, 0.22, 0.28))
+	var yy := y + 82
+	var dim := Color(0.6, 0.6, 0.65)
+	var val := Color(1, 0.8, 0.5)
+	_txt(Vector2(x + 6, yy), "ARMES", 6, dim)
+	_txt(Vector2(x + 6, yy + 9), str(d.arms), 7, val)
+	if int(d.get("mag", 0)) > 0 and float(d.get("shot_dmg", 0.0)) > 0.0:
+		_txt(Vector2(x + 6, yy + 18), "%d DEG / TIR   CHARGEUR %d   RECHARGE %.1f s" % [int(d.shot_dmg), int(d.mag), float(d.reload)], 6, Color(0.8, 0.8, 0.85))
+	_txt(Vector2(x + 6, yy + 30), "CORPS A CORPS", 6, dim)
+	var md = d.melee_dmg
+	var combo_txt := ""
+	if md is Array:
+		var parts: PackedStringArray = []
+		for v in md:
+			parts.append(str(int(v)))
+		combo_txt = "-".join(parts)
+	else:
+		combo_txt = str(int(md))
+	_txt(Vector2(x + 6, yy + 39), "COMBO %s   LOURD %d" % [combo_txt, int(d.heavy_dmg)], 7, val)
+	if str(d.get("secondary_name", "")) != "":
+		_txt(Vector2(x + 6, yy + 51), "ARME 2", 6, dim)
+		_txt(Vector2(x + 6, yy + 60), "%s   (%.0f s)" % [d.secondary_name, float(d.get("secondary_cd", 0.0))], 7, val)
+	_txt(Vector2(x + 6, yy + 72), "SPECIALE", 6, dim)
+	_txt(Vector2(x + 6, yy + 81), "%s   (%.0f s)" % [d.special_name, float(d.get("special_cd", 0.0))], 7, col)
+	var sd := str(d.get("special_desc", "")).split("\n")
+	for li in sd.size():
+		_txt(Vector2(x + 6, yy + 90 + li * 8), sd[li], 6, Color(0.8, 0.8, 0.85))
+	# démonstration en cours
+	if garage_demo:
+		var st := garage_demo.step_name()
+		if st != "":
+			var br := Rect2(size.x * 0.5 - 70, size.y - 40, 140, 16)
+			_plate(br, MENU_ORANGE, 5.0)
+			_txt(Vector2(br.position.x, br.position.y + 12), "DEMO : " + st, 9, MENU_ORANGE, HORIZONTAL_ALIGNMENT_CENTER, br.size.x)
+	_button(Rect2(size.x * 0.5 - 158, size.y - 40, 72, 16), "< PRECEDENT", "gar:%d" % ((garage_i + n - 1) % n))
+	_button(Rect2(size.x * 0.5 + 86, size.y - 40, 72, 16), "SUIVANT >", "gar:%d" % ((garage_i + 1) % n))
