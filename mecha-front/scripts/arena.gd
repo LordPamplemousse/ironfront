@@ -1,6 +1,6 @@
 class_name Arena
 extends Node3D
-## Arène « Fonderie 7 », au fond d'une méga-structure, pensée pour exploiter les capacités des mechas :
+## Arène « Fonderie 7 » : béton brut en ruine, au fond d'une méga-structure, pensée pour exploiter les capacités des mechas :
 ## - au centre, le Creuset : plateforme surélevée, 4 accès ;
 ## - à l'ouest, la Forge : forêt de piliers et de caisses, combat rapproché,
 ##   sauts muraux (Blade, Brawler, Striker) ;
@@ -33,14 +33,16 @@ func _ready() -> void:
 	env.environment = e
 	add_child(env)
 
-	_m.floor = PS1.material(Color(0.42, 0.43, 0.46), "floor", 0.0, 32.0)
-	_m.wall = PS1.material(Color(0.36, 0.37, 0.4), "concrete", 0.0, 3.0)
-	_m.metal = PS1.material(Color(0.55, 0.52, 0.5), "panel", 0.0, 2.0)
-	_m.rust = PS1.material(Color(0.4, 0.34, 0.28), "metal", 0.0, 2.0)
+	_m.floor = PS1.material(Color(0.48, 0.47, 0.46), "floor", 0.0, 24.0)
+	_m.wall = PS1.material(Color(0.52, 0.51, 0.5), "concrete", 0.0, 3.0)
+	_m.metal = PS1.material(Color(0.46, 0.45, 0.44), "concrete", 0.0, 2.5)
+	_m.rust = PS1.material(Color(0.42, 0.41, 0.4), "concrete", 0.0, 2.0)
+	_m.rebar = PS1.material(Color(0.35, 0.2, 0.12), "metal", 0.0, 1.0)
+	_m.rubble = PS1.material(Color(0.38, 0.37, 0.36), "concrete", 0.0, 1.0)
 	_m.hazard = PS1.material(Color(1.0, 0.75, 0.1), "hazard", 0.0, 4.0)
 	_m.lamp = PS1.material(Color(1.0, 0.55, 0.25), "metal", 1.5)
 	_m.lamp2 = PS1.material(Color(0.3, 0.8, 1.0), "metal", 1.5)
-	_m.crate = PS1.material(Color(0.3, 0.32, 0.3), "panel")
+	_m.crate = PS1.material(Color(0.44, 0.43, 0.42), "concrete", 0.0, 1.5)
 	_m.molten = PS1.material(Color(1.0, 0.45, 0.08), "metal", 2.2)
 	_m.pad = PS1.material(Color(0.4, 1.0, 0.5), "metal", 1.8)
 
@@ -52,6 +54,8 @@ func _ready() -> void:
 	_towers()
 	_spawn_covers()
 	_skyline()
+	_ruins()
+	_dust()
 
 
 func _floor() -> void:
@@ -107,7 +111,10 @@ func _forge(s: int) -> void:
 			var p := Vector3(x0 + ix * 7.0, 0, iz * 7.0)
 			if (ix + iz) % 2 == 0:
 				_block(p + Vector3(0, 4.5, 0), Vector3(2.4, 9, 2.4), _m.wall)
-				_deco(p + Vector3(0, 8.4, 0), Vector3(2.6, 0.35, 2.6), _m.lamp)
+				# sommet éclaté : morceaux de béton et ferraille qui dépassent
+				_deco(p + Vector3(0.5, 9.25, 0.3), Vector3(1.4, 0.5, 1.2), _m.wall)
+				for k in 3:
+					PS1.part(self, "box", Vector3(0.08, 1.4, 0.08), p + Vector3(-0.8 + k * 0.7, 9.6, -0.8 + k * 0.5), _m.rebar, Vector3(k * 12.0 - 10.0, 0, 15.0 - k * 10.0))
 			else:
 				_block(p + Vector3(0, 1.0, 0), Vector3(2.2, 2.0, 2.2), _m.crate)
 				if iz % 2 == 0:
@@ -166,7 +173,7 @@ func _skyline() -> void:
 	# MÉGA-STRUCTURE : l'arène est une plateforme au fond d'une construction
 	# colossale. Colonnes géantes qui montent dans le noir, poutrelles au plafond,
 	# murs de panneaux répétés, bandes lumineuses et grue de service.
-	var far := PS1.material(Color(0.5, 0.51, 0.56), "concrete", 0.0, 2.0)
+	var far := PS1.material(Color(0.5, 0.49, 0.48), "concrete", 0.0, 3.0)
 	var steel := PS1.material(Color(0.4, 0.41, 0.45), "panel", 0.0, 4.0)
 	var dark := PS1.material(Color(0.1, 0.1, 0.12), "metal", 0.0, 2.0)
 	var strip := PS1.material(Color(1.0, 0.5, 0.15), "metal", 1.8)
@@ -216,6 +223,68 @@ func _skyline() -> void:
 	PS1.part(self, "box", Vector3(6, 4, 6), Vector3(30, 48.5, -12), dark)
 	PS1.part(self, "cyl", Vector3(0.12, 28, 0), Vector3(30, 33, -12), dark)
 	PS1.part(self, "box", Vector3(3, 2, 3), Vector3(30, 18.5, -12), PS1.material(Color(1.0, 0.75, 0.1), "hazard", 0.0, 2.0))
+
+
+## Ruines : dalles effondrées, piliers couchés, gravats et ferraille.
+## Uniquement du décor bas (sans collision) : la carte de jeu ne change pas.
+func _ruins() -> void:
+	var rng := RandomNumberGenerator.new()
+	rng.seed = 77 # décor identique pour tout le monde
+	# gravats éparpillés
+	for i in 90:
+		var p := Vector3(rng.randf_range(-45, 45), 0, rng.randf_range(-45, 45))
+		if p.length() < 9.0:
+			continue
+		var sz := rng.randf_range(0.25, 0.8)
+		PS1.part(self, "box", Vector3(sz, sz * 0.6, sz * 0.8), p + Vector3.UP * sz * 0.25, _m.rubble, Vector3(rng.randf_range(-25, 25), rng.randf_range(0, 180), rng.randf_range(-25, 25)))
+	# fissures sombres au sol
+	var crack := PS1.material(Color(0.12, 0.12, 0.12), "concrete", 0.0, 1.0)
+	for i in 28:
+		var p := Vector3(rng.randf_range(-44, 44), 0.025, rng.randf_range(-44, 44))
+		PS1.part(self, "box", Vector3(0.18, 0.02, rng.randf_range(2.0, 6.0)), p, crack, Vector3(0, rng.randf_range(0, 180), 0))
+	# dalles du plafond tombées en travers du haut des murs (hors zone de jeu)
+	for i in 10:
+		var a := i * TAU / 10.0 + 0.3
+		var r := 49.5
+		var slab := PS1.part(self, "box", Vector3(7, 0.6, 4), Vector3(cos(a) * r, 10.5, sin(a) * r), _m.wall, Vector3(0, 0, 0))
+		slab.rotation = Vector3(rng.randf_range(0.5, 0.8), -a, rng.randf_range(-0.2, 0.2))
+		for k in 4:
+			PS1.part(self, "box", Vector3(0.07, 1.6, 0.07), slab.position + Vector3(rng.randf_range(-2, 2), 1.2, rng.randf_range(-1, 1)), _m.rebar, Vector3(rng.randf_range(-30, 30), 0, rng.randf_range(-30, 30)))
+	# poutres du plafond effondrées, posées en travers au-dessus des murs
+	for z in [-20.0, 25.0]:
+		var b := PS1.part(self, "box", Vector3(70, 3, 3), Vector3(-18, 20, z), _m.wall)
+		b.rotation = Vector3(0, 0.3, 0.5)
+	# trous au plafond : colonnes de lumière froide qui tombent sur l'arène
+	var shaft := PS1.material(Color(0.6, 0.7, 0.8), "metal", 0.6)
+	for p in [Vector3(-22, 0, 12), Vector3(18, 0, -30), Vector3(6, 0, 28)]:
+		PS1.part(self, "cyl", Vector3(2.5, 0.03, 0), p + Vector3.UP * 0.04, shaft)
+
+
+## Poussière et petits débris qui tombent en permanence du plafond (visuel).
+func _dust() -> void:
+	var dmat := StandardMaterial3D.new()
+	dmat.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
+	dmat.albedo_color = Color(0.7, 0.68, 0.64)
+	for kind in 2:
+		var cp := CPUParticles3D.new()
+		var qm := BoxMesh.new()
+		qm.size = Vector3.ONE * (0.06 if kind == 0 else 0.25)
+		qm.material = dmat
+		cp.mesh = qm
+		cp.amount = 260 if kind == 0 else 24
+		cp.lifetime = 9.0 if kind == 0 else 3.5
+		cp.preprocess = 9.0
+		cp.emission_shape = CPUParticles3D.EMISSION_SHAPE_BOX
+		cp.emission_box_extents = Vector3(48, 1, 48)
+		cp.direction = Vector3.DOWN
+		cp.spread = 8.0
+		cp.gravity = Vector3(0, -0.6 if kind == 0 else -9.8, 0)
+		cp.initial_velocity_min = 0.5 if kind == 0 else 1.0
+		cp.initial_velocity_max = 1.5 if kind == 0 else 3.0
+		cp.angular_velocity_min = -90.0
+		cp.angular_velocity_max = 90.0
+		cp.position = Vector3(0, 28.0, 0)
+		add_child(cp)
 
 
 func _pad(pos: Vector3, radius: float, launch: Vector3) -> void:
