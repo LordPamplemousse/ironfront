@@ -77,6 +77,26 @@ func flash(pos: Vector3, col: Color, radius: float) -> void:
 	burst(pos, col, 6, 10.0, 0.18, 0.15)
 
 
+## Étoile d'impact : éclats blancs nets qui jaillissent du point touché,
+## orientés selon le coup. Lisible même dans la mêlée, et très bref.
+func impact(pos: Vector3, dir: Vector3, col: Color, big := false) -> void:
+	var n := 9 if big else 6
+	var fw := dir.normalized() if dir.length() > 0.01 else Vector3.FORWARD
+	var side := fw.cross(Vector3.UP).normalized()
+	if side.length() < 0.1:
+		side = Vector3.RIGHT
+	var up := side.cross(fw).normalized()
+	for i in n:
+		var a := TAU * float(i) / n + randf_range(-0.2, 0.2)
+		var d := (side * cos(a) + up * sin(a)) * 0.8 + fw * 0.6
+		var ln := randf_range(1.4, 2.6) * (1.5 if big else 1.0)
+		streak(pos, d.normalized(), ln, Color(1, 1, 0.92), 0.09 if not big else 0.13, 0.13 if big else 0.09)
+	# deux longues traînées dans le sens du coup
+	streak(pos, fw, 3.5 if big else 2.2, col, 0.12, 0.16)
+	streak(pos, (fw + up * 0.3).normalized(), 2.6 if big else 1.6, col, 0.1, 0.1)
+	_sphere(pos, 0.9 if big else 0.55, Color(1, 1, 1), 0.05)
+
+
 func ring(pos: Vector3, radius: float, col: Color, t := 0.35) -> void:
 	var mi := MeshInstance3D.new()
 	var tm := TorusMesh.new()

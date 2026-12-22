@@ -3,10 +3,10 @@ extends Node
 
 const ROUND_TIME := 99.0
 const WINS_NEEDED := 2
-const P_COLORS := [Color(1.0, 0.6, 0.15), Color(0.3, 0.8, 1.0)]
+const P_COLORS := [Color(1.0, 0.6, 0.15), Color(0.3, 0.8, 1.0), Color(0.5, 1.0, 0.4), Color(1.0, 0.45, 0.85)]
 const DIFF_NAMES := ["FACILE", "NORMALE", "DIFFICILE"]
 const DIFF_LEVEL := [0.15, 0.55, 0.95]
-const GAME_VERSION := "0.7"
+const GAME_VERSION := "0.8"
 const MENU := ["solo", "versus", "online", "diff", "volume", "music", "sens", "full", "controls", "quit", "options", "back"]
 ## Menu principal court ; les réglages sont dans un écran OPTIONS à part.
 const MAIN_IDS := ["solo", "versus", "online", "options", "controls", "quit"]
@@ -44,11 +44,14 @@ var mode_t := 0.0
 var versus := false
 var difficulty := 1
 var menu_i := 0
-var sel := [[0, 0], [0, 1]] # [inutilisé (ancienne famille), classe] par joueur
-var ready_p := [false, false]
+var sel := [[0, 0], [0, 1], [0, 4], [0, 2]] # [inutilisé (ancienne famille), classe] par joueur
+var ready_p := [false, false, false, false]
 var ai_pick := [0, 0]
-var events := [["", 0.0], ["", 0.0]] # message de démembrement par joueur
-var wins := [0, 0]
+var ai_picks := [0, 1, 2, 3] # classe des IA, par place
+var n_fighters := 2 # 2, 3 ou 4 mechas : chacun pour soi
+var hud_px := Vector2.ZERO # décalage (pixels) de la vue en cours de dessin
+var events := [["", 0.0], ["", 0.0], ["", 0.0], ["", 0.0]] # message de démembrement par joueur
+var wins := [0, 0, 0, 0]
 var round_n := 1
 var timer := ROUND_TIME
 var fighting := false
@@ -56,9 +59,9 @@ var message := ""
 var sub_message := ""
 var msg_t := 0.0
 var paused := false
-var hp_show := [1.0, 1.0]
-var chain := [0, 0]
-var chain_t := [0.0, 0.0]
+var hp_show := [1.0, 1.0, 1.0, 1.0]
+var chain := [0, 0, 0, 0]
+var chain_t := [0.0, 0.0, 0.0, 0.0]
 var last_winner := -1
 var ko_ticks := 0
 var _axis_latch := {}
@@ -211,12 +214,21 @@ func _set_views(n: int) -> void:
 
 func _layout_views() -> void:
 	var size := ui.get_viewport_rect().size if ui else Vector2(480, 270)
-	var n := views.size()
-	for i in n:
+	for i in views.size():
+		var r := _view_rect(i, size)
 		var c: SubViewportContainer = views[i].cont
-		var w := size.x / n
-		c.position = Vector2(i * w, 0)
-		c.size = Vector2(w - (1.0 if n > 1 and i == 0 else 0.0), size.y)
+		c.position = r.position
+		c.size = r.size - Vector2(1.0 if r.end.x < size.x - 1.0 else 0.0, 1.0 if r.end.y < size.y - 1.0 else 0.0)
+
+
+## Rectangle d'une vue : plein écran, côte à côte, ou grille 2 x 2.
+func _view_rect(i: int, size: Vector2) -> Rect2:
+	var n := views.size()
+	if n <= 1:
+		return Rect2(Vector2.ZERO, size)
+	if n == 2:
+		return Rect2(i * size.x / 2, 0, size.x / 2, size.y)
+	return Rect2((i % 2) * size.x / 2, (i / 2) * size.y / 2, size.x / 2, size.y / 2)
 
 
 func _update_cams(delta: float) -> void:
@@ -384,14 +396,21 @@ func on_hit(m: Mech, dmg: float) -> void:
 
 func on_mech_died(m: Mech) -> void:
 	sfx.play("ko")
-	var loser := mechs.find(m)
-	var w := 1 - loser
 	if mode in ["title", "options", "controls", "online"]:
 		get_tree().create_timer(2.5).timeout.connect(_demo_reset)
 		return
 	if mode != "fight":
 		return
-	_end_round(w, "K.O. !")
+	# chacun pour soi : la manche se termine quand il ne reste qu'un mecha debout
+	var alive := []
+	for i in mechs.size():
+		if not mechs[i].dead:
+			alive.append(i)
+	if alive.size() <= 1:
+		_end_round(alive[0] if alive.size() == 1 else -1, "K.O. !")
+	else:
+		message = "%s DETRUIT" % _pname(mechs.find(m))
+		msg_t = 1.5
 
 
 func _demo_reset() -> void:
@@ -418,8 +437,8 @@ func _pname(i: int) -> String:
 	var who := "J%d" % (i + 1)
 	if net_on:
 		who = "VOUS :" if i == net_me else "ADVERSAIRE :"
-	elif not versus and i == 1:
-		who = "IA"
+	elif not versus and i >= 1:
+		who = "IA" if mechs.size() <= 2 else "IA %d" % i
 	return "%s %s" % [who, mechs[i].data.name]
 
 
@@ -444,18 +463,40 @@ func _clear_world() -> void:
 
 func _make_mechs(ids: Array, inputs: Array) -> void:
 	_clear_world()
-	for i in 2:
+	for i in ids.size():
 		var m := Mech.new()
 		world.add_child(m)
 		m.setup(self, ids[i][0], ids[i][1], i)
 		m.input = inputs[i]
 		mechs.append(m)
-	mechs[0].target = mechs[1]
-	mechs[1].target = mechs[0]
-	for i in 2:
+	for i in ids.size():
+		mechs[i].target = mechs[(i + 1) % ids.size()]
 		if inputs[i] is AIInput:
 			inputs[i].me = mechs[i]
 	_reset_positions()
+
+
+## Chacun pour soi : chaque mecha vise l'ennemi vivant le plus proche
+## (sauf s'il a verrouillé une cible encore debout). Ordre fixe : déterministe.
+func _assign_targets() -> void:
+	if mechs.size() <= 2:
+		return
+	for m in mechs:
+		if m.dead:
+			continue
+		if m.locked and is_instance_valid(m.target) and not m.target.dead:
+			continue
+		var best: Mech = null
+		var bd := INF
+		for o in mechs:
+			if o == m or o.dead:
+				continue
+			var d := m.global_position.distance_squared_to(o.global_position)
+			if d < bd - 0.01:
+				bd = d
+				best = o
+		if best:
+			m.target = best
 
 
 func _reset_positions() -> void:
@@ -464,12 +505,16 @@ func _reset_positions() -> void:
 	for p in get_tree().get_nodes_in_group("debris"):
 		p.queue_free()
 	for i in mechs.size():
-		var sp: Vector3 = arena.spawns[i]
-		mechs[i].reset_round(sp, -sp.normalized())
+		var sp: Vector3 = arena.spawns[i] if mechs.size() <= 2 else arena.spawns4[i]
+		var fw := -Vector3(sp.x, 0, sp.z).normalized()
+		mechs[i].reset_round(sp, fw)
+	for i in mechs.size():
+		mechs[i].target = mechs[(i + 1) % mechs.size()]
+	_assign_targets()
 	for v in views:
 		v.snap = true
-	hp_show = [1.0, 1.0]
-	chain = [0, 0]
+	hp_show = [1.0, 1.0, 1.0, 1.0]
+	chain = [0, 0, 0, 0]
 
 
 func _go_title() -> void:
@@ -504,17 +549,27 @@ func _go_select() -> void:
 		ready_p[net_me] = false # l'adversaire a peut-être déjà choisi
 		_send_pick()
 	else:
-		ready_p = [false, false]
+		ready_p = [false, false, false, false]
+		if not versus:
+			for p in range(1, 4):
+				ready_p[p] = true
 	ai_pick = [randi() % MechData.FAMILIES.size(), randi() % MechData.CLASSES.size()]
+	for p in 4:
+		ai_picks[p] = randi() % MechData.CLASSES.size()
+	ai_picks[1] = ai_pick[1]
 	_set_views(1)
 	_make_preview()
 
 
 func _make_preview() -> void:
-	_make_mechs(_picked_ids(), [PlayerInput.new(), PlayerInput.new()])
+	var ids := _picked_ids()
+	var ins := []
+	for i in ids.size():
+		ins.append(PlayerInput.new())
+	_make_mechs(ids, ins)
 	fighting = false
-	mechs[0].global_position = Vector3(-1.7, 2.6, 0)
-	mechs[1].global_position = Vector3(1.7, 2.6, 0)
+	for i in mechs.size():
+		mechs[i].global_position = Vector3(-1.7 + i * 3.4, 2.6, 0)
 	for m in mechs:
 		m.look_dir = Vector3(0, 0, 1)
 		m.yaw = 0.0
@@ -522,18 +577,34 @@ func _make_preview() -> void:
 
 func _picked_ids() -> Array:
 	var out := []
-	for p in 2:
-		var s: Array = sel[p] if (p == 0 or versus) else ai_pick
-		var c: String = MechData.CLASSES[s[1]]
+	for p in fighters():
+		var c: String = MechData.CLASSES[_pick_of(p)]
 		out.append([MechData.frame_of(c), c])
 	return out
+
+
+## Nombre de mechas du match (toujours 2 en ligne).
+func fighters() -> int:
+	return 2 if net_on else n_fighters
+
+
+func _is_human(p: int) -> bool:
+	if net_on:
+		return true
+	return p == 0 or versus
+
+
+func _pick_of(p: int) -> int:
+	if _is_human(p):
+		return sel[p][1]
+	return ai_pick[1] if p == 1 else ai_picks[p]
 
 
 func _start_match(seed := -1) -> void:
 	match_seed = seed if seed >= 0 else randi()
 	rec = {}
 	sfx.db_offset = 0.0
-	events = [["", 0.0], ["", 0.0]]
+	events = [["", 0.0], ["", 0.0], ["", 0.0], ["", 0.0]]
 	var ids := _picked_ids()
 	var pads := Input.get_connected_joypads()
 	var in1 := PlayerInput.new()
@@ -565,17 +636,45 @@ func _start_match(seed := -1) -> void:
 		net.begin_match(match_seed, net_delay, in1)
 		net_tick = 0
 		net_cur = 0
-		ready_p = [false, false]
+		ready_p = [false, false, false, false]
 		_set_views(1)
 		_make_mechs(ids, [n0, n1])
 		views[0].follow = net_me
-		wins = [0, 0]
+		wins = [0, 0, 0, 0]
 		round_n = 1
 		_start_round()
 		return
-	_set_views(2 if versus else 1)
-	_make_mechs(ids, [in1, in2])
-	wins = [0, 0]
+	var inputs := [in1, in2]
+	var nf := ids.size()
+	if nf > 2:
+		# places 3 et 4 : manettes (en 2 joueurs+) ou IA (en solo)
+		inputs = [in1]
+		if versus:
+			# les manettes vont d'abord aux derniers joueurs ; J1 garde clavier + souris,
+			# J2 le clavier droit s'il n'a pas de manette
+			var hum: Array = [in1]
+			for p in range(1, nf):
+				var ip := PlayerInput.new()
+				ip.scheme = 1 if p == 1 else -1
+				hum.append(ip)
+			in1.pad = -1
+			var free: Array = pads.duplicate()
+			for p in range(nf - 1, -1, -1):
+				if free.is_empty():
+					break
+				if p == 0 and free.size() < 1:
+					break
+				hum[p].pad = free.pop_back()
+			inputs = hum
+		else:
+			inputs.append(in2)
+			for p in range(2, nf):
+				var ai := AIInput.new()
+				ai.level = DIFF_LEVEL[difficulty]
+				inputs.append(ai)
+	_set_views(nf if versus else 1)
+	_make_mechs(ids, inputs)
+	wins = [0, 0, 0, 0]
 	round_n = 1
 	_start_round()
 
@@ -628,6 +727,7 @@ func _physics_process(_delta: float) -> void:
 				sfx.play("fight")
 				_set_mode("fight")
 		"fight":
+			_assign_targets()
 			# Pas de limite de temps : la manche se joue jusqu'à la destruction.
 			if false:
 				timer = 0.0
@@ -675,7 +775,7 @@ func _process(delta: float) -> void:
 		net.scanning = mode == "online" and net.transport == ""
 	mode_t += rd
 	msg_t -= rd
-	for i in 2:
+	for i in 4:
 		events[i][1] -= rd
 		chain_t[i] -= delta
 		if i < mechs.size():
@@ -879,9 +979,11 @@ func _change_setting(id: String, d: int) -> void:
 func _pad_player(device: int) -> int:
 	var pads := Input.get_connected_joypads()
 	var idx := pads.find(device)
-	if versus and pads.size() == 1:
-		return 1
-	return clampi(idx, 0, 1)
+	var nh := fighters() if versus else 1
+	if versus and pads.size() < nh:
+		# moins de manettes que de joueurs : elles vont aux derniers joueurs
+		return clampi(nh - pads.size() + idx, 0, nh - 1)
+	return clampi(idx, 0, maxi(nh - 1, 0))
 
 
 func _pad_button(device: int, b: int) -> void:
@@ -1001,10 +1103,18 @@ func _action(a: String, p: int) -> void:
 			elif a == "ok":
 				ready_p[who] = true
 				sfx.play("ok")
-				if ready_p[0] and (ready_p[1] or not versus):
+				var all_ready := true
+				for pp in fighters():
+					if _is_human(pp) and not ready_p[pp]:
+						all_ready = false
+				if all_ready:
 					_start_match()
+			elif a in ["nf_up", "nf_down"] and not net_on:
+				n_fighters = clampi(n_fighters + (1 if a == "nf_up" else -1), 2, 4)
+				sfx.play("menu")
+				_make_preview()
 			elif a == "ok_all":
-				ready_p = [true, true]
+				ready_p = [true, true, true, true]
 				sfx.play("ok")
 				_start_match()
 			elif a in ["back", "back_pad", "quit"]:
@@ -1036,10 +1146,10 @@ func _txt(pos: Vector2, s: String, size: int, col: Color, align := HORIZONTAL_AL
 	ui.draw_set_transform(Vector2.ZERO, 0.0, Vector2.ONE)
 	var fs := maxi(6, int(round(size * k)))
 	var w := width * k if width > 0.0 else -1.0
-	var p := pos * k
+	var p := pos * k + hud_px
 	ui.draw_string_outline(font, p, s, align, w, fs, maxi(2, int(k * 1.6)), Color(0, 0, 0, 0.9))
 	ui.draw_string(font, p, s, align, w, fs, col)
-	ui.draw_set_transform(Vector2.ZERO, 0.0, Vector2(k, k))
+	ui.draw_set_transform(hud_px, 0.0, Vector2(k, k))
 
 
 func _bar(r: Rect2, v: float, ghost: float, col: Color) -> void:
@@ -1063,7 +1173,7 @@ func _draw_ui() -> void:
 	k = real.y / VIRTUAL_H
 	var size := real / k
 	hits.clear()
-	ui.draw_set_transform(Vector2.ZERO, 0.0, Vector2(k, k))
+	ui.draw_set_transform(hud_px, 0.0, Vector2(k, k))
 	match mode:
 		"title": _draw_title(size)
 		"options": _draw_options(size)
@@ -1156,7 +1266,7 @@ func _txt_sk(pos: Vector2, t: String, sz: int, col: Color, width: float, y0: flo
 	if outline:
 		ui.draw_string_outline(font, pos * k, t, HORIZONTAL_ALIGNMENT_CENTER, width * k, fs, maxi(2, int(k * 1.6)), Color(0, 0, 0, 0.9))
 	ui.draw_string(font, pos * k, t, HORIZONTAL_ALIGNMENT_CENTER, width * k, fs, col)
-	ui.draw_set_transform(Vector2.ZERO, 0.0, Vector2(k, k))
+	ui.draw_set_transform(hud_px, 0.0, Vector2(k, k))
 
 
 ## Panneau de menu : cadre gris biseauté sur fond noir.
@@ -1278,7 +1388,7 @@ func _draw_controls(size: Vector2) -> void:
 			_txt(Vector2(x, ly), line, 6, Color(0.9, 0.9, 0.95))
 			ly += 7.4
 	var tips := ["LEGER x3 = combo. LOURD : brise la garde (maintenir = charge). LEGER + LOURD = projection, passe la garde.",
-		"PARADE PARFAITE juste avant l'impact : l'attaquant est sonne, les tirs renvoyes. Maintenir PARADE = GARDE (coute de l'EN).",
+		"PARADE : maintenir pour la garder levee (vide l'EN). Recharge quand on lache ou apres un coup pare. Un coup LOURD se pare au bon moment.",
 		"Sonne ? DASH ou PARADE pour vous degager. Au 3e coup recu a la suite, vous encaissez sans etre sonne.",
 		"Une seule jauge EN : dash, propulseurs, parade, charge, special. La vider bloque toute esquive un moment.",
 		"VERROUILLAGE (3 s, recharge 10 s) : la camera suit l'ennemi. Sinon visee libre. Lourd en l'air = ecrasement. Glissade : sous les tirs."]
@@ -1290,6 +1400,9 @@ func _draw_controls(size: Vector2) -> void:
 ## Écran de choix façon hangar : liste des mechas en boutons encadrés,
 ## fenêtre de prévisualisation sur fond noir, fiche technique dessous.
 func _hangar_frame(p: int, size: Vector2) -> Rect2:
+	if fighters() > 2:
+		var cw := (size.x - 12.0) / fighters()
+		return Rect2(6.0 + p * cw + 4.0, 44, cw - 8.0, 82)
 	var fw := minf(128.0, size.x * 0.5 - 112.0)
 	var fx := 104.0 if p == 0 else size.x - 104.0 - fw
 	return Rect2(fx, 30, fw, 128)
@@ -1321,6 +1434,9 @@ func _bevel(r: Rect2, light: Color, dark: Color, w := 2.0) -> void:
 
 func _draw_select(size: Vector2) -> void:
 	hangar_size = size
+	if fighters() > 2:
+		_draw_select_multi(size)
+		return
 	var f0 := _hangar_frame(0, size)
 	var f1 := _hangar_frame(1, size)
 	var sc := Color(0.13, 0.12, 0.14, 0.95)
@@ -1392,8 +1508,82 @@ func _draw_select(size: Vector2) -> void:
 		_txt(Vector2(0, size.y - 40), wait, 8, Color(0.6, 1, 0.5), HORIZONTAL_ALIGNMENT_CENTER, size.x)
 		_txt(Vector2(size.x - 80, 12), "PING %d ms" % int(net.rtt * 1000.0), 7, Color(0.7, 0.8, 0.9), HORIZONTAL_ALIGNMENT_CENTER, 80)
 	_button(Rect2(6, 6, 56, 13), "RETOUR", "act:back")
+	_fighter_count(size)
 	var hint := "J1 : Q/D ou Z/S, ESPACE    J2 : FLECHES + ENTREE" if versus else "CLIC SUR UN MECHA OU FLECHES / MOLETTE"
 	_txt(Vector2(0, size.y - 6), hint, 7, Color(0.8, 0.75, 0.85), HORIZONTAL_ALIGNMENT_CENTER, size.x)
+
+
+## Choix du nombre de mechas (2, 3 ou 4, chacun pour soi).
+func _fighter_count(size: Vector2) -> void:
+	if net_on:
+		return
+	var r := Rect2(size.x - 150, 6, 144, 13)
+	ui.draw_rect(r.grow(1), Color(0.36, 0.34, 0.37))
+	ui.draw_rect(r, Color(0.02, 0.02, 0.03, 0.92))
+	var lab := "MECHAS : %d  (%s)" % [n_fighters, ["", "", "1 CONTRE 1", "1v1v1", "1v1v1v1"][n_fighters]]
+	_txt(Vector2(r.position.x, r.position.y + 10), lab, 8, Color(0.92, 0.92, 0.92), HORIZONTAL_ALIGNMENT_CENTER, r.size.x)
+	for side in 2:
+		var b := Rect2(r.position.x + 1 if side == 0 else r.end.x - 12, r.position.y + 1, 11, 11)
+		var over := _hit(b, "act:nf_down" if side == 0 else "act:nf_up")
+		ui.draw_rect(b, MENU_ORANGE if over else Color(0.2, 0.2, 0.22))
+		_txt(Vector2(b.position.x, b.position.y + 9), "<" if side == 0 else ">", 9, Color.WHITE, HORIZONTAL_ALIGNMENT_CENTER, b.size.x)
+
+
+## Hangar à 3 ou 4 mechas : une colonne par place (fenêtre, liste, armes).
+func _draw_select_multi(size: Vector2) -> void:
+	var nf := fighters()
+	var sc := Color(0.13, 0.12, 0.14, 0.95)
+	var f0 := _hangar_frame(0, size)
+	_stripes(Rect2(0, 0, size.x, f0.position.y), sc)
+	_stripes(Rect2(0, f0.end.y, size.x, size.y - f0.end.y), sc)
+	var xl := 0.0
+	for p in nf:
+		var fr := _hangar_frame(p, size)
+		_stripes(Rect2(xl, f0.position.y, fr.position.x - xl, f0.size.y), sc)
+		xl = fr.end.x
+	_stripes(Rect2(xl, f0.position.y, size.x - xl, f0.size.y), sc)
+	_txt(Vector2(0, 21), "HANGAR", 20, Color(0.95, 0.95, 0.95), HORIZONTAL_ALIGNMENT_CENTER, size.x)
+	ui.draw_rect(Rect2(size.x / 2 - 46, 25, 92, 2), MENU_ORANGE)
+	var pads := Input.get_connected_joypads().size()
+	for p in nf:
+		var fr := _hangar_frame(p, size)
+		var col: Color = P_COLORS[p]
+		var human := _is_human(p)
+		var ci_sel := _pick_of(p)
+		var cn: String = MechData.CLASSES[ci_sel]
+		var d: Dictionary = MechData.make(MechData.frame_of(cn), cn)
+		var label := "J%d" % (p + 1) if human else "IA %d (%s)" % [p, DIFF_NAMES[difficulty]]
+		if versus and p >= 2:
+			# il faut une manette par joueur au-delà de 2
+			label += " MANETTE" if pads >= nf - p else " : MANETTE ?"
+		_txt(Vector2(fr.position.x, 39), label, 7, col)
+		ui.draw_rect(fr.grow(2), Color(0.32, 0.3, 0.33), false, 2.0)
+		_txt(Vector2(fr.position.x + 3, fr.position.y + 9), "%s  N.%s" % [d.class_title, MechModel.SERIALS.get(cn, "00")], 7, d.glow)
+		if human and ready_p[p]:
+			ui.draw_rect(Rect2(fr.position.x, fr.end.y - 13, fr.size.x, 13), Color(0, 0, 0, 0.7))
+			_txt(Vector2(fr.position.x, fr.end.y - 3), "PRET !", 10, Color(0.5, 1, 0.4), HORIZONTAL_ALIGNMENT_CENTER, fr.size.x)
+		# liste compacte des 7 mechas
+		for ci in MechData.CLASSES.size():
+			var cd: Dictionary = MechData.make(MechData.frame_of(MechData.CLASSES[ci]), MechData.CLASSES[ci])
+			var r := Rect2(fr.position.x, fr.end.y + 6 + ci * 11.0, fr.size.x, 10)
+			var on: bool = ci == ci_sel
+			ui.draw_rect(r, MENU_ORANGE if on else Color(0.02, 0.02, 0.03, 0.9))
+			if human and not ready_p[p]:
+				_hit(r, "pick:%d:%d" % [p, ci])
+				if r.has_point(mouse_v) and not on:
+					ui.draw_rect(r, Color(1, 1, 1, 0.12))
+			var tc := Color(0.05, 0.04, 0.03) if on else (Color(0.92, 0.92, 0.92) if human else Color(0.5, 0.5, 0.52))
+			_txt(Vector2(r.position.x + 3, r.position.y + 8), str(cd.class_title), 7, tc)
+		var y := fr.end.y + 6 + 7 * 11.0 + 8
+		var maxc := int(fr.size.x / 3.6)
+		var arms_t := str(d.arms)
+		if arms_t.length() > maxc:
+			arms_t = arms_t.substr(0, maxc - 2) + ".."
+		_txt(Vector2(fr.position.x, y), arms_t, 6, Color(1, 0.8, 0.5))
+		_txt(Vector2(fr.position.x, y + 8), "SPE : " + str(d.special_name), 6, d.glow)
+	_button(Rect2(size.x / 2 - 55, size.y - 20, 110, 15), "COMBATTRE", "act:ok_all" if versus else "act:ok", Color(0.6, 1, 0.4))
+	_button(Rect2(6, 6, 56, 13), "RETOUR", "act:back")
+	_fighter_count(size)
 
 
 ## Place les mechas du hangar dans leurs fenêtres et les fait tourner.
@@ -1407,7 +1597,7 @@ func _hangar_cam(cam: Camera3D, delta: float) -> void:
 		var wall := PS1.material(Color(0.06, 0.06, 0.07), "joint")
 		PS1.part(hangar_bg, "box", Vector3(40, 20, 0.5), Vector3(0, 44, -6), wall)
 		# plateaux tournants sous les mechas
-		for x in 2:
+		for x in 4:
 			var disc := PS1.part(hangar_bg, "cyl", Vector3(1.8, 0.2, 0), Vector3.ZERO, PS1.material(Color(0.3, 0.29, 0.31), "plate"))
 			PS1.part(disc, "box", Vector3(3.0, 0.22, 0.12), Vector3.ZERO, PS1.material(Color(1.0, 0.6, 0.15), "hazard", 0.6))
 			hangar_discs.append(disc)
@@ -1415,12 +1605,15 @@ func _hangar_cam(cam: Camera3D, delta: float) -> void:
 	if mechs.size() < 2 or hangar_size == Vector2.ZERO:
 		return
 	hangar_spin += delta * 0.6
-	for p in 2:
+	for dd in hangar_discs.size():
+		hangar_discs[dd].visible = dd < mechs.size()
+	var multi := mechs.size() > 2
+	for p in mechs.size():
 		var fr := _hangar_frame(p, hangar_size)
 		var vp := (fr.get_center() + Vector2(0, 6)) * k / SHRINK
-		var at := cam.project_position(vp, 14.0)
+		var at := cam.project_position(vp, 19.0 if multi else 14.0)
 		var m := mechs[p]
-		m.global_position = at - Vector3.UP * 2.3
+		m.global_position = at - Vector3.UP * (2.6 if multi else 2.3)
 		if p < hangar_discs.size():
 			hangar_discs[p].global_position = m.global_position - Vector3.UP * 0.1
 			hangar_discs[p].rotation.y = -hangar_spin
@@ -1460,13 +1653,22 @@ func _draw_hud(size: Vector2) -> void:
 	if mechs.size() < 2:
 		return
 	var n := views.size()
-	var w := size.x / n
+	var full := size
+	var real_k := k
 	for vi in n:
+		# chaque vue est dessinée dans son propre repère (réduit en grille 2 x 2)
+		var vr := _view_rect(vi, full)
+		var hs := 0.62 if n > 2 else 1.0
+		k = real_k * hs
+		hud_px = vr.position * real_k
+		size = vr.size / hs
+		ui.draw_set_transform(hud_px, 0.0, Vector2(k, k))
+		var w := size.x
 		var v = views[vi]
 		var i: int = v.follow
 		var m := mechs[i]
 		var e := m.target
-		var x0 := vi * w
+		var x0 := 0.0
 		var col: Color = P_COLORS[i]
 		var cam: Camera3D = v.cam
 		# Lignes de vitesse sur les bords de l'écran
@@ -1477,7 +1679,7 @@ func _draw_hud(size: Vector2) -> void:
 		if fast_k > 0.0 and not m.dead:
 			var c := Vector2(x0 + w * 0.5, size.y * 0.5)
 			var lc := Color(1, 1, 1, 0.22 * fast_k)
-			for li in int(10 + 22 * fast_k):
+			for li in int(5 + 11 * fast_k):
 				var ang := randf() * TAU
 				var dirv := Vector2(cos(ang), sin(ang))
 				var r0 := randf_range(0.42, 0.55) * maxf(w, size.y)
@@ -1537,8 +1739,24 @@ func _draw_hud(size: Vector2) -> void:
 			var lines := st.split("\n")
 			for li in lines.size():
 				_txt(Vector2(x0, size.y - 52 + li * 11), lines[li], 10, blink, HORIZONTAL_ALIGNMENT_CENTER, w)
+		if m.dead and n > 1:
+			_txt(Vector2(0, size.y * 0.42), "DETRUIT", 18, Color(1, 0.3, 0.2), HORIZONTAL_ALIGNMENT_CENTER, w)
+	k = real_k
+	hud_px = Vector2.ZERO
+	size = full
+	ui.draw_set_transform(hud_px, 0.0, Vector2(k, k))
 	if n > 1:
 		ui.draw_rect(Rect2(size.x / 2 - 1, 0, 2, size.y), Color(0, 0, 0))
+	if n > 2:
+		ui.draw_rect(Rect2(0, size.y / 2 - 1, size.x, 2), Color(0, 0, 0))
+	if n == 3:
+		# 4e case : vue d'ensemble des scores
+		var r4 := Rect2(size.x / 2 + 1, size.y / 2 + 1, size.x / 2 - 1, size.y / 2 - 1)
+		_stripes(r4, Color(0.1, 0.1, 0.11, 1.0))
+		_txt(Vector2(r4.position.x, r4.position.y + 30), "DEADFRAME", 20, Color(0.9, 0.85, 0.75), HORIZONTAL_ALIGNMENT_CENTER, r4.size.x)
+		for p in mechs.size():
+			var tx := "%s  %d" % [_pname(p), wins[p]] + ("  X" if mechs[p].dead else "")
+			_txt(Vector2(r4.position.x, r4.position.y + 52 + p * 14), tx, 9, P_COLORS[p], HORIZONTAL_ALIGNMENT_CENTER, r4.size.x)
 	# Chrono
 	# (plus de chrono : pas de limite de temps)
 	if net_on:
@@ -1552,7 +1770,7 @@ func _draw_hud(size: Vector2) -> void:
 
 
 const MENU_ORANGE := Color(1.0, 0.45, 0.08)
-const HUD_COLS := [Color(1.0, 0.58, 0.18), Color(0.4, 1.0, 0.45)]
+const HUD_COLS := [Color(1.0, 0.58, 0.18), Color(0.35, 0.85, 1.0), Color(0.4, 1.0, 0.45), Color(1.0, 0.5, 0.85)]
 
 
 ## HUD cockpit monochrome (phosphore ambre pour J1, vert pour J2) :

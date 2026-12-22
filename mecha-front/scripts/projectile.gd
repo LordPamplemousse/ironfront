@@ -137,9 +137,11 @@ func _physics_process(delta: float) -> void:
 	if kind == "mine" and landed:
 		# mine posée : s'arme, puis explose si l'ennemi passe à côté
 		armed_t += delta
-		if armed_t > 0.6 and is_instance_valid(target) and target.global_position.distance_to(global_position) < 2.8:
-			_end(global_position, false)
-			return
+		if armed_t > 0.6:
+			for m: Mech in _foes():
+				if m.global_position.distance_to(global_position) < 2.8:
+					_end(global_position, false)
+					return
 		if armed_t > 0.6 and int(armed_t * 3.0) % 2 == 0 and trail_t <= 0.0:
 			trail_t = 0.4
 			game.fx.burst(global_position + Vector3.UP * 0.15, color, 1, 0.3, 0.12, 0.2)
@@ -151,13 +153,17 @@ func _physics_process(delta: float) -> void:
 	var q := PhysicsRayQueryParameters3D.create(from, to, 1)
 	var hit := get_world_3d().direct_space_state.intersect_ray(q)
 	# test du mecha sur plusieurs points (le rail va très vite)
-	if is_instance_valid(target):
+	# tous les mechas ennemis peuvent être touchés (mêlée générale à 3 ou 4)
+	var foes := _foes()
+	if not foes.is_empty():
 		var steps := maxi(1, int(from.distance_to(to) / 0.6))
 		for i in range(1, steps + 1):
 			var p := from.lerp(to, float(i) / steps)
-			if target.capsule_hit(p, radius):
-				_hit_mech(p)
-				return
+			for m: Mech in foes:
+				if m.capsule_hit(p, radius):
+					target = m
+					_hit_mech(p)
+					return
 	if hit:
 		if kind == "mine":
 			# la mine se pose au lieu d'exploser
@@ -183,6 +189,15 @@ func _physics_process(delta: float) -> void:
 			game.fx.burst(global_position, Color(0.3, 0.27, 0.28), 1, 0.6, 0.4, 0.6, false)
 		elif kind == "rail":
 			game.fx.burst(global_position, color, 2, 1.5, 0.2, 0.25)
+
+
+## Mechas que ce projectile peut toucher : tous sauf le tireur.
+func _foes() -> Array:
+	var out := []
+	for m in game.mechs:
+		if is_instance_valid(m) and m != shooter and not m.dead:
+			out.append(m)
+	return out
 
 
 func _hit_mech(at: Vector3) -> void:
@@ -216,6 +231,7 @@ func _hit_mech(at: Vector3) -> void:
 	var k := Vector3(dir.x, 0, dir.z).normalized() * knock + Vector3.UP * knock * 0.25
 	if target.take_hit(damage * shooter.power_mult(), k, stun, shooter, at, dir):
 		shooter.apply_effect(target, effect)
+		game.fx.impact(at, dir, color, kind in ["rail", "slug"])
 		if kind == "rail":
 			game.hitstop(0.13)
 			game.shake_at(at, 1.0)
@@ -240,14 +256,15 @@ func _hit_mech(at: Vector3) -> void:
 
 func _end(at: Vector3, direct := false) -> void:
 	if splash > 0.0:
-		if is_instance_valid(target):
-			var d := target.hurt_center().distance_to(at)
-			if direct or d < splash:
-				var k := 1.0 if direct else clampf(1.0 - d / splash, 0.35, 1.0)
-				var push := target.global_position - at
+		for m in _foes():
+			var d: float = m.hurt_center().distance_to(at)
+			var dh: bool = direct and m == target
+			if dh or d < splash:
+				var k := 1.0 if dh else clampf(1.0 - d / splash, 0.35, 1.0)
+				var push: Vector3 = m.global_position - at
 				push.y = 0
-				if target.take_hit(damage * shooter.power_mult() * k, push.normalized() * knock * k + Vector3.UP * 8.0 * k, stun * k, shooter, at, Vector3.DOWN):
-					shooter.apply_effect(target, effect)
+				if m.take_hit(damage * shooter.power_mult() * k, push.normalized() * knock * k + Vector3.UP * 8.0 * k, stun * k, shooter, at, Vector3.DOWN):
+					shooter.apply_effect(m, effect)
 		game.fx.explosion(at, splash, color)
 		game.sfx.play("boom", at)
 		game.shake_at(at, 0.7)

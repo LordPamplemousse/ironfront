@@ -12,6 +12,8 @@ extends Node3D
 
 const SIZE := 96.0
 var spawns := [Vector3(0, 1, 38), Vector3(0, 1, -38)]
+## Départs à 3 ou 4 : les quatre coins de l'arène.
+var spawns4 := [Vector3(-34, 1, 34), Vector3(34, 1, -34), Vector3(34, 1, 34), Vector3(-34, 1, -34)]
 ## Collisions du décor pour la simulation des mechas : boîtes orientées
 ## [transform, demi-tailles, rayon englobant]. Les rayons (tirs, visée) utilisent
 ## toujours les StaticBody de Godot, qui ne bougent jamais.

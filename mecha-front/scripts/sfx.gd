@@ -50,6 +50,11 @@ func _ready() -> void:
 	}
 	for k in defs:
 		sounds[k] = _make(defs[k])
+	# Clic métallique des menus (échantillon) : remplace les bips synthétisés
+	if ResourceLoader.exists("res://audio/sfx/click.wav"):
+		var ck: AudioStream = load("res://audio/sfx/click.wav")
+		sounds["menu"] = ck
+		sounds["ok"] = ck
 
 
 func _make(d: Array) -> AudioStreamWAV:

@@ -144,6 +144,9 @@ var mats: Array[ShaderMaterial] = []
 var flash := 0.0
 var walk_phase := 0.0
 var hit_jerk := 0.0
+var sway := Vector2.ZERO # inertie visuelle du châssis
+var sway_v := Vector2.ZERO
+var sway_prev := Vector3.ZERO
 # Anti-enchaînement : on ne peut pas se faire enfermer dans un combo
 var chain_hits := 0
 var chain_t := 0.0
@@ -627,7 +630,11 @@ func parry_state(from: Mech) -> int:
 		return 0 # dans le dos : pas de parade
 	if state_t <= PARRY_PERFECT:
 		return 1
-	return 2 # garde : tant que la parade est maintenue
+	# Parade maintenue : elle reste active (coups normaux et tirs renvoyés),
+	# mais un coup LOURD ne se pare qu'au bon moment : sinon il brise la garde.
+	if from.state == "heavy" or from.melee_kind == "heavy":
+		return 2
+	return 1
 
 
 ## Parade parfaite : l'attaquant au corps à corps est sonné, longtemps.
@@ -637,7 +644,10 @@ func perfect_parry(from: Mech, at: Vector3) -> void:
 	invuln = maxf(invuln, 0.2)
 	en = minf(MechData.ENERGY.max, en + 25.0)
 	en_lock = 0.0
-	parry_cd = 0.0
+	# coup paré : la parade se referme et sa recharge démarre
+	parry_cd = MechData.COMBAT.parry_release_cd
+	if state == "parry":
+		_set_state("move")
 	game.hitstop(0.16)
 	game.shake_at(at, 0.5)
 	game.fx.flash(at, Color(1, 1, 1), 3.5)
@@ -1363,17 +1373,26 @@ func _st_slide(delta: float, on_floor: bool) -> void:
 func _st_parry(delta: float, on_floor: bool) -> void:
 	_apply_gravity(delta)
 	if guarding and input.parry_held and can_act():
-		# Garde : on avance lentement, et l'énergie ne se recharge pas
+		# Parade maintenue : on avance lentement et l'énergie se vide
 		var v: Vector3 = wish_dir() * data.speed * 0.3
 		var h := Vector3(velocity.x, 0, velocity.z).move_toward(v, 40.0 * delta)
 		velocity.x = h.x
 		velocity.z = h.z
 		en_delay = maxf(en_delay, 0.15)
+		en -= 11.0 * delta
+		if en <= 0.0:
+			# plus d'énergie : la parade cède
+			en = 0.0
+			en_lock = MechData.ENERGY.get("lock", 1.2)
+			parry_cd = MechData.COMBAT.parry_release_cd
+			game.sfx.play("guard", global_position)
+			_set_state("move")
+			return
 	else:
 		_friction(delta, 14.0 if on_floor else 2.0)
 	if state_t >= PARRY_TIME and not input.parry_held:
-		# Parade ratée = longue récupération : pas de spam de parade non plus
-		parry_cd = 0.25 if parried else MechData.COMBAT.parry_release_cd
+		# On lâche : la recharge démarre
+		parry_cd = MechData.COMBAT.parry_release_cd
 		_set_state("move")
 
 
@@ -1486,12 +1505,12 @@ func _melee_check(d: float, rng: float) -> void:
 		# le coup traverse : l'attaquant est freiné net au contact
 		velocity.x *= 0.35
 		velocity.z *= 0.35
-		game.fx.flash(hit_pos, data.glow, 2.5 if finisher else 1.5)
+		game.fx.impact(hit_pos, to, data.glow, finisher)
+		game.fx.flash(hit_pos, data.glow, 1.8 if finisher else 1.1)
 		if finisher:
 			game.fx.ring(hit_pos, 2.5, data.glow, 0.25)
 			game.sfx.play("boom", hit_pos, -6.0)
-		game.fx.burst(hit_pos, data.glow, 14 if finisher else 8, 9.0, 0.3, 0.35)
-		game.fx.burst(hit_pos, Color(1, 1, 0.8), 6, 12.0, 0.15, 0.2)
+		game.fx.burst(hit_pos, data.glow, 8 if finisher else 4, 9.0, 0.3, 0.35)
 		if id == "elec":
 			game.fx.arc(global_position + Vector3.UP * 1.6, hit_pos, data.glow)
 		game.sfx.play("hit_big" if finisher else "hit", hit_pos)
@@ -2088,8 +2107,27 @@ func _process(delta: float) -> void:
 	_slash_fx()
 	_speed_trails(delta, h, spd)
 	_auras(delta)
+	# Recul sous un coup : les pieds raclent le sol (poussière et étincelles)
+	if (stun_t > 0.0 or hit_jerk > 0.3) and is_on_floor() and spd > 7.0 and randf() < 0.7:
+		var foot := global_position + Vector3.UP * 0.15
+		game.fx.burst(foot, Color(0.45, 0.4, 0.36), 2, 2.5, 0.35, 0.4, false)
+		if randf() < 0.4:
+			game.fx.burst(foot, Color(1, 0.75, 0.35), 2, 5.0, 0.15, 0.12)
 	var lean_x := clampf(local.z * 0.012, -0.35, 0.35)
 	var lean_z := clampf(-local.x * 0.012, -0.35, 0.35)
+	# Inertie : le haut du châssis traîne quand on accélère, plonge et oscille
+	# quand on freine (ressort amorti, plus mou pour les mechas lourds)
+	if delta > 0.0:
+		var acc := (local - sway_prev) / delta
+		sway_prev = local
+		acc = acc.limit_length(160.0)
+		var goal := Vector2(-acc.z, acc.x) * 0.0032
+		var stiff := 70.0 / mass
+		sway_v += ((goal - sway) * stiff - sway_v * 9.0) * delta
+		sway += sway_v * delta
+		sway = sway.limit_length(0.4)
+	lean_x += sway.x
+	lean_z += sway.y
 	var on_floor := is_on_floor()
 	var old_phase := walk_phase
 	var stride := 2.2 * (1.15 if mass > 1.3 else 1.0)
@@ -2274,8 +2312,9 @@ func _process(delta: float) -> void:
 	leg_r.rotation.x = lerpf(leg_r.rotation.x, -leg_a_r, k)
 	knee_l.rotation.x = lerpf(knee_l.rotation.x, knee_l_a, k)
 	knee_r.rotation.x = lerpf(knee_r.rotation.x, knee_r_a, k)
-	arm_l.rotation.x = lerpf(arm_l.rotation.x, arm_l_x, k)
-	arm_r.rotation.x = lerpf(arm_r.rotation.x, arm_r_x, k)
+	# les bras ballottent avec l'inertie
+	arm_l.rotation.x = lerpf(arm_l.rotation.x, arm_l_x - sway.x * 0.9, k)
+	arm_r.rotation.x = lerpf(arm_r.rotation.x, arm_r_x - sway.x * 0.5, k)
 	var arm_s := 1.45 if frenzy_t > 0.0 else 1.0
 	arm_l.scale = arm_l.scale.lerp(Vector3.ONE * arm_s, k)
 	# Clignotement : blanc quand touché, couleurs d'état sinon

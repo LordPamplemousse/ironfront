@@ -23,6 +23,16 @@ Tout est généré par le code : modèles, textures, arène et bruitages. Il n'y
 - **En ligne** à deux : par adresse IP, ou par un salon Steam (voir plus bas).
 - Matchs en 2 manches gagnantes, sans limite de temps : la manche dure jusqu'à la destruction d'un mecha.
 
+## Jusqu'à 4 mechas (version 0.8)
+
+- Dans le **HANGAR**, en haut à droite : **MECHAS : 2 / 3 / 4** (1 contre 1, 1v1v1, 1v1v1v1). Chacun pour soi, le dernier debout gagne la manche.
+- **1 JOUEUR** : vous contre 1 à 3 IA. **2 JOUEURS** : écran scindé (côte à côte à 2, grille 2 x 2 à 3 ou 4).
+- À 3 ou 4 joueurs, il faut une **manette par joueur en plus** : J1 garde clavier + souris, J2 le clavier droit s'il n'a pas de manette, J3 et J4 jouent à la manette.
+- Chaque mecha vise l'ennemi le plus proche (ou celui qu'il a verrouillé). Les tirs et les explosions touchent tout le monde.
+- En ligne : toujours 1 contre 1 pour l'instant.
+
+**Parade** : maintenez-la pour la garder levée (elle vide l'énergie). La recharge démarre quand vous lâchez ou après un coup paré. Un coup lourd ne se pare qu'au bon moment.
+
 ## Direction artistique (version 0.7)
 
 - **Caméra TPS** derrière le mecha, centrée et en hauteur : la machine entière est visible en bas de l'écran, le viseur reste dégagé. Roulis en virage et en dash, balancement des pas lourds, plongée à l'atterrissage, orbite autour de l'épave au K.O.
