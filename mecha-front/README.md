@@ -171,6 +171,10 @@ godot --headless --fixed-fps 60 --script res://tests/determinism_test.gd
 
 Options après `--` : `seed=`, `fam0=`, `cls0=`, `fam1=`, `cls1=` (index dans `data/mechs.json`).
 
+## Version 1.16
+
+- **Menu pause complet** (ÉCHAP / START en partie) : REPRENDRE, CHANGER DE MECHA (retour au hangar), OPTIONS et COMMANDES (on règle et on revient dans la partie), QUITTER AU MENU. Clavier, souris ou manette.
+
 ## Version 1.15
 
 - **CHANGER DE MECHA** en fin de match : retour direct au hangar (mêmes joueurs, arène et réglages), sans repasser par le menu.

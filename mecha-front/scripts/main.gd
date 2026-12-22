@@ -11,7 +11,7 @@ const RESPAWN_TICKS := 180
 const P_COLORS := [Color(1.0, 0.6, 0.15), Color(0.3, 0.8, 1.0), Color(0.5, 1.0, 0.4), Color(1.0, 0.45, 0.85)]
 const DIFF_NAMES := ["FACILE", "NORMALE", "DIFFICILE"]
 const DIFF_LEVEL := [0.15, 0.55, 0.95]
-const GAME_VERSION := "1.15"
+const GAME_VERSION := "1.16"
 const MENU := ["solo", "versus", "online", "diff", "volume", "music", "sfx", "sens", "full", "controls", "quit", "options", "back", "p2", "p3", "p4"]
 ## Menu principal court ; les réglages sont dans un écran OPTIONS à part.
 const MAIN_IDS := ["solo", "range", "tuto", "versus", "online", "defis", "options", "controls", "quit"]
@@ -84,6 +84,10 @@ var message := ""
 var sub_message := ""
 var msg_t := 0.0
 var paused := false
+var pause_page := "" # menu pause : "" (liste), "options" ou "controls"
+var pause_i := 0
+const PAUSE_IDS := ["resume", "hangar", "options", "controls", "title"]
+const PAUSE_NAMES := {"resume": "REPRENDRE", "hangar": "CHANGER DE MECHA", "options": "OPTIONS", "controls": "COMMANDES", "title": "QUITTER AU MENU"}
 var hp_show := [1.0, 1.0, 1.0, 1.0]
 var chain := [0, 0, 0, 0]
 var chain_t := [0.0, 0.0, 0.0, 0.0]
@@ -1750,6 +1754,17 @@ func _hit_at() -> String:
 
 func _mouse_hover() -> void:
 	var a := _hit_at()
+	if paused and pause_page == "options" and a.begins_with("menu:"):
+		menu_i = int(a.substr(5))
+		if OPT_IDS[menu_i] == "back":
+			pause_page = ""
+			sfx.play("menu")
+		return
+	if paused and pause_page == "controls" and a == "act:back":
+		bind_wait = []
+		pause_page = ""
+		sfx.play("menu")
+		return
 	if mode in ["title", "options", "split"] and a.begins_with("menu:"):
 		var i := int(a.substr(5))
 		if i != menu_i:
@@ -1847,8 +1862,13 @@ func _mouse_click() -> void:
 			if net_on:
 				_send_pick()
 	elif a == "resume":
-		paused = false
-		get_tree().paused = false
+		_unpause()
+	elif a.begins_with("pause:"):
+		var pv := _pause_ids()
+		var pi := int(a.substr(6))
+		if pi < pv.size():
+			pause_i = pi
+			_pause_do(pv[pi])
 	elif a == "to_title":
 		_go_title()
 
@@ -2050,16 +2070,53 @@ func _action(a: String, p: int) -> void:
 				quit_ask = 2.0
 		return
 	if mode in ["fight", "intro", "ko"]:
-		if a == "back" and mode != "ko":
-			paused = not paused
-			get_tree().paused = paused
-			sfx.play("menu")
-		elif paused and (a == "quit" or a == "back_pad"):
-			if a == "quit":
+		if paused and pause_page == "options":
+			menu_i = clampi(menu_i, 0, OPT_IDS.size() - 1)
+			var oid: String = OPT_IDS[menu_i]
+			if a in ["back", "back_pad", "quit"] or (a == "ok" and oid == "back"):
+				pause_page = ""
+				sfx.play("menu")
+			elif a == "up":
+				menu_i = (menu_i + OPT_IDS.size() - 1) % OPT_IDS.size()
+				sfx.play("menu")
+			elif a == "down":
+				menu_i = (menu_i + 1) % OPT_IDS.size()
+				sfx.play("menu")
+			elif oid in SETTING_IDS and a in ["left", "right", "ok"]:
+				_change_setting(oid, -1 if a == "left" else 1)
+			return
+		if paused and pause_page == "controls":
+			if bind_wait.is_empty() and a in ["left", "right"]:
+				ctrl_tab = (ctrl_tab + (1 if a == "right" else 5)) % 6
+				sfx.play("menu")
+			elif a in ["back", "back_pad", "quit"]:
+				bind_wait = []
+				pause_page = ""
+				sfx.play("menu")
+			return
+		if paused:
+			var pv := _pause_ids()
+			pause_i = clampi(pause_i, 0, pv.size() - 1)
+			if a == "up":
+				pause_i = (pause_i + pv.size() - 1) % pv.size()
+				sfx.play("menu")
+			elif a == "down":
+				pause_i = (pause_i + 1) % pv.size()
+				sfx.play("menu")
+			elif a == "ok":
+				_pause_do(pv[pause_i])
+			elif a in ["back", "back_pad"]:
+				_unpause()
+				sfx.play("menu")
+			elif a == "quit":
 				_go_title()
-			else:
-				paused = false
-				get_tree().paused = false
+			return
+		if a == "back" and mode != "ko":
+			paused = true
+			pause_page = ""
+			pause_i = 0
+			get_tree().paused = true
+			sfx.play("menu")
 		return
 	match mode:
 		"title", "options", "split":
@@ -2273,12 +2330,27 @@ func _draw_ui() -> void:
 		_button(Rect2(size.x / 2 - 55, size.y * 0.42 + 40, 110, 20), "CHANGER DE MECHA", "act:hangar")
 		_button(Rect2(size.x / 2 + 65, size.y * 0.42 + 40, 100, 20), "MENU", "act:back")
 	if paused:
-		ui.draw_rect(Rect2(Vector2.ZERO, size), Color(0, 0, 0, 0.55))
-		_panel(Rect2(size.x / 2 - 130, size.y * 0.42 - 26, 260, 90), "PAUSE")
-		_txt(Vector2(0, size.y * 0.42 + 22), "ECHAP / START : REPRENDRE      RETOUR ARRIERE / SELECT : MENU", 10, Color.WHITE, HORIZONTAL_ALIGNMENT_CENTER, size.x)
-		_button(Rect2(size.x / 2 - 110, size.y * 0.42 + 36, 100, 20), "REPRENDRE", "resume")
-		_button(Rect2(size.x / 2 + 10, size.y * 0.42 + 36, 100, 20), "MENU", "to_title")
-		_draw_settings_line(size, size.y * 0.42 + 74)
+		ui.draw_rect(Rect2(Vector2.ZERO, size), Color(0, 0, 0, 0.6))
+		if pause_page == "options":
+			_draw_options(size)
+		elif pause_page == "controls":
+			_draw_controls(size)
+		else:
+			var pv := _pause_ids()
+			pause_i = clampi(pause_i, 0, pv.size() - 1)
+			var pr := Rect2(size.x / 2 - 100, size.y * 0.5 - pv.size() * 9.0 - 4, 200, pv.size() * 18.0 + 8)
+			_hazard_bands(size)
+			_panel(pr, "PAUSE")
+			for i in pv.size():
+				var r := Rect2(pr.position.x + 4, pr.position.y + 4 + i * 18.0, pr.size.x - 8, 16)
+				var over := _hit(r, "pause:%d" % i)
+				if over and pad_ptr_t <= 0.0:
+					pause_i = i
+				var sel_i := i == pause_i
+				ui.draw_rect(r, MENU_ORANGE if sel_i else Color(0.06, 0.06, 0.07))
+				_bevel(r, Color(1, 1, 1, 0.18), Color(0, 0, 0, 0.6), 1.0)
+				_txt(Vector2(r.position.x, r.position.y + 12), PAUSE_NAMES[pv[i]], 11, Color(0.05, 0.04, 0.03) if sel_i else Color(0.92, 0.92, 0.92), HORIZONTAL_ALIGNMENT_CENTER, r.size.x)
+			_nav_hint(size)
 	if pad_ptr_t > 0.0 and _pad_ptr_allowed():
 		# pointeur de la manette : flèche nette avec contour
 		var c := mouse_v
@@ -2428,7 +2500,43 @@ func _draw_title(size: Vector2) -> void:
 		_txt(Vector2(ir.position.x + 8, ir.position.y + 11 + ri * 10), rows[ri][1], 7, Color(1, 0.75, 0.4), HORIZONTAL_ALIGNMENT_RIGHT, ir.size.x - 16)
 
 
+func _pause_ids() -> Array:
+	var out := []
+	for id in PAUSE_IDS:
+		if id == "hangar" and (net_on or tuto):
+			continue
+		out.append(id)
+	return out
+
+
+func _pause_do(id: String) -> void:
+	sfx.play("ok")
+	match id:
+		"resume":
+			_unpause()
+		"hangar":
+			_unpause()
+			_go_select()
+		"options":
+			pause_page = "options"
+			menu_i = 0
+		"controls":
+			pause_page = "controls"
+			bind_wait = []
+		"title":
+			_go_title()
+
+
+func _unpause() -> void:
+	paused = false
+	pause_page = ""
+	bind_wait = []
+	get_tree().paused = false
+
+
 func _vis_menu() -> Array:
+	if paused and pause_page == "options":
+		return OPT_IDS
 	if mode == "split":
 		return SPLIT_IDS
 	return OPT_IDS if mode == "options" else MAIN_IDS
