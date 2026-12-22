@@ -19,7 +19,7 @@ signal message(msg: Array)
 
 const PORT := 7777
 const LAN_PORT := 7778 # annonces des parties sur le réseau local
-const VERSION := 33 # protocole : les deux jeux doivent avoir le même
+const VERSION := 34 # protocole : les deux jeux doivent avoir le même
 const STEAM_APP_ID := 480
 const TIMEOUT := 15.0
 
@@ -85,9 +85,9 @@ var _outbox := [] # [heure d'envoi, données, fiable]
 
 func _ready() -> void:
 	process_mode = Node.PROCESS_MODE_ALWAYS
-	# lancé depuis une invitation Steam : il faut Steam tout de suite
-	if "+connect_lobby" in OS.get_cmdline_args():
-		init_steam()
+	# Steam est démarré par l'extension avant le premier rendu (réglage du
+	# projet steam/initialization), sinon l'overlay ne peut pas s'accrocher.
+	init_steam()
 
 
 var steam_tried := false
@@ -110,9 +110,14 @@ func _init_steam() -> void:
 	steam = Engine.get_singleton("Steam")
 	OS.set_environment("SteamAppId", str(STEAM_APP_ID))
 	OS.set_environment("SteamGameId", str(STEAM_APP_ID))
+	# client Steam absent : on n'insiste pas (évite toute attente au démarrage)
+	if steam.has_method("isSteamRunning") and not steam.isSteamRunning():
+		return
 	var ok := false
 	var r = null
-	if steam.has_method("steamInitEx"):
+	if steam.has_method("loggedOn") and steam.loggedOn():
+		r = true # déjà démarré par l'extension au lancement du jeu
+	elif steam.has_method("steamInitEx"):
 		r = steam.steamInitEx(STEAM_APP_ID)
 	elif steam.has_method("steamInit"):
 		r = steam.steamInit()
@@ -155,6 +160,39 @@ func steam_host() -> void:
 func steam_invite() -> void:
 	if steam_ok and lobby_id != 0:
 		steam.activateGameOverlayInviteDialog(lobby_id)
+
+
+## L'overlay Steam est-il disponible ? (sinon : liste d'amis dans le jeu)
+func overlay_ok() -> bool:
+	return steam_ok and steam.has_method("isOverlayEnabled") and steam.isOverlayEnabled()
+
+
+var _friends_cache := []
+var _friends_t := -100.0
+
+
+## Amis Steam en ligne : [[id, nom], ...], rafraîchi toutes les 2 s.
+func steam_friends() -> Array:
+	if not steam_ok:
+		return []
+	var now := Time.get_ticks_msec() / 1000.0
+	if now - _friends_t < 2.0:
+		return _friends_cache
+	_friends_t = now
+	var out := []
+	var n: int = steam.getFriendCount(4) # 4 = amis « immédiats »
+	for i in mini(n, 200):
+		var fid: int = steam.getFriendByIndex(i, 4)
+		if int(steam.getFriendPersonaState(fid)) != 0: # 0 = hors ligne
+			out.append([fid, str(steam.getFriendPersonaName(fid))])
+	out.sort_custom(func(a, b): return str(a[1]).nocasecmp_to(str(b[1])) < 0)
+	_friends_cache = out
+	return out
+
+
+func steam_invite_friend(fid: int) -> void:
+	if steam_ok and lobby_id != 0:
+		steam.inviteUserToLobby(lobby_id, fid)
 
 
 func steam_join(id: int) -> void:

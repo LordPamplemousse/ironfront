@@ -171,6 +171,11 @@ godot --headless --fixed-fps 60 --script res://tests/determinism_test.gd
 
 Options après `--` : `seed=`, `fam0=`, `cls0=`, `fam1=`, `cls1=` (index dans `data/mechs.json`).
 
+## Version 1.28 : invitations Steam
+
+- Steam démarre maintenant **au lancement du jeu** (avant l'affichage), ce dont l'overlay Steam a besoin pour s'accrocher.
+- **INVITER DES AMIS STEAM** ouvre aussi une **liste de tes amis Steam en ligne dans le jeu** : un clic sur un ami lui envoie l'invitation, même si l'overlay Steam ne s'ouvre pas.
+
 ## Version 1.27
 
 - **Spectre** : camouflage de 8 s au lieu de 5.

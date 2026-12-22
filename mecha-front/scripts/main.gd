@@ -11,7 +11,7 @@ const RESPAWN_TICKS := 180
 const P_COLORS := [Color(1.0, 0.6, 0.15), Color(0.3, 0.8, 1.0), Color(0.5, 1.0, 0.4), Color(1.0, 0.45, 0.85), Color(1.0, 0.92, 0.3)]
 const DIFF_NAMES := ["FACILE", "NORMALE", "DIFFICILE"]
 const DIFF_LEVEL := [0.15, 0.55, 0.95]
-const GAME_VERSION := "1.27"
+const GAME_VERSION := "1.28"
 const MENU := ["solo", "versus", "online", "diff", "volume", "music", "sfx", "sens", "full", "controls", "quit", "options", "back", "p2", "p3", "p4"]
 ## Menu principal court ; les réglages sont dans un écran OPTIONS à part.
 const MAIN_IDS := ["solo", "range", "tuto", "versus", "online", "defis", "options", "controls", "quit"]
@@ -1858,6 +1858,11 @@ func _mouse_click() -> void:
 		_make_preview()
 	elif a == "diff":
 		_change_setting("diff", 1)
+	elif a.begins_with("finv:"):
+		var fid := int(a.substr(5))
+		net.steam_invite_friend(fid)
+		friends_sent[fid] = true
+		sfx.play("ok")
 	elif a.begins_with("paint:"):
 		var pp := a.split(":")
 		var who := int(pp[1])
@@ -2254,7 +2259,9 @@ func _action(a: String, p: int) -> void:
 					else:
 						_start_match()
 			elif a == "steam_invite":
-				net.steam_invite()
+				_open_invite()
+			elif a == "friends_close":
+				friends_open = false
 			elif a in ["ar_up", "ar_down", "teams", "goal", "time"] and (not net_on or net.is_host):
 				if a == "teams":
 					teams = not teams
@@ -2349,6 +2356,9 @@ func _draw_ui() -> void:
 		"select": _draw_select(size)
 		"online": _draw_online(size)
 		_: _draw_hud(size)
+	if friends_open and mode in ["select", "online"]:
+		hits.clear() # panneau modal : seuls ses boutons répondent
+		_draw_friends(size)
 	if tuto and mode in ["intro", "fight", "ko"]:
 		_draw_tuto(size)
 	if range_mode and mode in ["intro", "fight", "ko"]:
@@ -3705,6 +3715,8 @@ var ip_focus := false
 var lan_pick := ""
 var hangar_bg: Node3D
 var hangar_size := Vector2.ZERO
+var friends_open := false
+var friends_sent := {}
 var hangar_spin := 0.0
 var hangar_discs := []
 var bind_wait := [] # [joueur, action] en attente d'une touche (joueur 10+n : manette n)
@@ -3859,7 +3871,9 @@ func _online_action(a: String) -> void:
 				net.steam_host()
 				sfx.play("ok")
 		"steam_invite":
-			net.steam_invite()
+			_open_invite()
+		"friends_close":
+			friends_open = false
 		"cancel":
 			net.close()
 			net.status = ""
@@ -3950,3 +3964,39 @@ func _draw_online(size: Vector2) -> void:
 	if net_msg != "" or net.status != "":
 		_txt(Vector2(0, y + 62), net_msg if net_msg != "" else net.status, 10, Color(1, 0.45, 0.35), HORIZONTAL_ALIGNMENT_CENTER, size.x)
 	_button(Rect2(cx - 50, size.y - 32, 100, 18), "RETOUR", "act:back")
+
+
+## Inviter des amis Steam : overlay Steam s'il est là, et toujours la liste
+## d'amis en ligne dans le jeu (l'overlay peut être désactivé ou bloqué).
+func _open_invite() -> void:
+	if net.overlay_ok():
+		net.steam_invite()
+	friends_open = true
+	sfx.play("menu")
+
+
+## Panneau « INVITER DES AMIS » : un clic sur un ami lui envoie l'invitation
+## Steam ; il la reçoit dans Steam et rejoint directement le salon.
+func _draw_friends(size: Vector2) -> void:
+	if not friends_open or net.transport != "steam" or not net.steam_ok:
+		return
+	var w := 220.0
+	var r := Rect2(size.x / 2 - w / 2, 40, w, size.y - 70)
+	ui.draw_rect(Rect2(Vector2.ZERO, size), Color(0, 0, 0, 0.55))
+	ui.draw_rect(r, Color(0.05, 0.05, 0.06, 0.97))
+	ui.draw_rect(r, MENU_ORANGE, false, 1.5)
+	_txt(Vector2(r.position.x, r.position.y + 14), "INVITER DES AMIS STEAM", 10, Color(0.95, 0.95, 0.95), HORIZONTAL_ALIGNMENT_CENTER, w)
+	var fl := net.steam_friends()
+	if fl.is_empty():
+		_txt(Vector2(r.position.x, r.position.y + 40), "Aucun ami Steam en ligne.", 7, Color(0.7, 0.7, 0.75), HORIZONTAL_ALIGNMENT_CENTER, w)
+	var rows := int((r.size.y - 50) / 14.0)
+	for i in mini(fl.size(), rows):
+		var fid: int = fl[i][0]
+		var br := Rect2(r.position.x + 8, r.position.y + 24 + i * 14.0, w - 16, 12)
+		var sent: bool = friends_sent.has(fid)
+		var over := _hit(br, "finv:%d" % fid)
+		ui.draw_rect(br, Color(1, 1, 1, 0.14) if over else Color(0.1, 0.1, 0.12))
+		_txt(Vector2(br.position.x + 4, br.position.y + 9), str(fl[i][1]), 7, Color(0.92, 0.92, 0.95))
+		_txt(Vector2(br.position.x, br.position.y + 9), "INVITE  " if sent else "INVITER >  ", 7, Color(0.5, 1, 0.4) if sent else Color(0.5, 0.8, 1), HORIZONTAL_ALIGNMENT_RIGHT, br.size.x)
+	_button(Rect2(r.position.x + w / 2 - 40, r.end.y - 18, 80, 13), "FERMER", "act:friends_close")
+
