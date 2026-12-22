@@ -1,6 +1,6 @@
 class_name Arena
 extends Node3D
-## Arène « Fonderie 7 », pensée pour exploiter les capacités des mechas :
+## Arène « Fonderie 7 », au fond d'une méga-structure, pensée pour exploiter les capacités des mechas :
 ## - au centre, le Creuset : plateforme surélevée, 4 accès ;
 ## - à l'ouest, la Forge : forêt de piliers et de caisses, combat rapproché,
 ##   sauts muraux (Blade, Brawler, Striker) ;
@@ -28,19 +28,19 @@ func _ready() -> void:
 	var env := WorldEnvironment.new()
 	var e := Environment.new()
 	e.background_mode = Environment.BG_COLOR
-	e.background_color = Color(0.16, 0.08, 0.12)
+	e.background_color = Color(0.05, 0.055, 0.07)
 	e.ambient_light_source = Environment.AMBIENT_SOURCE_DISABLED
 	env.environment = e
 	add_child(env)
 
-	_m.floor = PS1.material(Color(0.5, 0.46, 0.5), "floor", 0.0, 32.0)
-	_m.wall = PS1.material(Color(0.45, 0.38, 0.42), "concrete", 0.0, 3.0)
+	_m.floor = PS1.material(Color(0.42, 0.43, 0.46), "floor", 0.0, 32.0)
+	_m.wall = PS1.material(Color(0.36, 0.37, 0.4), "concrete", 0.0, 3.0)
 	_m.metal = PS1.material(Color(0.55, 0.52, 0.5), "panel", 0.0, 2.0)
-	_m.rust = PS1.material(Color(0.6, 0.35, 0.22), "metal", 0.0, 2.0)
+	_m.rust = PS1.material(Color(0.4, 0.34, 0.28), "metal", 0.0, 2.0)
 	_m.hazard = PS1.material(Color(1.0, 0.75, 0.1), "hazard", 0.0, 4.0)
 	_m.lamp = PS1.material(Color(1.0, 0.55, 0.25), "metal", 1.5)
 	_m.lamp2 = PS1.material(Color(0.3, 0.8, 1.0), "metal", 1.5)
-	_m.crate = PS1.material(Color(0.5, 0.42, 0.3), "panel")
+	_m.crate = PS1.material(Color(0.3, 0.32, 0.3), "panel")
 	_m.molten = PS1.material(Color(1.0, 0.45, 0.08), "metal", 2.2)
 	_m.pad = PS1.material(Color(0.4, 1.0, 0.5), "metal", 1.8)
 
@@ -163,16 +163,59 @@ func _spawn_covers() -> void:
 
 
 func _skyline() -> void:
-	# Décor lointain dans le brouillard : tours de la fonderie
-	var far := PS1.material(Color(0.3, 0.22, 0.28), "concrete", 0.0, 2.0)
-	for i in 16:
-		var a := i * TAU / 16.0
-		var r := 74.0 + (i % 3) * 8.0
-		var hh := 20.0 + (i * 7) % 15
-		var mi := PS1.part(self, "box", Vector3(8, hh, 8), Vector3(cos(a) * r, hh / 2.0 - 2.0, sin(a) * r), far)
-		mi.rotation.y = a
-		PS1.part(self, "cyl", Vector3(1.2, 10, 1.5), Vector3(cos(a) * r, hh + 3.0, sin(a) * r), far)
-		PS1.part(self, "box", Vector3(1.5, 0.6, 1.5), Vector3(cos(a) * r, hh + 8.2, sin(a) * r), _m.lamp)
+	# MÉGA-STRUCTURE : l'arène est une plateforme au fond d'une construction
+	# colossale. Colonnes géantes qui montent dans le noir, poutrelles au plafond,
+	# murs de panneaux répétés, bandes lumineuses et grue de service.
+	var far := PS1.material(Color(0.5, 0.51, 0.56), "concrete", 0.0, 2.0)
+	var steel := PS1.material(Color(0.4, 0.41, 0.45), "panel", 0.0, 4.0)
+	var dark := PS1.material(Color(0.1, 0.1, 0.12), "metal", 0.0, 2.0)
+	var strip := PS1.material(Color(1.0, 0.5, 0.15), "metal", 1.8)
+	var cold := PS1.material(Color(0.45, 0.75, 1.0), "metal", 1.6)
+	# colonnes colossales en anneau
+	for i in 12:
+		var a := i * TAU / 12.0 + 0.26
+		var r := 70.0
+		var c := Vector3(cos(a) * r, 0, sin(a) * r)
+		var col := PS1.part(self, "box", Vector3(12, 160, 12), c + Vector3(0, 60, 0), far)
+		col.rotation.y = a
+		# nervures et bandes lumineuses tous les 18 m
+		for k in 8:
+			var y := 6.0 + k * 18.0
+			var rb := PS1.part(self, "box", Vector3(13.2, 1.2, 13.2), c + Vector3(0, y, 0), dark)
+			rb.rotation.y = a
+			var ls := PS1.part(self, "box", Vector3(13.4, 0.5, 13.4), c + Vector3(0, y + 0.9, 0), strip if k % 2 == 0 else cold)
+			ls.rotation.y = a
+		# arêtes lumineuses verticales : la silhouette se lit dans le noir
+		var inward := -c.normalized()
+		var side := inward.cross(Vector3.UP)
+		for e in [-1.0, 1.0]:
+			PS1.part(self, "box", Vector3(0.4, 150, 0.4), c + inward * 6.1 + side * e * 5.0 + Vector3(0, 70, 0), cold)
+	# mur de fond : panneaux répétés derrière les colonnes
+	for i in 24:
+		var a := i * TAU / 24.0
+		var r := 92.0
+		var wp := PS1.part(self, "box", Vector3(25, 140, 3), Vector3(cos(a) * r, 50, sin(a) * r), steel)
+		wp.rotation.y = -a + PI / 2.0
+		for k in 5:
+			var sl := PS1.part(self, "box", Vector3(18, 0.5, 3.4), Vector3(cos(a) * (r - 0.3), 12.0 + k * 22.0, sin(a) * (r - 0.3)), cold if (i + k) % 3 == 0 else dark)
+			sl.rotation.y = -a + PI / 2.0
+	# poutrelles géantes du plafond, croisées au-dessus de l'arène
+	for k in 5:
+		var off := -40.0 + k * 20.0
+		PS1.part(self, "box", Vector3(170, 4, 3), Vector3(0, 62, off), dark)
+		PS1.part(self, "box", Vector3(3, 4, 170), Vector3(off, 66, 0), dark)
+		PS1.part(self, "box", Vector3(170, 0.4, 0.6), Vector3(0, 59.8, off), strip)
+	# projecteurs suspendus sous les poutrelles
+	for x in [-30, 30]:
+		for z in [-30, 30]:
+			PS1.part(self, "cyl", Vector3(0.15, 20, 0), Vector3(x, 50, z), dark)
+			PS1.part(self, "box", Vector3(3, 1.2, 3), Vector3(x, 40, z), dark)
+			PS1.part(self, "box", Vector3(2.4, 0.2, 2.4), Vector3(x, 39.3, z), strip)
+	# grue de service immobile au-dessus du Canal
+	PS1.part(self, "box", Vector3(4, 3, 110), Vector3(30, 52, 0), steel)
+	PS1.part(self, "box", Vector3(6, 4, 6), Vector3(30, 48.5, -12), dark)
+	PS1.part(self, "cyl", Vector3(0.12, 28, 0), Vector3(30, 33, -12), dark)
+	PS1.part(self, "box", Vector3(3, 2, 3), Vector3(30, 18.5, -12), PS1.material(Color(1.0, 0.75, 0.1), "hazard", 0.0, 2.0))
 
 
 func _pad(pos: Vector3, radius: float, launch: Vector3) -> void:

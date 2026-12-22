@@ -266,9 +266,10 @@ func _update_cams(delta: float) -> void:
 		var shake: Vector3 = Vector3(randf_range(-1, 1), randf_range(-1, 1), randf_range(-1, 1)) * v.shake * 0.5
 		if mode in ["title", "options", "split", "controls", "online"]:
 			var a := mode_t * 0.12
-			cam.global_position = Vector3(cos(a) * 32.0, 13.0 + sin(a * 0.7) * 3.0, sin(a) * 32.0)
-			cam.look_at(Vector3(0, 2, 0))
-			cam.fov = 70.0
+			# caméra basse qui lève les yeux vers les colonnes de la méga-structure
+			cam.global_position = Vector3(cos(a) * 38.0, 4.0 + sin(a * 0.7) * 1.5, sin(a) * 38.0)
+			cam.look_at(Vector3(-cos(a) * 30.0, 22.0, -sin(a) * 30.0))
+			cam.fov = 78.0
 			continue
 		if mode == "select":
 			_hangar_cam(cam, delta)

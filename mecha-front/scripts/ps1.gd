@@ -13,9 +13,9 @@ uniform float uv_scale = 1.0;
 uniform float emission = 0.0;
 uniform vec4 flash_color : source_color = vec4(1.0, 1.0, 1.0, 0.0);
 uniform vec2 snap_res = vec2(240.0, 135.0);
-uniform vec3 fog_color : source_color = vec3(0.16, 0.08, 0.12);
+uniform vec3 fog_color : source_color = vec3(0.05, 0.055, 0.07);
 uniform float fog_near = 18.0;
-uniform float fog_far = 75.0;
+uniform float fog_far = 130.0;
 
 varying vec3 affine_uv;
 varying vec3 light_col;
