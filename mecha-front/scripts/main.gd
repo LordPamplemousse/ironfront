@@ -11,7 +11,7 @@ const RESPAWN_TICKS := 180
 const P_COLORS := [Color(1.0, 0.6, 0.15), Color(0.3, 0.8, 1.0), Color(0.5, 1.0, 0.4), Color(1.0, 0.45, 0.85), Color(1.0, 0.92, 0.3)]
 const DIFF_NAMES := ["FACILE", "NORMALE", "DIFFICILE"]
 const DIFF_LEVEL := [0.15, 0.55, 0.95]
-const GAME_VERSION := "1.40"
+const GAME_VERSION := "1.41"
 const MENU := ["solo", "versus", "online", "diff", "volume", "music", "sfx", "sens", "full", "controls", "quit", "options", "back", "p2", "p3", "p4", "pixels"]
 ## Menu principal court ; les réglages sont dans un écran OPTIONS à part.
 const MAIN_IDS := ["solo", "range", "tuto", "versus", "online", "garage", "defis", "options", "controls", "quit"]
@@ -41,7 +41,7 @@ const MAIN_DESC := {
 }
 const VIRTUAL_H := 270.0 # l'interface est pensée en 480x270 puis agrandie (texte net)
 const SHRINK_NAMES := ["FIN", "MOYEN", "FORT"]
-var SHRINK := 2 # la 3D est rendue en basse résolution (look PS1) : 1 fin, 2 moyen, 3 fort
+var SHRINK := 1 # la 3D est rendue en basse résolution (look PS1) : 1 fin, 2 moyen, 3 fort
 
 var world: Node3D
 var arena: Arena
@@ -171,7 +171,7 @@ func _load_settings() -> void:
 		music_vol = int(c.get_value("audio", "music", 6))
 		sfx_vol = int(c.get_value("audio", "sfx", 8))
 		sens = int(c.get_value("input", "sens", 5))
-		SHRINK = clampi(int(c.get_value("video", "pixels", 2)), 1, 3)
+		SHRINK = clampi(int(c.get_value("video", "pixels_v2", 1)), 1, 3)
 		fullscreen = bool(c.get_value("video", "fullscreen", true))
 		ip_text = str(c.get_value("net", "ip", ""))
 		if int(c.get_value("input", "binds_v", 0)) == 2: # v2 : boutons de souris inclus
@@ -197,7 +197,7 @@ func _save_settings() -> void:
 	c.set_value("audio", "music", music_vol)
 	c.set_value("audio", "sfx", sfx_vol)
 	c.set_value("input", "sens", sens)
-	c.set_value("video", "pixels", SHRINK)
+	c.set_value("video", "pixels_v2", SHRINK)
 	c.set_value("video", "fullscreen", fullscreen)
 	c.set_value("net", "ip", ip_text)
 	c.set_value("input", "binds", PlayerInput.binds_to_save())
@@ -3880,10 +3880,8 @@ func _cockpit(m: Mech, e: Mech, v: Dictionary, cam: Camera3D, x0: float, w: floa
 		arm_name = "LAME SECONDAIRE"
 	_txt(Vector2(px, py), "BRAS DROIT", 6, dim)
 	_txt(Vector2(px, py + 8), arm_name, 7, hc)
-	if m.cls == "vanguard" and not m.lost.has("arm_r"):
-		_txt(Vector2(px, py + 21), "BOUCLIER", 11, hc if not m.blocking else Color(1, 1, 1))
-	elif m.lost.has("arm_r") or m.cls == "striker":
-		_txt(Vector2(px, py + 21), "TIR = ESTOC" if m.cls == "striker" else "TIR = LAME", 10, hc)
+	if m.lost.has("arm_r") or Mech.MELEE_WEAPON.has(m.cls):
+		_txt(Vector2(px, py + 21), "TIR = LAME" if m.lost.has("arm_r") else ("TIR = ESTOC" if m.cls == "striker" else "TIR = FRAPPE"), 10, hc)
 	elif m.reload_t > 0.0:
 		var rk: float = m.reload_progress()
 		var rtxt := "BROUILLE" if m.jam_t > 0.0 else ("ENRAYE" if m.reload_fb < 0.0 else "RECHARGE")
@@ -4507,7 +4505,10 @@ func _draw_garage(size: Vector2) -> void:
 	var val := Color(1, 0.8, 0.5)
 	_txt(Vector2(x + 6, yy), "ARMES", 6, dim)
 	_txt(Vector2(x + 6, yy + 9), str(d.arms), 7, val)
-	if int(d.get("mag", 0)) > 0 and float(d.get("shot_dmg", 0.0)) > 0.0:
+	if Mech.MELEE_WEAPON.has(MechData.CLASSES[garage_i]):
+		var mw: Array = Mech.MELEE_WEAPON[MechData.CLASSES[garage_i]]
+		_txt(Vector2(x + 6, yy + 18), "TIR = FRAPPE   %d DEG   ALLONGE %.1f m" % [int(mw[1]), float(mw[2])], 6, Color(0.8, 0.8, 0.85))
+	elif int(d.get("mag", 0)) > 0 and float(d.get("shot_dmg", 0.0)) > 0.0:
 		_txt(Vector2(x + 6, yy + 18), "%d DEG / TIR   CHARGEUR %d   RECHARGE %.1f s" % [int(d.shot_dmg), int(d.mag), float(d.reload)], 6, Color(0.8, 0.8, 0.85))
 	_txt(Vector2(x + 6, yy + 30), "CORPS A CORPS", 6, dim)
 	var md = d.melee_dmg
@@ -4533,6 +4534,8 @@ func _draw_garage(size: Vector2) -> void:
 		var br := Rect2(size.x * 0.5 - 70, size.y - 40, 140, 16)
 		if garage_demo.active:
 			var st := garage_demo.step_name()
+			if st == "TIR" and Mech.MELEE_WEAPON.has(MechData.CLASSES[garage_i]):
+				st = "FRAPPE"
 			_button(br, ("DEMO : " + st) if st != "" else "ARRETER LA DEMO", "act:gar_demo", MENU_ORANGE)
 		else:
 			_button(br, "VOIR LES ATTAQUES", "act:gar_demo", MENU_ORANGE)

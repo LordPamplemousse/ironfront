@@ -17,6 +17,13 @@ const COYOTE := 0.1
 const BUFFER := 0.13
 const PART_DMG := 1.5 # les pièces cassent avant que le mecha ne meure
 
+## Classes à arme de corps à corps : le TIR frappe avec l'arme à deux mains
+## (pas de projectile). [cadence, dégâts, allonge]
+const MELEE_WEAPON := {
+	"striker": [0.36, 44.0, 3.0], "ronin": [0.42, 42.0, 3.6], "vanguard": [0.55, 50.0, 3.8],
+	"brawler": [0.6, 54.0, 3.4], "titan": [0.75, 62.0, 4.2],
+}
+
 var game
 var id := "" # famille : bio, elec, therm
 var cls := "" # classe : brawler, gunner, striker (et les anciennes, pour plus tard)
@@ -1244,7 +1251,7 @@ func _physics_process(delta: float) -> void:
 		melee_buf = 0.2
 	if input.heavy_pressed:
 		heavy_buf = 0.2
-	blocking = cls == "vanguard" and input.shoot_held and can_act() and not lost.has("arm_r") and state in ["move", "slide"]
+	blocking = false # le Blade frappe avec son espadon : plus de bouclier
 
 	# Dégagement : seule une parade casse l'étourdissement d'un coup normal
 	if stun_t > 0.0 and not hard_stun and not dead and game.fighting and state_t > 0.0:
@@ -1609,8 +1616,8 @@ func _st_move(delta: float, on_floor: bool) -> void:
 		if _secondary():
 			return
 	# Lame secondaire : le bouton de tir frappe quand le bras armé est perdu
-	if (lost.has("arm_r") or cls == "striker") and input.shoot_held and shot_cd <= 0.0:
-		shot_cd = 0.36 if cls == "striker" else 0.45
+	if (lost.has("arm_r") or MELEE_WEAPON.has(cls)) and input.shoot_held and shot_cd <= 0.0:
+		shot_cd = float(MELEE_WEAPON[cls][0]) if MELEE_WEAPON.has(cls) and not lost.has("arm_r") else 0.45
 		combo = 0
 		_start_melee("stab")
 		return
@@ -1809,7 +1816,7 @@ func time_to_hit() -> float:
 func _melee_range() -> float:
 	match melee_kind:
 		"kick": return 2.6
-		"stab": return 3.0
+		"stab": return float(MELEE_WEAPON[cls][2]) if MELEE_WEAPON.has(cls) and not lost.has("arm_r") else 3.0
 	return data.melee_range + (0.8 if frenzy_t > 0.0 else 0.0)
 
 
@@ -1893,7 +1900,7 @@ func _melee_check(d: float, rng: float) -> void:
 	var finisher := combo == 2 and melee_kind == "normal"
 	match melee_kind:
 		"kick": dmg = data.melee_dmg[0] * 0.45
-		"stab": dmg = 44.0 if cls == "striker" else 40.0
+		"stab": dmg = float(MELEE_WEAPON[cls][1]) if MELEE_WEAPON.has(cls) and not lost.has("arm_r") else 40.0
 	if frenzy_t > 0.0:
 		dmg *= 1.6
 	if riposte_t > 0.0:
@@ -2454,7 +2461,7 @@ func _st_dashstrike(_delta: float) -> void:
 # ---------------------------------------------------------------- armes
 
 func _weapons() -> void:
-	if cls in ["vanguard", "striker"] or lost.has("arm_r"):
+	if MELEE_WEAPON.has(cls) or lost.has("arm_r"):
 		return
 	if not input.shoot_held or shoot_lock or shot_cd > 0.0 or reload_t > 0.0 or not is_instance_valid(target):
 		return

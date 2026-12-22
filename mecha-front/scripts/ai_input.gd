@@ -134,8 +134,8 @@ func poll(delta: float) -> void:
 			# sinon il fonce (le bouclier ralentit)
 			want_shoot = d > 6.0 and d < 22.0 and t.recoil > 0.3 and t.cls != "vanguard" and randf() < level * 0.8
 		# Bras armé perdu : la lame secondaire s'utilise de près
-		if me.lost.has("arm_r") or me.cls == "striker":
-			want_shoot = d < 4.5
+		if me.lost.has("arm_r") or Mech.MELEE_WEAPON.has(me.cls):
+			want_shoot = d < float(Mech.MELEE_WEAPON.get(me.cls, [0, 0, 3.0])[2]) + 1.5
 	move = want_move
 	shoot_held = want_shoot
 	# Canon à charge (Lancer) : une charge commencée est tenue jusqu'au tir

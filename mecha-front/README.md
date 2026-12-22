@@ -171,6 +171,12 @@ godot --headless --fixed-fps 60 --script res://tests/determinism_test.gd
 
 Options après `--` : `seed=`, `fam0=`, `cls0=`, `fam1=`, `cls1=` (index dans `data/mechs.json`).
 
+## Version 1.41
+
+- **Les nouvelles armes servent vraiment** : le Titan (épée-tronçonneuse), le Brawler (marteau-pilon), le Blade (espadon), le Ronin (nodachi) et le Striker (lance) n'ont plus d'arme à feu. Le TIR frappe avec leur arme à deux mains (dégâts et allonge propres à chaque arme : de 42 à 62 dégâts, de 3 à 4,2 m). Le Titan ne tire plus de clous, le Blade n'a plus de bouclier. Les autres classes tirent avec leur arme à feu à deux mains.
+- Noms d'armes, descriptions, HUD et hangar mis à jour.
+- **Pixels FIN par défaut** : c'est la direction artistique du jeu (réglable dans les options).
+
 ## Version 1.40
 
 - **Une grosse arme à deux mains par classe** (la main gauche vient saisir l'arme, comme le sniper du Lancer) :

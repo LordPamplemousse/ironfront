@@ -608,7 +608,7 @@
   "assault": {
    "name": "HYBRID",
    "role": "Melange melee et distance",
-   "arms": "Canon d'avant-bras + epee",
+   "arms": "Fusil a baionnette + epee",
    "hp": 1.035,
    "speed": 1.0,
    "dash_cost": 1.0,
@@ -651,7 +651,7 @@
   "vanguard": {
    "name": "BLADE",
    "role": "Epees, lames, parades",
-   "arms": "Lames jumelles + bouclier",
+   "arms": "Espadon + posture de contre",
    "hp": 1.449,
    "speed": 1.26,
    "dash_cost": 0.9,
@@ -686,8 +686,8 @@
    "frame": "bio",
    "shot_dmg": 0.0,
    "secondary_dmg": 0.0,
-   "style": "Bretteur : lames, bouclier, contres",
-   "desc": "Pas d'arme a feu : TIR = bouclier\n(bloque de face). Se regenere au calme,\nvole la vie au corps-a-corps.",
+   "style": "Bretteur : espadon a deux mains, contres",
+   "desc": "Pas d'arme a feu : TIR = coup d'espadon\n(a deux mains). Se regenere au calme,\nvole la vie au corps-a-corps.",
    "special_name": "SACRIFICE",
    "special_desc": "Sacrifie 12% de sa structure :\nfrenesie 6 s, melee +60%."
   },
@@ -730,7 +730,7 @@
   "heavy": {
    "name": "HEAVY",
    "role": "Coups devastateurs, blindage",
-   "arms": "Bras-canon + poing-masse",
+   "arms": "Canon lourd + poing-masse",
    "hp": 1.12,
    "speed": 1.0,
    "dash_cost": 1.4,
@@ -766,7 +766,7 @@
    "shot_dmg": 61.2,
    "secondary_dmg": 60.0,
    "style": "Tank : lent, enorme, chaque coup compte",
-   "desc": "Blindage maximal (-25% degats).\nCanon a obus explosifs.\nTres lourd : lent a lancer et a arreter.",
+   "desc": "Blindage maximal (-25% degats).\nCanon lourd a obus explosifs.\nTres lourd : lent a lancer et a arreter.",
    "special_name": "FORTERESSE",
    "special_desc": "6 s : -60% degats, ni sonne\nni repousse, un peu plus lent."
   },
@@ -809,7 +809,7 @@
   "artillery": {
    "name": "ARTILLERY",
    "role": "Missiles, roquettes, bombardement",
-   "arms": "Mortiers x3 + mines",
+   "arms": "Lance-roquettes + mines",
    "hp": 1.75,
    "speed": 1.1,
    "dash_cost": 1.15,
@@ -851,8 +851,8 @@
   },
   "brawler": {
    "name": "BRAWLER",
-   "role": "Corps-a-corps : poings, projections",
-   "arms": "Poings lourds + canon a pompe integre",
+   "role": "Corps-a-corps : marteau-pilon, projections",
+   "arms": "Marteau-pilon + grappin",
    "hp": 1.05,
    "speed": 0.92,
    "dash_cost": 1.1,
@@ -882,12 +882,12 @@
     "BLINDAGE": 4,
     "VITESSE": 2,
     "MELEE": 5,
-    "TIR": 1
+    "TIR": 0
    },
    "shot_dmg": 16.0,
    "secondary_dmg": 14.0,
    "frame": "therm",
-   "style": "Cogneur : corps a corps brutal, flammes",
+   "style": "Cogneur : marteau-pilon, flammes",
    "desc": "Blindage lourd (-20% degats).\nChaleur > 60% : degats +30%.\nSes coups brulent.",
    "special_name": "LANCE-FLAMMES",
    "special_desc": "Jet de 2 s a courte portee :\nenflamme, fait monter la chaleur."
@@ -895,7 +895,7 @@
   "gunner": {
    "name": "GUNNER",
    "role": "Distance : fusil et canon",
-   "arms": "Canon d'avant-bras + grenades",
+   "arms": "Fusil d'assaut lourd + grenades",
    "hp": 1.2,
    "speed": 1.0,
    "dash_cost": 1.0,
@@ -938,7 +938,7 @@
   "striker": {
    "name": "STRIKER",
    "role": "Duelliste ultra-rapide, 100 % corps a corps",
-   "arms": "Lame d'estoc + lame d'avant-bras",
+   "arms": "Lance d'estoc + dash-tranchant",
    "hp": 1.17,
    "speed": 1.15,
    "dash_cost": 0.7,
@@ -974,14 +974,14 @@
    "secondary_dmg": 88.0,
    "frame": "elec",
    "style": "Duelliste : colle a l'adversaire, ne tire jamais",
-   "desc": "Aucune arme a feu : deux lames.\nTIR = estoc rapide qui fonce.\nSes coups brouillent l'ennemi.",
+   "desc": "Aucune arme a feu : lance d'estoc.\nTIR = estoc rapide qui fonce.\nSes coups brouillent l'ennemi.",
    "special_name": "BROUILLAGE IEM",
    "special_desc": "Paralyse et brouille 2,5 s :\nni dash, ni speciale,\nni rechargement, radar HS."
   },
   "reaper": {
    "name": "REAPER",
    "role": "Faucheur",
-   "arms": "Mitrailleuse rotative + lance-chaine",
+   "arms": "Minigun + lance-chaine",
    "hp": 1.317,
    "speed": 1.0,
    "dash_cost": 1.0,
@@ -1067,7 +1067,7 @@
   "hunter": {
    "name": "HUNTER",
    "role": "Chasseur",
-   "arms": "Missiles guides + drone",
+   "arms": "Carabine a missiles + drone",
    "hp": 0.99,
    "speed": 1.0,
    "dash_cost": 1.0,
@@ -1110,7 +1110,7 @@
   "tesla": {
    "name": "SCATTER",
    "role": "Nettoyeur",
-   "arms": "Fusil a pompe auto + harpons",
+   "arms": "Fusil a pompe a tambour + harpons",
    "hp": 1.0,
    "speed": 1.0,
    "dash_cost": 1.0,
@@ -1196,7 +1196,7 @@
   "warden": {
    "name": "WARDEN",
    "role": "Gardien",
-   "arms": "Obusier incendiaire + reparation",
+   "arms": "Lance-grenades incendiaire + reparation",
    "hp": 1.4,
    "speed": 1.0,
    "dash_cost": 1.0,
@@ -1239,7 +1239,7 @@
   "ronin": {
    "name": "RONIN",
    "role": "Assassin",
-   "arms": "Lames de jet + pas de l'ombre",
+   "arms": "Nodachi + pas de l'ombre",
    "hp": 1.092,
    "speed": 1.0,
    "dash_cost": 1.0,
@@ -1269,20 +1269,20 @@
     "BLINDAGE": 2,
     "VITESSE": 5,
     "MELEE": 5,
-    "TIR": 2
+    "TIR": 0
    },
    "shot_dmg": 13.8,
    "secondary_dmg": 85.0,
    "frame": "ronin",
-   "style": "Assassin : lames de jet, surgit dans le dos",
-   "desc": "Assassin : lames de jet, surgit dans le dos",
+   "style": "Assassin : nodachi, surgit dans le dos",
+   "desc": "Assassin : nodachi a deux mains,\nsurgit dans le dos",
    "special_name": "IAI",
    "special_desc": "Coupe instantanee devant soi : enorme degats et etourdit."
   },
   "titan": {
    "name": "TITAN",
    "role": "Colosse",
-   "arms": "Cloueuse lourde + saut ecrasant",
+   "arms": "Epee-tronconneuse + saut ecrasant",
    "hp": 1.21,
    "speed": 0.8,
    "dash_cost": 1.0,
@@ -1312,20 +1312,20 @@
     "BLINDAGE": 5,
     "VITESSE": 1,
     "MELEE": 5,
-    "TIR": 3
+    "TIR": 0
    },
    "shot_dmg": 15.0,
    "secondary_dmg": 70.0,
    "frame": "titan",
    "style": "Colosse : enorme, saute et ecrase",
-   "desc": "Colosse : enorme, saute et ecrase",
+   "desc": "Colosse : epee-tronconneuse geante,\nsaute et ecrase",
    "special_name": "SEISME",
    "special_desc": "Trois ondes de choc partent du sol."
   },
   "spectre": {
    "name": "SPECTRE",
    "role": "Infiltrateur",
-   "arms": "Fusil a rafale + fumigene",
+   "arms": "Fusil silencieux a rafale + fumigene",
    "hp": 0.95,
    "speed": 1.0,
    "dash_cost": 1.0,
