@@ -171,6 +171,12 @@ godot --headless --fixed-fps 60 --script res://tests/determinism_test.gd
 
 Options après `--` : `seed=`, `fam0=`, `cls0=`, `fam1=`, `cls1=` (index dans `data/mechs.json`).
 
+## Version 1.19 : jeu en ligne avec un gros ping
+
+- **Ping élevé (VPN type Radmin)** : le délai d'entrée s'adapte jusqu'à 45 images (750 ms) au lieu de 9. À 800 ms de ping, la partie tournait au ralenti (16 % de la vitesse) ; elle tourne maintenant à vitesse normale, au prix d'environ 0,45 s de retard sur les commandes.
+- À 3 ou 4 joueurs, le délai tient compte du joueur le plus loin (et du passage par l'hôte).
+- Connexion plus tolérante : 15 s de silence avant « CONNEXION PERDUE » (au lieu de 6), 20 s pour joindre l'hôte, et les gels de chargement ne comptent plus.
+
 ## Version 1.18 : parade lisible
 
 - **Alerte de coup** : quand un ennemi tout proche arme un coup, un losange rouge « ! » apparaît au-dessus du réticule ; il devient blanc au moment de parer.

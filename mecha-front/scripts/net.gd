@@ -19,9 +19,9 @@ signal message(msg: Array)
 
 const PORT := 7777
 const LAN_PORT := 7778 # annonces des parties sur le réseau local
-const VERSION := 24 # protocole : les deux jeux doivent avoir le même
+const VERSION := 25 # protocole : les deux jeux doivent avoir le même
 const STEAM_APP_ID := 480
-const TIMEOUT := 6.0
+const TIMEOUT := 15.0
 
 var transport := "" # "", "enet", "steam"
 var is_host := false
@@ -33,6 +33,7 @@ var _peer_idx := {} # hôte ENet : identifiant de pair -> index du joueur
 var status := "" # texte affiché dans le menu
 var link_ok := false # liaison établie (bonjour échangé)
 var rtt := 0.0 # aller-retour en secondes
+var _rtts := {} # hôte : aller-retour lissé de chaque invité
 var _since_rx := 0.0
 var _ping_t := 0.0
 
@@ -215,6 +216,15 @@ static func machine_name() -> String:
 	return "PC"
 
 
+## Tolère jusqu'à 60 s de silence côté ENet (VPN lents type Radmin).
+func _slow_link(pid: int) -> void:
+	if _enet == null:
+		return
+	var p := _enet.get_peer(pid)
+	if p:
+		p.set_timeout(64, 20000, 60000)
+
+
 func _on_peer_left(_id: int) -> void:
 	_lost("UN JOUEUR EST PARTI")
 
@@ -331,6 +341,7 @@ func _process(delta: float) -> void:
 			if _enet.get_connection_status() == MultiplayerPeer.CONNECTION_CONNECTED and not link_ok:
 				# client : la liaison ENet est montée, on se présente
 				if not is_host and _ping_t <= 0.0:
+					_slow_link(1)
 					_send(["hello", VERSION], true)
 					_ping_t = 0.5
 		"steam":
@@ -344,15 +355,15 @@ func _process(delta: float) -> void:
 						_receive(pk.get("data", PackedByteArray()), 0)
 	_ping_t -= delta
 	if link_ok:
-		_since_rx += delta
+		_since_rx += minf(delta, 0.1)
 		if _ping_t <= 0.0:
 			_ping_t = 0.5
 			_send(["ping", Time.get_ticks_msec(), me])
 		if _since_rx > TIMEOUT:
 			_lost("CONNEXION PERDUE")
 	elif not is_host and transport == "enet":
-		_since_rx += delta
-		if _since_rx > 10.0:
+		_since_rx += minf(delta, 0.1)
+		if _since_rx > 20.0:
 			_lost("AUCUNE REPONSE DE L'HOTE")
 
 
@@ -380,6 +391,7 @@ func _receive(data: PackedByteArray, pid := 0) -> String:
 				_send_raw(var_to_bytes(["bye", "PARTIE PLEINE OU EN COURS"]), true, pid)
 				return kind
 			_peer_idx[pid] = n_players
+			_slow_link(pid)
 			_welcome(n_players, pid)
 		"welcome":
 			if int(msg[1]) != VERSION:
@@ -403,7 +415,12 @@ func _receive(data: PackedByteArray, pid := 0) -> String:
 			if int(msg[2]) != me:
 				return kind
 			var r := (Time.get_ticks_msec() - int(msg[1])) / 1000.0
-			rtt = r if rtt <= 0.0 else lerpf(rtt, r, 0.3)
+			var prev: float = _rtts.get(pid, 0.0)
+			_rtts[pid] = r if prev <= 0.0 else lerpf(prev, r, 0.3)
+			# le délai doit couvrir le joueur le plus loin
+			rtt = 0.0
+			for k in _rtts:
+				rtt = maxf(rtt, float(_rtts[k]))
 		"bye":
 			_lost(str(msg[1]) if msg.size() > 1 else "L'ADVERSAIRE EST PARTI")
 		"in":
@@ -459,6 +476,7 @@ func close() -> void:
 	transport = ""
 	link_ok = false
 	rtt = 0.0
+	_rtts.clear()
 	_ping_t = 0.0
 	_since_rx = 0.0
 
@@ -468,8 +486,10 @@ func close() -> void:
 ## Délai d'entrée conseillé d'après le ping (images à 60/s).
 func suggested_delay() -> int:
 	if rtt <= 0.0:
-		return 5 # ping pas encore mesuré : délai prudent
-	return clampi(int(ceil(rtt * 0.5 * 60.0)) + 2, 3, 9)
+		return 6 # ping pas encore mesuré : délai prudent
+	# à 3 ou 4, les commandes des invités passent par l'hôte : deux trajets
+	var one_way := rtt * (1.0 if n_players > 2 else 0.5)
+	return clampi(int(ceil(one_way * 60.0)) + 3, 3, 45)
 
 
 func begin_match(id: int, d: int, local: PlayerInput) -> void:
@@ -518,7 +538,7 @@ func _send_inputs(latest: int) -> void:
 	for j in n_players:
 		if j != me:
 			lowest = mini(lowest, int(their_acks[j][me]))
-	var first := maxi(lowest + 1, latest - 40)
+	var first := maxi(lowest + 1, latest - maxi(40, delay + 20))
 	first = maxi(first, delay)
 	if first > latest:
 		first = latest
