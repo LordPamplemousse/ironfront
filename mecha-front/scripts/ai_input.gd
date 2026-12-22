@@ -102,6 +102,8 @@ func poll(delta: float) -> void:
 					special_pressed = d < 14.0 and randf() < 0.5
 				"reaper":
 					special_pressed = d < 9.0 and randf() < 0.5
+				"spectre":
+					special_pressed = d < 20.0 and randf() < 0.5
 				"lancer", "warden":
 					special_pressed = d > 8.0 and d < 40.0 and randf() < 0.5
 				"hunter":
@@ -122,6 +124,9 @@ func poll(delta: float) -> void:
 			want_shoot = d < 4.0
 	move = want_move
 	shoot_held = want_shoot
+	# Canon à charge (Lancer) : une charge commencée est tenue jusqu'au tir
+	if me.cls == "lancer" and me.wcharge > 0.0:
+		shoot_held = true
 	if me.guarding:
 		move = Vector2(strafe * 0.3, -0.5)
 
@@ -160,6 +165,7 @@ func poll(delta: float) -> void:
 			"dashstrike": secondary_pressed = d < 9.0 and me.en > 40.0 and me.aim_on_target() and randf() < 0.6 * level + 0.1
 			"ram": secondary_pressed = d > 3.0 and d < 11.0 and me.en > 40.0 and me.aim_on_target() and randf() < 0.5 * level + 0.1
 			"mine": secondary_pressed = d < 9.0 and randf() < 0.6
+			"smoke": secondary_pressed = d < 8.0 and randf() < 0.5 * level + 0.1
 			"chain": secondary_pressed = d > 7.0 and d < 26.0 and randf() < 0.5 * level + 0.2
 			"blink": secondary_pressed = d < 8.0 and me.en > 40.0 and randf() < 0.4 * level + 0.1
 			"drone": secondary_pressed = d < 30.0 and randf() < 0.5

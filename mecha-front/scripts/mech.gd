@@ -65,6 +65,10 @@ var overheat := 0.0
 var jam_t := 0.0 # brouillage subi
 var frenzy_t := 0.0 # bio : sacrifice
 var berserk_t := 0.0 # Reaper : berserk
+var cloak_t := 0.0 # Spectre : camouflage
+var blind_t := 0.0 # visée brouillée (fumigène, camouflage adverse)
+var burst_left := 0 # Spectre : rafale en cours
+var burst_t := 0.0
 var spin := 0.0 # Reaper : montée en régime de la mitrailleuse
 var wcharge := 0.0 # Lancer : charge du canon
 var orb_at := Vector3.ZERO # Lancer : frappe orbitale
@@ -215,6 +219,9 @@ func reset_round(pos: Vector3, face: Vector3) -> void:
 	frenzy_t = 0.0
 	berserk_t = 0.0
 	liftoff_t = 0.0
+	cloak_t = 0.0
+	blind_t = 0.0
+	burst_left = 0
 	spin = 0.0
 	wcharge = 0.0
 	orb_t = -1.0
@@ -274,7 +281,7 @@ func legless() -> bool:
 
 
 func radar_down() -> bool:
-	return lost.has("head") or jam_t > 0.0
+	return lost.has("head") or jam_t > 0.0 or blind_t > 0.0
 
 
 func power_mult() -> float:
@@ -289,6 +296,8 @@ func power_mult() -> float:
 		m *= 1.35
 	if berserk_t > 0.0:
 		m *= 1.4
+	if cloak_t > 0.0:
+		m *= 1.5
 	return m
 
 
@@ -763,6 +772,8 @@ func take_hit(dmg: float, knock: Vector3, stun: float, from: Mech, at := Vector3
 		stun = 0.0
 	dmg *= 1.0 - armor()
 	hp -= dmg
+	if from and from.cloak_t > 0.0:
+		from.cloak_t = 0.0 # frapper fait tomber le camouflage
 	since_hit = 0.0
 	flash = 1.0
 	# À-coup du châssis : plus le coup est gros, plus le mecha encaisse
@@ -1143,6 +1154,8 @@ func _timers(delta: float) -> void:
 	jam_t = maxf(0.0, jam_t - delta)
 	frenzy_t = maxf(0.0, frenzy_t - delta)
 	berserk_t = maxf(0.0, berserk_t - delta)
+	cloak_t = maxf(0.0, cloak_t - delta)
+	blind_t = maxf(0.0, blind_t - delta)
 	wall_t = maxf(0.0, wall_t - delta)
 	if not input.shoot_held:
 		spin = maxf(0.0, spin - delta * 1.5)
@@ -1793,6 +1806,15 @@ func grabbed(by: Mech) -> void:
 ## Grappin (Brawler), grenade (Gunner), dash-tranchant (Striker).
 func _secondary() -> bool:
 	match data.secondary:
+		"smoke":
+			# fumigène : nuage épais, la visée des ennemis dedans part dans les choux
+			var sc := global_position + Vector3.UP * 1.0
+			for k in 4:
+				game.fx.burst(sc, Color(0.45, 0.45, 0.48), 14, 5.0, 1.4, 2.5, false)
+			game.fx.ring(sc, 7.0, Color(0.6, 0.6, 0.65), 0.4)
+			game.sfx.play("dash", sc, 0.0)
+			for m: Mech in _foes_near(9.0):
+				m.blind_t = maxf(m.blind_t, 3.0)
 		"chain":
 			var mzc := muzzle()
 			_spawn("chain", mzc, (aim_point() - mzc).normalized() * 85.0, data.secondary_dmg)
@@ -2050,6 +2072,12 @@ func _weapons() -> void:
 			game.world.add_child(dr)
 			dr.setup(game, self, mz)
 			game.sfx.play("hook", mz)
+		"spectre":
+			# fusil à rafale : trois balles d'affilée
+			_spawn("slug", mz, (dir + _spread(0.008)).normalized() * 130.0, data.shot_dmg)
+			burst_left = 2
+			burst_t = 0.07
+			game.sfx.play("gun30", mz, -2.0)
 		"reaper":
 			# mitrailleuse rotative : monte en régime, la dispersion grandit
 			spin = minf(1.0, spin + 0.12)
@@ -2086,7 +2114,9 @@ func _weapons() -> void:
 				if target.take_hit(data.shot_dmg * power_mult(), to.normalized() * 2.0, 0.08, self, tc, to.normalized()):
 					apply_effect(target, 0.4)
 			else:
-				game.fx.arc(mz, mz + dir * 6.0, data.glow)
+				# hors de portée : l'arc part quand même dans la visée, bien visible
+				game.fx.arc(mz, mz + dir * 15.0, data.glow)
+				game.fx.arc(mz, mz + dir * 15.0, Color(1, 1, 1))
 			game.sfx.play("zap", mz, 2.0)
 		"breacher":
 			for i in 5:
@@ -2094,7 +2124,7 @@ func _weapons() -> void:
 			game.sfx.play("gun70", mz, 2.0)
 			game.sfx.play("gun_sg", mz, 0.0)
 		"warden":
-			_spawn("plasma", mz, (dir + _spread(0.01)).normalized() * 45.0, data.shot_dmg)
+			_spawn("plasma", mz, (dir + _spread(0.01)).normalized() * 62.0, data.shot_dmg)
 			game.sfx.play("emp", mz, -4.0)
 		"ronin":
 			for i in 3:
@@ -2109,7 +2139,7 @@ func _weapons() -> void:
 		"artillery":
 			var top := global_position + Vector3.UP * 3.2 - facing() * 0.4
 			for i in 3:
-				var t0 := 1.15 + Vector2(aim.x - top.x, aim.z - top.z).length() * 0.018 + i * 0.12
+				var t0 := 0.85 + Vector2(aim.x - top.x, aim.z - top.z).length() * 0.018 + i * 0.12
 				# anticipation : l'obus tombe là où la cible va être
 				var lead := Vector3(target.velocity.x, 0, target.velocity.z) * t0 * 0.7 if is_instance_valid(target) else Vector3.ZERO
 				var goal := aim + lead + Vector3(game.rng.randf_range(-2.0, 2.0), 0, game.rng.randf_range(-2.0, 2.0))
@@ -2117,7 +2147,7 @@ func _weapons() -> void:
 				var flat := goal - top
 				var dy := flat.y
 				flat.y = 0
-				var t := 1.15 + flat.length() * 0.018 + i * 0.12
+				var t := 0.85 + flat.length() * 0.016 + i * 0.1
 				var v := flat / t
 				v.y = (dy + 0.5 * 30.0 * t * t) / t
 				_spawn("mortar", top + Vector3(game.rng.randf_range(-0.3, 0.3), 0, 0), v, data.shot_dmg)
@@ -2174,6 +2204,21 @@ func _foes_near(r: float) -> Array:
 
 ## Capacités des 8 nouvelles classes qui durent dans le temps.
 func _new_abilities(delta: float) -> void:
+	# Spectre : fin de rafale
+	if burst_left > 0:
+		burst_t -= delta
+		if burst_t <= 0.0:
+			burst_t = 0.07
+			burst_left -= 1
+			var bmz := muzzle()
+			_spawn("slug", bmz, ((aim_point() - bmz).normalized() + _spread(0.012)).normalized() * 130.0, data.shot_dmg)
+			game.sfx.play("gun30", bmz, -4.0)
+			game.fx.flash(bmz, Color(1, 0.85, 0.5), 0.6)
+	# Spectre camouflé : les ennemis le perdent
+	if cloak_t > 0.0:
+		for m: Mech in game.mechs:
+			if m != self and not m.dead and m.target == self:
+				m.blind_t = maxf(m.blind_t, 0.2)
 	# Lancer : frappe orbitale
 	if orb_t >= 0.0:
 		orb_t -= delta
@@ -2243,6 +2288,10 @@ func _spawn(kind: String, pos: Vector3, v: Vector3, dmg: float) -> void:
 func _special() -> void:
 	special_cd = data.special_cd
 	match id:
+		"spectre":
+			cloak_t = 5.0
+			game.fx.burst(hurt_center(), data.glow, 18, 5.0, 0.25, 0.4)
+			game.sfx.play("emp", global_position, -4.0)
 		"reaper":
 			berserk_t = 6.0
 			game.fx.burst(global_position + Vector3.UP * 1.6, data.glow, 24, 8.0, 0.3, 0.5)
@@ -2422,6 +2471,8 @@ func _process(delta: float) -> void:
 		return
 	if game and not dead:
 		_leak(delta)
+	# camouflage : silhouette qui scintille à peine
+	model.visible = cloak_t <= 0.0 or (Engine.get_process_frames() % 9 == 0)
 	var h := Vector3(velocity.x, 0, velocity.z)
 	var local := h.rotated(Vector3.UP, -yaw)
 	var spd := h.length()

@@ -362,6 +362,11 @@ static func _ac_kit(m: Mech, mt: Dictionary, leg_w: float, sh_x: float) -> void:
 			# bande de munitions vers la mitrailleuse
 			for k in 5:
 				PS1.part(m.torso, "box", Vector3(0.12, 0.08, 0.2), Vector3(0.4 + k * 0.12, 0.6 - k * 0.05, -0.3), mt.steel)
+		"spectre":
+			# capteurs de camouflage sur les épaules et le dos
+			for x in [-0.4, 0.4]:
+				PS1.part(m.reactor, "box", Vector3(0.12, 0.7, 0.4), Vector3(x, 0.6, -0.15), mt.dark)
+				PS1.part(m.reactor, "box", Vector3(0.13, 0.5, 0.06), Vector3(x, 0.6, 0.06), mt.glow)
 		"lancer":
 			PS1.part(m.reactor, "box", Vector3(0.08, 1.2, 0.08), Vector3(-0.35, 1.1, -0.1), mt.steel, Vector3(-10, 0, 0))
 		"titan":
@@ -487,6 +492,13 @@ static func _gun_arm(m: Mech, a: Node3D, mt: Dictionary) -> void:
 	m.muzzle_len = 1.3
 	# Les armes font partie du bras (avant-bras-canon), jamais tenues en main.
 	match m.cls:
+		"spectre":
+			# fusil à rafale fin, silencieux et viseur
+			PS1.part(a, "box", Vector3(0.3, 0.8, 0.34), Vector3(0, -1.05, 0), mt.dark)
+			PS1.part(a, "box", Vector3(0.16, 0.9, 0.16), Vector3(0, -1.85, 0.03), mt.c2)
+			PS1.part(a, "box", Vector3(0.1, 0.18, 0.1), Vector3(0, -1.1, 0.24), mt.glow)
+			m.muzzle_len = 2.3
+			return
 		"reaper":
 			# mitrailleuse rotative : barillet de six canons
 			PS1.part(a, "box", Vector3(0.45, 0.7, 0.45), Vector3(0, -1.05, 0), mt.dark)

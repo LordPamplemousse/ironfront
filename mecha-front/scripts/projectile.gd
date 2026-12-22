@@ -165,7 +165,7 @@ func setup(g, from: Mech, k: String, pos: Vector3, v: Vector3, dmg: float) -> vo
 			grav = 30.0
 			life = 4.0
 			radius = 0.5
-			splash = 3.6
+			splash = 4.4
 			knock = 10.0
 			stun = 0.3
 			PS1.part(self, "sphere", Vector3(0.3, 0.6, 0), Vector3.ZERO, PS1.material(Color(0.3, 0.28, 0.3), "metal"))
@@ -204,7 +204,7 @@ func _physics_process(delta: float) -> void:
 	if kind == "missile" and is_instance_valid(target) and not target.dead and life < 2.45:
 		# guidage : vire vers la cible à vitesse de rotation limitée
 		var want := (target.hurt_center() - global_position).normalized() * vel.length()
-		vel = vel.lerp(want, clampf(delta * 2.6, 0.0, 1.0)).normalized() * vel.length()
+		vel = vel.lerp(want, clampf(delta * 4.0, 0.0, 1.0)).normalized() * vel.length()
 		_orient()
 	var from := global_position
 	var to := from + vel * delta
