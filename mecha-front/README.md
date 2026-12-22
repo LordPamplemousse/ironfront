@@ -171,6 +171,10 @@ godot --headless --fixed-fps 60 --script res://tests/determinism_test.gd
 
 Options après `--` : `seed=`, `fam0=`, `cls0=`, `fam1=`, `cls1=` (index dans `data/mechs.json`).
 
+## Version 1.11
+
+- **Choix de la commande par joueur** dans le hangar (écran scindé ou solo) : clic sur « J1 : CLAVIER + SOURIS > » pour passer à CLAVIER DROIT, MANETTE 1, MANETTE 2… Le joueur 1 peut donc jouer à la manette. Si la commande choisie est déjà prise, les deux joueurs l'échangent. Sans choix, l'attribution automatique d'avant reste.
+
 ## Version 1.10
 
 - **Plus d'animation de marche** : les mechas flottent. Jambes groupées et légèrement fléchies qui traînent vers l'arrière avec la vitesse, châssis à un demi-mètre du sol avec un lent balancement.

@@ -11,7 +11,7 @@ const RESPAWN_TICKS := 180
 const P_COLORS := [Color(1.0, 0.6, 0.15), Color(0.3, 0.8, 1.0), Color(0.5, 1.0, 0.4), Color(1.0, 0.45, 0.85)]
 const DIFF_NAMES := ["FACILE", "NORMALE", "DIFFICILE"]
 const DIFF_LEVEL := [0.15, 0.55, 0.95]
-const GAME_VERSION := "1.10"
+const GAME_VERSION := "1.11"
 const MENU := ["solo", "versus", "online", "diff", "volume", "music", "sfx", "sens", "full", "controls", "quit", "options", "back", "p2", "p3", "p4"]
 ## Menu principal court ; les réglages sont dans un écran OPTIONS à part.
 const MAIN_IDS := ["solo", "range", "tuto", "versus", "online", "defis", "options", "controls", "quit"]
@@ -114,6 +114,9 @@ var fullscreen := true
 var k := 1.0
 var hits := [] # [Rect2, String action]
 var mouse_v := Vector2(-100, -100)
+# Commande choisie par joueur dans le hangar : -1 = auto, 0 = clavier + souris,
+# 1 = clavier droit, 2 + k = manette k + 1
+var dev_sel := [-1, -1, -1, -1]
 var pad_used := false # la manette sert : le curseur de la souris est masqué
 var pad_ptr_t := 0.0 # pointeur à la manette (stick droit) visible quelques secondes
 var ui_size := Vector2(400, 225)
@@ -1354,11 +1357,13 @@ func _start_match(seed := -1) -> void:
 	in1.mouse = true
 	var pmap := _pad_map()
 	in1.pad = pmap[0]
+	_apply_dev(in1, 0)
 	var in2: PlayerInput
 	if versus:
 		in2 = PlayerInput.new()
 		in2.scheme = 1
 		in2.pad = pmap[1]
+		_apply_dev(in2, 1)
 	else:
 		in2 = AIInput.new()
 		(in2 as AIInput).level = DIFF_LEVEL[difficulty]
@@ -1399,6 +1404,7 @@ func _start_match(seed := -1) -> void:
 				hum.append(ip)
 			for p in nf:
 				hum[p].pad = pmap[p]
+				_apply_dev(hum[p], p)
 			inputs = hum
 		else:
 			inputs.append(in2)
@@ -1750,6 +1756,8 @@ func _mouse_click() -> void:
 		_change_setting(MENU[mi], -1 if a.begins_with("menuL:") else 1)
 	elif a.begins_with("act:"):
 		_action(a.substr(4), 0)
+	elif a.begins_with("dev:"):
+		_cycle_dev(int(a.substr(4)))
 	elif a.begins_with("aipick:"):
 		var ap := a.split(":")
 		var slot := int(ap[1])
@@ -1843,6 +1851,12 @@ func _pad_map() -> Array:
 	var out := []
 	for p in nh:
 		out.append(-1)
+	if _dev_chosen():
+		for p in nh:
+			var d: int = dev_sel[p]
+			if d >= 2 and d - 2 < pads.size():
+				out[p] = pads[d - 2]
+		return out
 	if pads.size() >= nh:
 		for p in nh:
 			out[p] = pads[p]
@@ -1850,6 +1864,66 @@ func _pad_map() -> Array:
 		for i in pads.size():
 			out[nh - pads.size() + i] = pads[i]
 	return out
+
+
+func _dev_chosen() -> bool:
+	for d in dev_sel:
+		if d != -1:
+			return true
+	return false
+
+
+## Commande effective du joueur p : 0 clavier + souris, 1 clavier droit,
+## 2 + k manette k + 1, -1 rien.
+func _eff_dev(p: int) -> int:
+	var pads := Input.get_connected_joypads()
+	if _dev_chosen():
+		var d: int = dev_sel[p]
+		return d if d < 2 or d - 2 < pads.size() else -1
+	var pm := _pad_map()
+	var dev: int = pm[p] if p < pm.size() else -1
+	if dev >= 0:
+		return 2 + pads.find(dev)
+	return 0 if p == 0 else (1 if p == 1 else -1)
+
+
+func _dev_name(d: int) -> String:
+	match d:
+		0: return "CLAVIER + SOURIS"
+		1: return "CLAVIER DROIT"
+		-1: return "AUCUNE"
+	return "MANETTE %d" % (d - 1)
+
+
+## Clic sur la commande du joueur p : option suivante ; un autre joueur qui
+## l'avait prend l'ancienne commande de p (échange).
+func _cycle_dev(p: int) -> void:
+	var nh := fighters() if versus else 1
+	var cur := []
+	for q in 4:
+		cur.append(_eff_dev(q) if q < nh else -1)
+	var opts := [0, 1]
+	for k in Input.get_connected_joypads().size():
+		opts.append(2 + k)
+	var old: int = cur[p]
+	var nxt: int = opts[(opts.find(old) + 1) % opts.size()]
+	for q in nh:
+		if q != p and cur[q] == nxt:
+			cur[q] = old
+	cur[p] = nxt
+	dev_sel = cur
+	sfx.play("menu")
+
+
+## Applique au joueur p la commande choisie dans le hangar.
+func _apply_dev(ip: PlayerInput, p: int) -> void:
+	if not _dev_chosen():
+		return
+	var pads := Input.get_connected_joypads()
+	var d: int = dev_sel[p]
+	ip.scheme = 0 if d == 0 else (1 if d == 1 else -1)
+	ip.mouse = d == 0
+	ip.pad = pads[d - 2] if d >= 2 and d - 2 < pads.size() else -1
 
 
 func _pad_player(device: int) -> int:
@@ -2689,17 +2763,16 @@ func _draw_select_multi(size: Vector2) -> void:
 		var cn: String = MechData.CLASSES[ci_sel]
 		var d: Dictionary = MechData.make(MechData.frame_of(cn), cn)
 		var label := "J%d" % (p + 1) if human else "IA %d (%s)" % [p, DIFF_NAMES[difficulty]]
-		if versus:
-			# affiche quelle manette pilote ce joueur (ou qu'il en manque une)
-			var pm := _pad_map()
-			var dev: int = pm[p] if p < pm.size() else -1
-			if dev >= 0:
-				label += "  MANETTE %d" % (Input.get_connected_joypads().find(dev) + 1)
-			elif p >= 2:
-				label += " : MANETTE ?"
-			else:
-				label += "  CLAVIER"
-		if human:
+		if human and not net_on and not tuto:
+			# commande de ce joueur : clic pour choisir clavier, clavier droit ou une manette
+			var dv := _eff_dev(p)
+			var dr := Rect2(fr.position.x, 31, minf(fr.size.x, 120), 10)
+			var over := _hit(dr, "dev:%d" % p)
+			ui.draw_rect(dr, Color(1, 1, 1, 0.15) if over else Color(0.03, 0.03, 0.04, 0.9))
+			ui.draw_rect(dr, col, false, 1.0)
+			var dn := _dev_name(dv) if dv != -1 or p < 2 else "MANETTE ?"
+			_txt(Vector2(dr.position.x + 3, dr.position.y + 7.5), "%s : %s  >" % [label, dn], 6.5 if dr.size.x < 110 else 7, col if dv != -1 else Color(1, 0.35, 0.25))
+		elif human:
 			_txt(Vector2(fr.position.x, 39), label, 7, col)
 		else:
 			_diff_button(Rect2(fr.position.x, 31, minf(fr.size.x, 96), 10), col, "IA %d" % p)
