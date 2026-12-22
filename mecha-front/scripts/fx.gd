@@ -439,3 +439,98 @@ func _process(delta: float) -> void:
 		elif p[4] < -0.01:
 			# flamme : grossit puis s'éteint
 			mi.scale = Vector3.ONE * -p[4] * sin(PI * (1.0 - p[2] / p[3]))
+
+
+# ---------------------------------------------------------------------------
+# Effets des capacités spéciales (purement visuels)
+
+## Colonne de lumière verticale qui s'amincit en disparaissant.
+func column(pos: Vector3, height: float, width: float, col: Color, t := 0.45) -> void:
+	var mi := MeshInstance3D.new()
+	mi.mesh = _box
+	var m := PS1.fx_material(col)
+	mi.material_override = m
+	add_child(mi)
+	mi.global_position = pos + Vector3.UP * height * 0.5
+	mi.scale = Vector3(width, height, width)
+	var tw := create_tween()
+	tw.set_parallel(true)
+	tw.tween_property(mi, "scale", Vector3(0.02, height * 1.15, 0.02), t).set_ease(Tween.EASE_IN).set_trans(Tween.TRANS_CUBIC)
+	tw.tween_method(func(a): m.set_shader_parameter("albedo", Color(col, a)), 1.0, 0.0, t)
+	tw.chain().tween_callback(mi.queue_free)
+
+
+## Disque plat qui balaie le sol.
+func shockwave(pos: Vector3, radius: float, col: Color, t := 0.4) -> void:
+	var mi := MeshInstance3D.new()
+	var cm := CylinderMesh.new()
+	cm.top_radius = 1.0
+	cm.bottom_radius = 1.0
+	cm.height = 0.06
+	cm.radial_segments = 14
+	cm.rings = 1
+	mi.mesh = cm
+	var m := PS1.fx_material(col)
+	mi.material_override = m
+	add_child(mi)
+	mi.global_position = pos
+	mi.scale = Vector3(0.3, 1.0, 0.3)
+	var tw := create_tween()
+	tw.set_parallel(true)
+	tw.tween_property(mi, "scale", Vector3(radius, 1.0, radius), t).set_ease(Tween.EASE_OUT).set_trans(Tween.TRANS_EXPO)
+	tw.tween_method(func(a): m.set_shader_parameter("albedo", Color(col, a)), 0.55, 0.0, t)
+	tw.chain().tween_callback(mi.queue_free)
+
+
+## Particules qui montent en spirale autour d'un point.
+func spiral(pos: Vector3, col: Color, n: int, radius: float, rise: float, life: float) -> void:
+	for i in n:
+		var a := TAU * float(i) / float(n)
+		var off := Vector3(cos(a), 0.0, sin(a))
+		var tang := Vector3(-off.z, 0.0, off.x)
+		stream(pos + off * radius + Vector3.UP * (float(i % 4) * 0.4), tang * radius * 3.5 + off * 0.8 + Vector3.UP * rise, col, 0.18, life)
+
+
+## Croissant de lame : éventail de traits devant le mecha.
+func slash_arc(center: Vector3, fwd: Vector3, radius: float, col: Color) -> void:
+	var f := Vector3(fwd.x, 0.0, fwd.z).normalized()
+	for i in 11:
+		var a := lerpf(-1.1, 1.1, float(i) / 10.0)
+		var d := f.rotated(Vector3.UP, a)
+		var tang := d.rotated(Vector3.UP, -PI * 0.5)
+		var w := 1.0 - absf(a) / 1.3
+		streak(center + d * radius * 0.75, tang, radius * 0.32, col, 0.28, 0.08 + 0.22 * w)
+		streak(center + d * radius * 0.6, tang, radius * 0.25, Color(1, 1, 1), 0.18, 0.05 + 0.08 * w)
+
+
+## Signature commune au déclenchement d'une capacité.
+func cast(pos: Vector3, col: Color, power := 1.0) -> void:
+	column(pos, 10.0 * power, 1.1 * power, col, 0.5)
+	column(pos, 12.0 * power, 0.35 * power, Color(1, 1, 0.95), 0.3)
+	shockwave(pos + Vector3.UP * 0.1, 5.5 * power, col, 0.45)
+	ring(pos + Vector3.UP * 0.25, 6.5 * power, Color(1, 1, 1), 0.3)
+	ring(pos + Vector3.UP * 1.4, 4.0 * power, col, 0.4)
+	spiral(pos + Vector3.UP * 0.4, col, 18, 1.8 * power, 7.0, 0.65)
+
+
+## Dôme de rings empilés (bouclier, forteresse).
+func dome(pos: Vector3, radius: float, col: Color, t := 0.5) -> void:
+	for i in 4:
+		var h := float(i) / 4.0
+		ring(pos + Vector3.UP * (0.3 + h * radius * 0.85), radius * cos(h * PI * 0.45), col, t + i * 0.06)
+
+
+## Petite aura au pied du mecha tant qu'une capacité est active.
+func aura(pos: Vector3, col: Color) -> void:
+	ring(pos + Vector3.UP * 0.15, 2.6, col, 0.35)
+	for i in 2:
+		var a := randf() * TAU
+		stream(pos + Vector3(cos(a), 0.3 + randf() * 1.5, sin(a)) * 1.3, Vector3(0, 4.0 + randf() * 2.0, 0), col, 0.14, 0.5)
+
+
+## Arcs électriques qui partent dans toutes les directions.
+func arc_burst(c: Vector3, radius: float, col: Color, n := 6) -> void:
+	for i in n:
+		var a := TAU * float(i) / float(n) + randf() * 0.5
+		var tip := c + Vector3(cos(a) * radius, randf_range(-0.8, 1.2), sin(a) * radius)
+		arc(c, tip, col)

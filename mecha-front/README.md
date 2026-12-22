@@ -171,6 +171,12 @@ godot --headless --fixed-fps 60 --script res://tests/determinism_test.gd
 
 Options après `--` : `seed=`, `fam0=`, `cls0=`, `fam1=`, `cls1=` (index dans `data/mechs.json`).
 
+## Version 1.35
+
+- **PV qui ne baissaient pas** : le Blade et le Ronin se régénéraient de 30 PV par seconde et volaient 30 % des dégâts au corps à corps, ce qui annulait presque tous les coups. Régénération ramenée à 8 PV/s, seulement après 5 s sans être touché, et vol de vie à 8 %.
+- **Effets des capacités refaits** : colonne de lumière, onde au sol, anneaux et spirale de particules au déclenchement, avec une touche propre à chaque classe. Faisceau de visée venu du ciel pour les frappes à distance (Lancer, Warden, Artillery), croissant de lame pour l'iaï du Ronin, arcs électriques, dôme de la Forteresse, onde géante du Titan.
+- **Aura** au pied du mecha tant qu'un bonus est actif (Berserk, Sacrifice, Surcharge, Tempête, Forteresse, lance-flammes). Rien pour le Spectre camouflé.
+
 ## Version 1.34
 
 - **Corps à corps sans limite** : le combo enchaîne 1, 2, 3, 1, 2, 3… tant que tu frappes. **Seule une parade l'arrête** : elle reste possible même sonné, le dash ne libère plus. Le 3e coup ne projette plus la cible au loin.

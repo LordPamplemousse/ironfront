@@ -1436,7 +1436,7 @@ func _timers(delta: float) -> void:
 		hp = 1.0 # les dégâts sur la durée ne tuent pas
 	match id:
 		"bio":
-			if since_hit > 3.0 and hp < max_hp:
+			if since_hit > 5.0 and hp < max_hp:
 				hp = minf(max_hp, hp + data.regen * delta)
 
 
@@ -2918,6 +2918,82 @@ func _special() -> void:
 			game.sfx.play("launch", top, 1.0)
 			game.sfx.play("gun70", top, -6.0)
 			game.fx.burst(top, Color(0.6, 0.6, 0.6), 10, 4.0, 0.4, 0.6, false)
+	_special_fx()
+
+
+## Effets visuels du déclenchement (n'agit pas sur la simulation).
+func _special_fx() -> void:
+	if game == null or game.fx == null:
+		return
+	var g := global_position
+	var col: Color = data.glow
+	var fx = game.fx
+	match id:
+		"spectre":
+			# brouillage optique : anneaux de balayage qui montent, puis plus rien
+			for i in 5:
+				fx.ring(g + Vector3.UP * (0.3 + i * 0.8), 2.4, Color(col, 0.8), 0.25 + i * 0.05)
+			fx.shockwave(g + Vector3.UP * 0.1, 4.0, col, 0.3)
+		"reaper", "bio":
+			var red := Color(1, 0.15, 0.08)
+			fx.cast(g, red, 1.1)
+			fx.spiral(g + Vector3.UP * 0.4, Color(1, 0.55, 0.3), 12, 1.2, 5.0, 0.7)
+		"lancer":
+			fx.cast(g, col, 0.7)
+			fx.column(orb_at, 40.0, 0.5, Color(1, 0.25, 0.15), 1.4)
+			fx.shockwave(orb_at + Vector3.UP * 0.1, 4.5, Color(1, 0.25, 0.15), 1.2)
+		"warden":
+			fx.cast(g, col, 0.7)
+			fx.column(plasma_at, 36.0, 0.6, col, 0.8)
+			fx.shockwave(plasma_at + Vector3.UP * 0.1, 5.0, col, 0.7)
+		"siege":
+			fx.cast(g, Color(1, 0.35, 0.1), 0.8)
+			fx.column(barrage_at, 36.0, 0.7, Color(1, 0.2, 0.1), 1.0)
+		"ronin":
+			fx.slash_arc(hurt_center(), facing(), 8.0, col)
+			fx.shockwave(g + Vector3.UP * 0.1, 7.5, col, 0.25)
+		"titan":
+			fx.cast(g, col, 1.2)
+			fx.shockwave(g + Vector3.UP * 0.1, 11.0, Color(1, 0.75, 0.4), 0.6)
+		"breacher":
+			fx.shockwave(g + Vector3.UP * 0.1, 9.0, col, 0.5)
+			fx.column(g, 12.0, 2.0, Color(1, 0.8, 0.5), 0.35)
+		"elec", "tesla":
+			fx.cast(g, col, 1.0)
+			fx.arc_burst(g + Vector3.UP * 1.4, 7.0, col, 8)
+			fx.arc_burst(g + Vector3.UP * 1.4, 5.0, Color(1, 1, 1), 4)
+		"therm":
+			fx.cast(g, Color(1, 0.5, 0.1), 0.9)
+			fx.spiral(g + Vector3.UP * 0.4, Color(1, 0.85, 0.3), 16, 1.4, 6.0, 0.7)
+		"tank":
+			fx.cast(g, col, 1.0)
+			fx.dome(g, 4.2, Color(1, 0.9, 0.45), 0.6)
+		_:
+			fx.cast(g, col, 1.0)
+
+
+## Aura discrète tant qu'une capacité de buff est active.
+var _aura_t := 0.0
+
+
+func _aura_fx(delta: float) -> void:
+	if dead or cloak_t > 0.0 or game == null or game.fx == null:
+		return
+	var col := Color.BLACK
+	if berserk_t > 0.0 or frenzy_t > 0.0:
+		col = Color(1, 0.15, 0.08)
+	elif overdrive_t > 0.0 or storm_t > 0.0:
+		col = data.glow
+	elif fortress_t > 0.0:
+		col = Color(1, 0.9, 0.45)
+	elif flame_t > 0.0:
+		col = Color(1, 0.5, 0.1)
+	else:
+		return
+	_aura_t -= delta
+	if _aura_t <= 0.0:
+		_aura_t = 0.22
+		game.fx.aura(global_position, col)
 
 
 func _flame(delta: float) -> void:
@@ -3021,6 +3097,7 @@ func _process(delta: float) -> void:
 		_leak(delta)
 	_overheat_visual(delta)
 	_parry_visual()
+	_aura_fx(delta)
 	# camouflage : silhouette qui scintille à peine
 	var cl := cloak_t > 0.0 and not dead
 	if cl != model.has_meta("cloaked"):
