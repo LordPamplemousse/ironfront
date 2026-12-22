@@ -31,7 +31,7 @@ Tout est généré par le code : modèles, textures, arène et bruitages. Il n'y
 - Chaque mecha vise l'ennemi le plus proche (ou celui qu'il a verrouillé). Les tirs et les explosions touchent tout le monde.
 - En ligne : toujours 1 contre 1 pour l'instant.
 
-**Parade** : maintenez-la pour la garder levée (elle vide l'énergie). La recharge démarre quand vous lâchez ou après un coup paré. Un coup lourd ne se pare qu'au bon moment.
+**Parade** : maintenez-la pour la garder levée (elle fait chauffer le mecha). La recharge démarre quand vous lâchez ou après un coup paré. Un coup lourd ne se pare qu'au bon moment.
 
 ## Direction artistique (version 0.7)
 
@@ -82,7 +82,7 @@ Les moignons fuient (étincelles, feu ou huile noire). Au K.O., le mecha explose
 
 ## Mouvements et combat
 
-- **Une seule jauge d'énergie (EN)** : dash, propulseurs, parade et spéciale la consomment. Elle se recharge vite au sol, lentement en l'air. La vider bloque toute dépense, donc toute esquive, pendant un peu plus d'une seconde.
+- **Une seule jauge de chaleur** : dash, propulseurs, parade et spéciale font chauffer. Elle refroidit vite au sol, lentement en l'air. À 100, la surchauffe bloque dash, propulseurs, parade et spéciale pendant 1,6 s.
 - **Dash** : invulnérable un court instant. Sauter pendant un dash donne un dash-saut avec élan.
 - **Propulseurs** : maintenir saut en l'air, après le double saut.
 - **Double saut** et **saut mural**, jusqu'à 2 rebonds par saut, contre les murs et les piliers.
@@ -170,6 +170,13 @@ godot --headless --fixed-fps 60 --script res://tests/determinism_test.gd
 ```
 
 Options après `--` : `seed=`, `fam0=`, `cls0=`, `fam1=`, `cls1=` (index dans `data/mechs.json`).
+
+## Version 1.2
+
+- **Fin de la jauge d'énergie : place à la chaleur.** Dash, propulseurs, parade, spéciale et armes 2 chauffent le mecha. La barre CHALEUR (en bas à gauche) se remplit et refroidit vite au sol. À 100, **surchauffe** (1,6 s) : plus de dash, propulseurs, parade ni spéciale, mecha ralenti ; le réacteur dorsal sort du dos, rouge incandescent, et fume. On peut toujours tirer et frapper.
+- **Rechargement actif** : pendant le rechargement, appuyez sur RECHARGER (T / croix haut) quand le curseur est dans la zone claire : rechargement instantané et chargeur **+25 % de dégâts**. Raté : la culasse s'enraye (+0,7 s).
+- **Bras à ramasser** : un bras arraché tombe au sol 10 s (lueur jaune). Son propriétaire le **remonte** en passant dessus (40 % de résistance). Un adversaire le **ramasse** et le **lance** avec ARME 2.
+- **Exécution** : face à un mecha sans jambes, un coup lourd à moins de 4,5 m déclenche une exécution (caméra cinématique, deux coups, puis le torse explose).
 
 ## Version 1.1
 

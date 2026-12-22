@@ -862,7 +862,7 @@
    "shot_cd": 1.0,
    "reload": 2.2,
    "recoil": 13.0,
-   "heat": 14.0,
+   "heat": 8.0,
    "melee_dmg": [
     36.0,
     36.0,
@@ -1404,7 +1404,7 @@
   ]
  },
  "energy": {
-  "_doc": "Jauge d'energie unique (EN) : dash, propulseurs, parade, special.",
+  "_doc": "Jauge de chaleur unique : dash, propulseurs, parade, speciale chauffent ; a 100 = surchauffe (1,6 s).",
   "max": 100.0,
   "regen_ground": 45.0,
   "regen_air": 15.0,

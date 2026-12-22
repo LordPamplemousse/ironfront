@@ -153,6 +153,18 @@ func setup(g, from: Mech, k: String, pos: Vector3, v: Vector3, dmg: float) -> vo
 			stun = 0.25
 			PS1.part(self, "box", Vector3(0.3, 0.3, 0.6), Vector3.ZERO, fx_mat)
 			effect = 0.5
+		"scrap":
+			# bras arraché lancé : lourd, tournoie
+			grav = 14.0
+			life = 2.0
+			radius = 0.6
+			splash = 1.8
+			knock = 14.0
+			stun = 0.55
+			var gm := PS1.material(Color(0.4, 0.38, 0.36), "metal")
+			PS1.part(self, "box", Vector3(0.45, 1.4, 0.45), Vector3.ZERO, gm)
+			PS1.part(self, "box", Vector3(0.6, 0.5, 0.6), Vector3(0, 0.6, 0), gm)
+			effect = 0.0
 		"chain":
 			life = 0.45
 			radius = 0.55

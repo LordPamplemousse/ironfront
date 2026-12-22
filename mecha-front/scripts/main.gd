@@ -6,7 +6,7 @@ const WINS_NEEDED := 2
 const P_COLORS := [Color(1.0, 0.6, 0.15), Color(0.3, 0.8, 1.0), Color(0.5, 1.0, 0.4), Color(1.0, 0.45, 0.85)]
 const DIFF_NAMES := ["FACILE", "NORMALE", "DIFFICILE"]
 const DIFF_LEVEL := [0.15, 0.55, 0.95]
-const GAME_VERSION := "1.1"
+const GAME_VERSION := "1.2"
 const MENU := ["solo", "versus", "online", "diff", "volume", "music", "sfx", "sens", "full", "controls", "quit", "options", "back", "p2", "p3", "p4"]
 ## Menu principal court ; les réglages sont dans un écran OPTIONS à part.
 const MAIN_IDS := ["solo", "versus", "online", "options", "controls", "quit"]
@@ -326,6 +326,19 @@ func _update_cams(delta: float) -> void:
 			want_fov += 6.0
 		v.speed = hv
 		cam.fov = lerpf(cam.fov, want_fov, clampf(10.0 * delta, 0.0, 1.0)) + kick * 1.5
+		# Exécution : caméra cinématique basse, de côté, sur les deux mechas
+		for e: Mech in mechs:
+			if e.state == "execute" and is_instance_valid(e.exec_target) and (e == m or e.exec_target == m):
+				var t2: Mech = e.exec_target
+				var mid := (e.global_position + t2.global_position) * 0.5
+				var ax := t2.global_position - e.global_position
+				ax.y = 0
+				ax = ax.normalized()
+				var sd := ax.cross(Vector3.UP).rotated(Vector3.UP, e.state_t * 0.35)
+				cam.global_position = mid + sd * 6.5 + Vector3.UP * 1.6 - ax * 1.5 + shake
+				cam.look_at(mid + Vector3.UP * 1.8, Vector3.UP)
+				cam.fov = 58.0
+				break
 
 
 # ================================================================ services pour les mechas
@@ -348,7 +361,20 @@ func part_event(m: Mech, part: String) -> void:
 			mine = "PLUS DE JAMBES !\nMODE TOURELLE : DEGATS +30%"
 			theirs = "ENNEMI IMMOBILISE\n...MAIS TOUJOURS DANGEREUX"
 		"overheat":
-			mine = "SURCHAUFFE !"
+			events[i] = ["SURCHAUFFE !", 1.2]
+			return
+		"reattach":
+			events[i] = ["BRAS REMONTE", 1.4]
+			return
+		"execute":
+			events[i] = ["EXECUTION", 1.6]
+			var ti := mechs.find(m.exec_target)
+			if ti >= 0:
+				events[ti] = ["EXECUTE", 1.6]
+			return
+		"pickup":
+			events[i] = ["BRAS ENNEMI RAMASSE\nARME 2 : LE LANCER", 2.0]
+			return
 		"guard_break":
 			events[i] = ["GARDE BRISEE !", 1.4]
 			events[1 - i] = ["GARDE ENNEMIE BRISEE !", 1.4]
@@ -2069,29 +2095,26 @@ func _cockpit(m: Mech, e: Mech, v: Dictionary, cam: Camera3D, x0: float, w: floa
 	_txt(Vector2(lx + 54, 25), "%s %s" % [who, m.data.name], 7, hc)
 	for kk in WINS_NEEDED:
 		ui.draw_rect(Rect2(lx + 54 + kk * 8, 28, 6, 4), hc if wins[i] > kk else Color(hc.r, hc.g, hc.b, 0.2))
-	# --- énergie : barre horizontale segmentée en bas à gauche
-	var emax: float = MechData.ENERGY.max
+	# --- chaleur : barre horizontale segmentée en bas à gauche (se remplit en chauffant)
 	var bw := minf(w * 0.3, 130.0)
 	var gx := x0 + 14.0
 	var gy := H - 22.0
-	var ec := hc
-	if m.en_lock > 0.0:
-		ec = red if blink else Color(0.4, 0.08, 0.05)
-	elif m.en < m.dash_cost():
-		ec = Color(1, 0.35, 0.2)
-	_txt(Vector2(gx, gy - 4), "EN VIDE" if m.en_lock > 0.0 else "ENERGIE", 7, ec)
+	var hot: float = clampf(m.heat / 100.0, 0.0, 1.0)
+	var ec := Color(1.0, lerpf(0.85, 0.25, hot), lerpf(0.4, 0.05, hot))
+	if m.overheat > 0.0:
+		ec = red if blink else Color(0.5, 0.1, 0.05)
+	_txt(Vector2(gx, gy - 4), "SURCHAUFFE" if m.overheat > 0.0 else "CHALEUR", 7, ec)
 	ui.draw_rect(Rect2(gx - 1, gy - 1, bw + 2, 8), Color(0, 0, 0, 0.5))
 	ui.draw_rect(Rect2(gx - 1, gy - 1, bw + 2, 8), dim, false, 1.0)
 	var segs := 20
-	var fill := clampf(m.en / emax, 0.0, 1.0) * segs
+	var fill := hot * segs
 	for si in segs:
 		if si >= fill:
 			break
 		ui.draw_rect(Rect2(gx + 1 + si * bw / segs, gy + 1, bw / segs - 1.5, 4), ec)
-	var dx := gx + bw * m.dash_cost() / emax
-	ui.draw_line(Vector2(dx, gy - 3), Vector2(dx, gy + 8), Color(1, 1, 1, 0.8), 1.0)
-	if m.id == "therm":
-		ui.draw_rect(Rect2(gx, gy + 9, bw * m.heat / 100.0, 2), Color(1, 0.3, 0.05) if m.heat >= 60.0 else Color(1, 0.7, 0.2))
+	# repère : au-delà, un dash fait surchauffer
+	var dx := gx + bw * (1.0 - m.dash_cost() / 100.0)
+	ui.draw_line(Vector2(dx, gy - 3), Vector2(dx, gy + 8), Color(1, 1, 1, 0.6), 1.0)
 	var pc := hc if m.parry_cd <= 0.0 else dim
 	if m.state == "parry":
 		pc = Color(1, 1, 0.5)
@@ -2145,17 +2168,30 @@ func _cockpit(m: Mech, e: Mech, v: Dictionary, cam: Camera3D, x0: float, w: floa
 	elif m.lost.has("arm_r"):
 		_txt(Vector2(px, py + 21), "TIR = LAME", 10, hc)
 	elif m.reload_t > 0.0:
-		var rk: float = 1.0 - m.reload_t / m.data.reload
-		_txt(Vector2(px, py + 21), "BROUILLE" if m.jam_t > 0.0 else "RECHARGE", 10, red if blink else hc)
-		_bar(Rect2(px, py + 24, cw2, 2), rk, rk, hc)
+		var rk: float = m.reload_progress()
+		var rtxt := "BROUILLE" if m.jam_t > 0.0 else ("ENRAYE" if m.reload_fb < 0.0 else "RECHARGE")
+		_txt(Vector2(px, py + 21), rtxt, 10, red if blink or m.reload_fb < 0.0 else hc)
+		# barre de rechargement actif : la zone claire = appuyer sur RECHARGER
+		var rb := Rect2(px, py + 25, cw2, 5)
+		ui.draw_rect(rb, Color(0, 0, 0, 0.6))
+		if not m.reload_tried:
+			ui.draw_rect(Rect2(rb.position.x + rb.size.x * Mech.RELOAD_WIN.x, rb.position.y, rb.size.x * (Mech.RELOAD_WIN.y - Mech.RELOAD_WIN.x), rb.size.y), Color(1, 1, 1, 0.55))
+		ui.draw_rect(Rect2(rb.position.x, rb.position.y + 1, rb.size.x * rk, rb.size.y - 2), hc)
+		ui.draw_rect(Rect2(rb.position.x + rb.size.x * rk - 1, rb.position.y - 2, 2, rb.size.y + 4), Color(1, 1, 1))
 	else:
-		_txt(Vector2(px, py + 22), "%d" % m.ammo, 15, hc)
+		_txt(Vector2(px, py + 22), "%d" % m.ammo, 15, Color(1, 0.9, 0.4) if m.hot_mag else hc)
+		if m.reload_fb > 0.0 or m.hot_mag:
+			_txt(Vector2(px, py + 31), "PARFAIT  +25%", 6, Color(1, 0.9, 0.4))
 		_txt(Vector2(px + 20, py + 22), "/ %d" % m.data.mag, 8, dim)
 		for kk in m.data.mag:
 			ui.draw_rect(Rect2(px + 44 + (kk % 8) * 6, py + 13 + (kk / 8) * 5, 4, 3), hc if kk < m.ammo else Color(hc.r, hc.g, hc.b, 0.18))
 	py += 36.0
 	# 2) arme 2
-	if str(m.data.get("secondary_name", "")) != "":
+	if m.held_part != "":
+		_txt(Vector2(px, py), "ARME 2", 6, dim)
+		_txt(Vector2(px, py + 8), "LANCER LE BRAS", 7, Color(1, 0.9, 0.4) if blink else hc)
+		ui.draw_rect(Rect2(px, py + 11, cw2, 1), Color(hc.r, hc.g, hc.b, 0.2))
+	elif str(m.data.get("secondary_name", "")) != "":
 		var s2_ready: bool = m.sec_cd <= 0.0 and m.jam_t <= 0.0
 		_txt(Vector2(px, py), "ARME 2", 6, dim)
 		_txt(Vector2(px, py + 8), str(m.data.secondary_name), 7, Color(1, 1, 1) if s2_ready else dim)

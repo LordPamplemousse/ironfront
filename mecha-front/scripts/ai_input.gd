@@ -13,6 +13,7 @@ var jump_t := 1.0
 var dodge_cd := 0.0
 var want_move := Vector2.ZERO
 var want_shoot := false
+var rl_plan := -1.0
 var aim_err := Vector3.ZERO
 var parry_cd := 0.0
 var heavy_hold := 0.0 # durée de maintien du coup lourd (charge)
@@ -46,6 +47,19 @@ func poll(delta: float) -> void:
 	# Recharge à l'abri de la distance quand le chargeur est presque vide
 	if me.reload_t <= 0.0 and me.ammo <= 1 and me.ammo < me.data.mag and d > 16.0:
 		reload_pressed = true
+	# rechargement actif : l'IA tente sa chance quand la barre est dans la zone
+	elif me.reload_t > 0.0 and not me.reload_tried:
+		# une seule décision par rechargement : réussir, rater ou ne pas tenter
+		if rl_plan < 0.0:
+			rl_plan = randf()
+		var rp: float = me.reload_progress()
+		var mid := (Mech.RELOAD_WIN.x + Mech.RELOAD_WIN.y) * 0.5
+		if rl_plan < 0.3 * level and absf(rp - mid) < 0.03:
+			reload_pressed = true
+		elif rl_plan > 0.85 and rp > 0.25 and rp < 0.3:
+			reload_pressed = true
+	if me.reload_t <= 0.0:
+		rl_plan = -1.0
 	# Visée : l'IA vise le corps de l'ennemi, avec une erreur qui dépend du niveau
 	aim_err = aim_err.lerp(Vector3(randf_range(-1, 1), randf_range(-0.6, 0.8), randf_range(-1, 1)) * lerpf(2.2, 0.5, level), delta * 3.0)
 	aim_at = t.hurt_center() + t.velocity * lerpf(0.0, 0.08, level) + aim_err
@@ -156,6 +170,13 @@ func poll(delta: float) -> void:
 	# Plongeon-écrasement depuis les airs
 	if not me.is_on_floor() and d < 6.0 and me.global_position.y > t.global_position.y + 3.0 and randf() < 0.1:
 		heavy_pressed = true
+	# Bras ennemi ramassé : on le lui renvoie
+	if me.held_part != "" and d < 26.0 and me.aim_on_target() and randf() < 0.3:
+		secondary_pressed = true
+	# Ennemi sans jambes à portée : exécution
+	if t.legless() and not t.dead and d < 4.0 and not busy and randf() < 0.5 * level + 0.2:
+		heavy_pressed = true
+		melee_pressed = false
 	# Arme secondaire
 	if sec_t <= 0.0 and me.sec_cd <= 0.0 and not busy:
 		sec_t = randf_range(0.3, 1.0)

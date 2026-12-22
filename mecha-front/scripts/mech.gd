@@ -42,9 +42,13 @@ var stun_t := 0.0
 var poison := 0.0
 var burn := 0.0
 # Jauge d'énergie unique (EN) : dash, propulseurs, parade, spéciale
-var en := 100.0
+## Surchauffe : chaque action de mobilité chauffe le mecha. À 100 il surchauffe :
+## plus de dash, propulseurs, parade ni spéciale le temps de refroidir.
+## (en = marge restante avant surchauffe, gardée pour l'IA et le réseau)
+var en: float:
+	get:
+		return 100.0 - heat
 var en_delay := 0.0
-var en_lock := 0.0
 var dash_lock := 0.0
 var dash_dir := Vector3.ZERO
 var air_jumps := 1
@@ -60,6 +64,12 @@ var melee_kind := "normal" # normal, kick, stab
 var since_hit := 99.0
 var ammo := 3
 var reload_t := 0.0
+## Rechargement actif : appuyer sur RECHARGER pendant la zone claire de la barre
+const RELOAD_WIN := Vector2(0.42, 0.6)
+var reload_tried := false
+var held_part := "" # bras ennemi ramassé, à lancer avec ARME 2
+var hot_mag := false # chargeur « parfait » : +25 % de dégâts
+var reload_fb := 0.0 # retour visuel (1 = réussi, -1 = raté)
 var heat := 0.0 # thermique
 var overheat := 0.0
 var jam_t := 0.0 # brouillage subi
@@ -150,6 +160,9 @@ var hips: Node3D
 var torso: Node3D
 var chest: Node3D
 var reactor: Node3D
+var reactor_home := Vector3.INF # position de repos du réacteur (visuel de surchauffe)
+var reactor_out := 0.0
+var reactor_core: Node3D
 var head: Node3D
 var leg_l: Node3D
 var leg_r: Node3D
@@ -189,7 +202,6 @@ func setup(g, fam: String, klass: String, idx: int) -> void:
 	player_index = idx
 	max_hp = data.hp
 	hp = max_hp
-	en = MechData.ENERGY.max
 	_rebuild_model()
 	shadow = PS1.part(self, "cyl", Vector3(1.0, 0.02, 0), Vector3(0, 0.05, 0), PS1.material(Color(0.02, 0.01, 0.03), "concrete"))
 	shadow.top_level = true
@@ -207,14 +219,17 @@ func reset_round(pos: Vector3, face: Vector3) -> void:
 	invuln = 0.0
 	poison = 0.0
 	burn = 0.0
-	en = MechData.ENERGY.max
 	dash_lock = 0.0
 	ammo = data.mag
 	reload_t = 0.0
+	reload_tried = false
+	hot_mag = false
+	reload_fb = 0.0
+	held_part = ""
+	exec_target = null
 	heat = 0.0
 	overheat = 0.0
 	en_delay = 0.0
-	en_lock = 0.0
 	jam_t = 0.0
 	frenzy_t = 0.0
 	berserk_t = 0.0
@@ -310,6 +325,8 @@ func speed_mult() -> float:
 		m *= 1.2
 	if fortress_t > 0.0:
 		m *= 0.6
+	if overheat > 0.0:
+		m *= 0.75
 	if blocking:
 		m *= 0.5
 	if flame_t > 0.0:
@@ -321,27 +338,26 @@ func armor() -> float:
 	return data.armor - (0.35 if lost.has("torso") else 0.0)
 
 
-## Dépense d'énergie. Possible tant que la jauge n'est pas vide ; la vider
-## bloque toute dépense (donc toute esquive) pendant un moment.
+## Chauffe : l'action est toujours possible, sauf en surchauffe.
+## Atteindre 100 déclenche la surchauffe.
 func spend(cost: float) -> bool:
-	if en_lock > 0.0 or en <= 0.0:
+	if overheat > 0.0:
 		if game:
 			game.sfx.play("clack", global_position, -6.0)
 		return false
-	en -= cost
+	_add_heat(cost)
 	en_delay = MechData.ENERGY.regen_delay
-	if en <= 0.0:
-		en = 0.0
-		en_lock = MechData.ENERGY.empty_lock
-		if game:
-			game.sfx.play("overheat", global_position, -4.0)
 	return true
 
 
+## Refroidissement : plus rapide au sol, presque nul juste après un effort.
 func _regen_en(delta: float) -> void:
 	var E: Dictionary = MechData.ENERGY
-	if en_lock > 0.0:
-		en_lock -= delta
+	if overheat > 0.0:
+		overheat -= delta
+		heat = maxf(0.0, heat - 30.0 * delta)
+		if game and game.rng.randf() < 0.6:
+			game.fx.burst(global_position + Vector3(game.rng.randf_range(-0.6, 0.6), 2.6, game.rng.randf_range(-0.6, 0.6)), Color(0.75, 0.75, 0.78), 1, 3.0, 0.5, 0.8, false)
 		return
 	if en_delay > 0.0:
 		en_delay -= delta
@@ -349,7 +365,7 @@ func _regen_en(delta: float) -> void:
 	var r: float = (E.regen_ground if is_on_floor() else E.regen_air) * data.en_regen
 	if lost.has("reactor"):
 		r *= E.reactor_lost_mult
-	en = minf(E.max, en + r * delta)
+	heat = maxf(0.0, heat - r * delta)
 
 
 func dash_cost() -> float:
@@ -357,7 +373,7 @@ func dash_cost() -> float:
 
 
 func can_dash() -> bool:
-	return dash_lock <= 0.0 and en_lock <= 0.0 and en > 0.0
+	return dash_lock <= 0.0 and overheat <= 0.0
 
 
 # ---------------------------------------------------------------- utilitaires
@@ -680,8 +696,8 @@ func perfect_parry(from: Mech, at: Vector3) -> void:
 	parried = true
 	riposte_t = 1.6
 	invuln = maxf(invuln, 0.2)
-	en = minf(MechData.ENERGY.max, en + 25.0)
-	en_lock = 0.0
+	heat = maxf(0.0, heat - 25.0)
+	overheat = 0.0
 	# coup paré : la parade se referme et sa recharge démarre
 	parry_cd = MechData.COMBAT.parry_release_cd
 	if state == "parry":
@@ -907,6 +923,27 @@ func _break(part: String, knock: Vector3) -> void:
 				_die(knock + Vector3.UP * 6.0)
 
 
+## Le propriétaire remonte son bras ramassé au sol (à 40 % de résistance).
+func reattach(part: String, node: Node3D) -> void:
+	var stump: Node3D = get(part)
+	if stump == null or not is_instance_valid(stump) or stump.get_parent() == null:
+		node.queue_free()
+		return
+	stump.get_parent().add_child(node)
+	node.transform = stump.transform
+	stumps.erase(stump)
+	stump.queue_free()
+	set(part, node)
+	lost.erase(part)
+	part_hp[part] = max_hp * MechData.PARTS[part][0] * 0.4
+	if part == "arm_l":
+		arm_blade = false
+	game.fx.burst(node.global_position, Color(1, 0.9, 0.5), 16, 6.0, 0.2, 0.35)
+	game.sfx.play("reload", global_position, 4.0)
+	game.sfx.play("clack", global_position, 2.0)
+	game.part_event(self, "reattach")
+
+
 func _stump_of(part: String) -> Node3D:
 	var n = get(part)
 	return n if n is Node3D else null
@@ -926,6 +963,20 @@ func _detach(part: String, node_name: String, knock: Vector3) -> void:
 	stumps.append(stump)
 	_stump_guts(stump, part)
 	var gt := node.global_transform
+	if part in ["arm_l", "arm_r"]:
+		# le bras tombe au sol et reste récupérable quelques secondes
+		node.get_parent().remove_child(node)
+		var pk := PartPickup.new()
+		game.world.add_child(pk)
+		var sd := Vector3(game.rng.randf_range(-1, 1), 0, game.rng.randf_range(-1, 1)).normalized()
+		var v0: Vector3 = velocity * 0.3 + knock * 0.4 + sd * game.rng.randf_range(3, 6) + Vector3.UP * game.rng.randf_range(8, 11)
+		pk.setup(game, self, part, node, gt.origin, v0)
+		set(node_name, stump)
+		game.fx.burst(gt.origin, _leak_color(), 20, 9.0, 0.3, 0.6, true)
+		game.fx.burst(gt.origin, Color(1, 0.9, 0.5), 8, 12.0, 0.15, 0.3)
+		game.sfx.play("hit_big", gt.origin)
+		game.shake_at(gt.origin, 0.6)
+		return
 	var rb := RigidBody3D.new()
 	rb.add_to_group("debris")
 	rb.collision_layer = 4
@@ -1085,6 +1136,7 @@ func _physics_process(delta: float) -> void:
 			"throw": _st_throw(delta, on_floor)
 			"dashstrike": _st_dashstrike(delta)
 			"ram": _st_ram(delta)
+			"execute": _st_execute(delta)
 			"dead":
 				_apply_gravity(delta)
 				_friction(delta, 4.0 if on_floor else 0.5)
@@ -1178,11 +1230,33 @@ func _timers(delta: float) -> void:
 	if input.reload_pressed and reload_t <= 0.0 and ammo < data.mag and not lost.has("arm_r"):
 		ammo = 0
 		reload_t = data.reload
+		reload_tried = false
+		hot_mag = false
 		game.sfx.play("clack", global_position)
+	elif input.reload_pressed and reload_t > 0.0 and not reload_tried and jam_t <= 0.0:
+		reload_tried = true
+		if reload_progress() >= RELOAD_WIN.x and reload_progress() <= RELOAD_WIN.y:
+			# rechargement parfait : instantané et chargeur renforcé
+			reload_t = 0.0
+			ammo = data.mag
+			hot_mag = true
+			reload_fb = 1.0
+			game.sfx.play("reload", global_position, 4.0)
+			game.sfx.play("guard", global_position, -2.0)
+			game.fx.burst(muzzle(), Color(1, 0.9, 0.5), 10, 5.0, 0.18, 0.25)
+		else:
+			# raté : la culasse s'enraye
+			reload_t += 0.7
+			reload_fb = -1.0
+			game.sfx.play("clack", global_position, 2.0)
+			game.sfx.play("stagger", global_position, -8.0)
+	reload_fb = move_toward(reload_fb, 0.0, delta * 1.5)
 	if reload_t > 0.0 and jam_t <= 0.0:
 		reload_t -= delta * (1.4 if legless() else 1.0)
 		if reload_t <= 0.0:
 			ammo = data.mag
+			reload_tried = false
+			hot_mag = false
 			if game:
 				game.sfx.play("reload", global_position)
 	coyote -= delta
@@ -1216,14 +1290,6 @@ func _timers(delta: float) -> void:
 		"bio":
 			if since_hit > 3.0 and hp < max_hp:
 				hp = minf(max_hp, hp + data.regen * delta)
-		"therm":
-			if overheat > 0.0:
-				overheat -= delta
-				heat = maxf(0.0, heat - 45.0 * delta)
-				if randf() < 0.5:
-					game.fx.burst(global_position + Vector3.UP * 2.6, Color(0.6, 0.6, 0.6), 1, 3.0, 0.4, 0.6, false)
-			else:
-				heat = maxf(0.0, heat - 13.0 * delta * (0.5 if lost.has("reactor") else 1.0))
 
 
 func _apply_gravity(delta: float) -> void:
@@ -1271,7 +1337,7 @@ func _st_move(delta: float, on_floor: bool) -> void:
 	var legs := legs_lost()
 	# Propulseurs dorsaux : maintenir saut en l'air (après les sauts) pour planer
 	boosting = false
-	if not on_floor and input.jump_held and air_jumps == 0 and jump_buffer <= 0.0 and velocity.y < 2.0 and en > 0.0 and en_lock <= 0.0:
+	if not on_floor and input.jump_held and air_jumps == 0 and jump_buffer <= 0.0 and velocity.y < 2.0 and overheat <= 0.0:
 		boosting = true
 		spend(MechData.ENERGY.boost_per_s * delta)
 		velocity.y = move_toward(velocity.y, 1.5, 70.0 * delta)
@@ -1335,12 +1401,22 @@ func _st_move(delta: float, on_floor: bool) -> void:
 			_set_state("slam")
 			velocity = aim_flat() * 6.0 + Vector3.DOWN * 46.0
 			game.sfx.play("swing", global_position)
+		elif input.heavy_pressed and _can_execute():
+			_start_execute()
 		elif input.heavy_pressed:
 			_start_heavy()
 		else:
 			combo = 0
 			_start_melee("normal")
 		return
+	if input.secondary_pressed and held_part != "":
+		# lancer le bras ennemi ramassé
+		var src := global_position + Vector3.UP * 2.6 + facing() * 0.6
+		_spawn("scrap", src, aim_dir() * 42.0 + Vector3.UP * 4.0, 45.0)
+		held_part = ""
+		game.sfx.play("swing", src, 4.0)
+		game.sfx.play("launch", src, -6.0)
+		input.secondary_pressed = false
 	if input.secondary_pressed and sec_cd <= 0.0 and jam_t <= 0.0:
 		if _secondary():
 			return
@@ -1459,11 +1535,10 @@ func _st_parry(delta: float, on_floor: bool) -> void:
 		velocity.x = h.x
 		velocity.z = h.z
 		en_delay = maxf(en_delay, 0.15)
-		en -= 11.0 * delta
-		if en <= 0.0:
-			# plus d'énergie : la parade cède
-			en = 0.0
-			en_lock = MechData.ENERGY.get("lock", 1.2)
+		heat += 11.0 * delta
+		if heat >= 100.0:
+			# surchauffe : la parade cède
+			_add_heat(1.0)
 			parry_cd = MechData.COMBAT.parry_release_cd
 			game.sfx.play("guard", global_position)
 			_set_state("move")
@@ -1632,6 +1707,68 @@ func _target_in_front(max_d: float, cone := 0.3) -> bool:
 		return false
 	to.y = 0
 	return to.length() <= max_d and (to.length() < 0.1 or to.normalized().dot(facing()) > cone)
+
+
+## Exécution : un ennemi sans jambes, à portée, peut être achevé d'un coup lourd.
+var exec_target: Mech = null
+var exec_hits := 0
+
+
+func _can_execute() -> bool:
+	if not is_instance_valid(target) or target.dead or not target.legless():
+		return false
+	var to := target.global_position - global_position
+	to.y = 0
+	return to.length() < 4.5
+
+
+func _start_execute() -> void:
+	exec_target = target
+	exec_hits = 0
+	_set_state("execute")
+	velocity = Vector3.ZERO
+	invuln = maxf(invuln, 1.4)
+	var to := exec_target.global_position - global_position
+	yaw = atan2(-to.x, -to.z) + PI
+	exec_target.stun_t = maxf(exec_target.stun_t, 1.6)
+	exec_target.hard_stun = true
+	exec_target.velocity = Vector3.ZERO
+	game.part_event(self, "execute")
+	game.sfx.play("charge", global_position, 4.0)
+	game.hitstop(0.12)
+
+
+func _st_execute(delta: float) -> void:
+	velocity = Vector3.ZERO
+	if not is_instance_valid(exec_target) or exec_target.dead:
+		_set_state("move")
+		return
+	exec_target.stun_t = maxf(exec_target.stun_t, 0.3)
+	exec_target.velocity = Vector3.ZERO
+	var at := exec_target.hurt_center()
+	var steps := [0.35, 0.7]
+	if exec_hits < 2 and state_t >= steps[exec_hits]:
+		exec_hits += 1
+		exec_target.hp = maxf(1.0, exec_target.hp - exec_target.max_hp * 0.08)
+		exec_target.flash = 1.0
+		exec_target.hit_jerk = 1.0
+		game.fx.burst(at, Color(1, 0.9, 0.5), 18, 12.0, 0.2, 0.3)
+		game.fx.burst(at, exec_target._leak_color(), 14, 8.0, 0.3, 0.5)
+		game.sfx.play("hit_big", at, 3.0)
+		game.hitstop(0.1)
+		game.shake_at(at, 0.7)
+	elif state_t >= 1.05:
+		# coup de grâce : le torse cède, le mecha explose
+		var dir := (exec_target.global_position - global_position)
+		dir.y = 0
+		game.hitstop(0.3)
+		game.fx.flash(at, Color(1, 0.9, 0.6), 4.0)
+		game.sfx.play("hit_big", at, 6.0)
+		exec_target.part_hp["torso"] = 0.0
+		exec_target._break("torso", dir.normalized() * 14.0)
+		exec_target = null
+		melee_cd = 0.6
+		_set_state("move")
 
 
 func _start_heavy() -> void:
@@ -2176,6 +2313,8 @@ func _weapons() -> void:
 	ammo -= 1
 	if ammo <= 0:
 		reload_t = data.reload
+		reload_tried = false
+		hot_mag = false
 		game.sfx.play("clack", global_position)
 
 
@@ -2185,13 +2324,64 @@ func _spread(s: float) -> Vector3:
 
 func _add_heat(v: float) -> void:
 	heat += v
-	if heat >= 100.0:
+	if heat >= 100.0 and overheat <= 0.0:
 		heat = 100.0
-		overheat = 2.4
+		overheat = 1.6
+		if game:
+			var bp := global_position + Vector3.UP * 2.4 - facing() * 0.8
+			game.fx.burst(bp, Color(0.85, 0.85, 0.88), 24, 9.0, 0.6, 0.9, false)
+			game.fx.burst(bp, Color(1, 0.6, 0.15), 14, 11.0, 0.15, 0.4)
+			game.sfx.play("boom", bp, -10.0)
 		flame_t = 0.0
 		game.sfx.play("overheat", global_position)
 		game.fx.burst(global_position + Vector3.UP * 2.4, Color(1, 0.4, 0.1), 16, 7.0, 0.3, 0.5)
 		game.part_event(self, "overheat")
+
+
+## Surchauffe : le réacteur dorsal sort du dos, rouge incandescent, et fume.
+func _overheat_visual(delta: float) -> void:
+	if reactor == null or not is_instance_valid(reactor) or lost.has("reactor"):
+		return
+	# modèle reconstruit (nouvelle manche) : on repart de zéro
+	if reactor_core != null and (not is_instance_valid(reactor_core) or reactor_core.get_parent() != reactor):
+		reactor_core = null
+		reactor_home = Vector3.INF
+	if reactor_home == Vector3.INF:
+		reactor_home = reactor.position
+	var want := 1.0 if overheat > 0.0 else 0.0
+	# sort vite, rentre lentement
+	reactor_out = move_toward(reactor_out, want, delta * (6.0 if want > reactor_out else 1.2))
+	reactor.position = reactor_home + Vector3(0, 0.25, -0.75) * reactor_out
+	reactor.rotation.x = -0.35 * reactor_out
+	if reactor_out <= 0.01:
+		if reactor_core:
+			reactor_core.visible = false
+		return
+	if reactor_core == null:
+		# cœur incandescent : barres rouges qui apparaissent entre le dos et le réacteur
+		reactor_core = Node3D.new()
+		reactor.add_child(reactor_core)
+		var hot := PS1.fx_material(Color(1.0, 0.25, 0.05))
+		var white := PS1.fx_material(Color(1.0, 0.85, 0.5))
+		# face arrière (côté caméra) : grille rouge incandescente au cœur blanc
+		PS1.part(reactor_core, "box", Vector3(1.1, 1.1, 0.14), Vector3(0, 0.25, -0.62), hot)
+		PS1.part(reactor_core, "box", Vector3(0.6, 0.6, 0.1), Vector3(0, 0.25, -0.7), white)
+		for x in [-0.42, 0.42]:
+			PS1.part(reactor_core, "box", Vector3(0.12, 1.3, 0.12), Vector3(x, 0.25, -0.55), hot)
+		# liaison avec le dos : barres chauffées à blanc
+		for x in [-0.3, 0.0, 0.3]:
+			PS1.part(reactor_core, "cyl", Vector3(0.07, 0.8, 0), Vector3(x, 0.25, 0.35), hot, Vector3(90, 0, 0))
+	reactor_core.visible = true
+	var pulse := 0.85 + 0.15 * sin(Time.get_ticks_msec() * 0.025)
+	reactor_core.scale = Vector3.ONE * reactor_out * pulse
+	var rp := reactor.global_position + Vector3.UP * 0.4
+	# fumée épaisse, braises et vapeur
+	if randf() < 0.9 * reactor_out:
+		game.fx.burst(rp + Vector3(randf_range(-0.4, 0.4), 0.3, randf_range(-0.4, 0.4)), Color(0.3, 0.29, 0.3), 1, 2.5, 0.7, 1.2, false)
+	if randf() < 0.5 * reactor_out:
+		game.fx.burst(rp, Color(0.8, 0.8, 0.82), 1, 4.0, 0.5, 0.6, false)
+	if randf() < 0.4 * reactor_out:
+		game.fx.burst(rp, Color(1, 0.5, 0.1), 2, 5.0, 0.12, 0.4)
 
 
 func _foes_near(r: float) -> Array:
@@ -2282,7 +2472,16 @@ func _shockwave(r: float, dmg: float) -> void:
 
 
 func _spawn(kind: String, pos: Vector3, v: Vector3, dmg: float) -> void:
+	if hot_mag:
+		dmg *= 1.25
 	game.spawn_projectile(self, kind, pos, v, dmg)
+
+
+## Avancement du rechargement en cours (0 = début, 1 = fini).
+func reload_progress() -> float:
+	if reload_t <= 0.0:
+		return 1.0
+	return clampf(1.0 - reload_t / data.reload, 0.0, 1.0)
 
 
 func _special() -> void:
@@ -2471,6 +2670,7 @@ func _process(delta: float) -> void:
 		return
 	if game and not dead:
 		_leak(delta)
+	_overheat_visual(delta)
 	# camouflage : silhouette qui scintille à peine
 	model.visible = cloak_t <= 0.0 or (Engine.get_process_frames() % 9 == 0)
 	var h := Vector3(velocity.x, 0, velocity.z)
