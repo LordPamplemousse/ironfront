@@ -171,6 +171,12 @@ godot --headless --fixed-fps 60 --script res://tests/determinism_test.gd
 
 Options après `--` : `seed=`, `fam0=`, `cls0=`, `fam1=`, `cls1=` (index dans `data/mechs.json`).
 
+## Version 1.29 : menus à la manette
+
+- Dans le hangar (solo et en ligne), le menu en ligne, les commandes, les défis, la fin de match et la liste d'amis Steam, **la croix ou le stick gauche déplace un cadre orange de bouton en bouton**, **A valide**, **B revient**. Plus besoin de viser avec le pointeur au stick droit (il reste disponible).
+- Au hangar, le cadre part de ta classe actuelle ; START lance toujours le combat.
+- Le titre, les options et la pause gardent leur liste (haut/bas pour choisir, gauche/droite pour régler). En écran scindé, chaque manette garde sa liste de classes.
+
 ## Version 1.28 : invitations Steam
 
 - Steam démarre maintenant **au lancement du jeu** (avant l'affichage), ce dont l'overlay Steam a besoin pour s'accrocher.

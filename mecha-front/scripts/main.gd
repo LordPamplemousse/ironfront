@@ -11,7 +11,7 @@ const RESPAWN_TICKS := 180
 const P_COLORS := [Color(1.0, 0.6, 0.15), Color(0.3, 0.8, 1.0), Color(0.5, 1.0, 0.4), Color(1.0, 0.45, 0.85), Color(1.0, 0.92, 0.3)]
 const DIFF_NAMES := ["FACILE", "NORMALE", "DIFFICILE"]
 const DIFF_LEVEL := [0.15, 0.55, 0.95]
-const GAME_VERSION := "1.28"
+const GAME_VERSION := "1.29"
 const MENU := ["solo", "versus", "online", "diff", "volume", "music", "sfx", "sens", "full", "controls", "quit", "options", "back", "p2", "p3", "p4"]
 ## Menu principal court ; les réglages sont dans un écran OPTIONS à part.
 const MAIN_IDS := ["solo", "range", "tuto", "versus", "online", "defis", "options", "controls", "quit"]
@@ -2047,9 +2047,100 @@ func _pad_capture(device: int, code: int) -> bool:
 	return true
 
 
+## Écrans où la croix déplace un cadre de sélection de bouton en bouton
+## (les listes simples du titre, des options et de la pause gardent leur
+## navigation propre ; le hangar à plusieurs joueurs aussi, chacun sa manette).
+func _focus_mode() -> bool:
+	if not _pad_ptr_allowed() or not bind_wait.is_empty():
+		return false
+	if friends_open:
+		return true
+	if paused:
+		return pause_page == "controls"
+	if mode in ["title", "options", "split"]:
+		return false
+	if mode == "select":
+		return not versus
+	return true
+
+
+## Bouton sous le cadre de sélection (le plus haut sous le point), -1 sinon.
+func _focus_idx() -> int:
+	for i in range(hits.size() - 1, -1, -1):
+		if hits[i][0].has_point(mouse_v):
+			return i
+	return -1
+
+
+## Déplace le cadre vers le bouton le plus proche dans la direction donnée.
+func _focus_move(d: Vector2) -> void:
+	pad_used = true
+	pad_ptr_t = 0.0
+	if hits.is_empty():
+		return
+	var cur := _focus_idx()
+	if cur < 0:
+		_focus_snap()
+		return
+	var cr: Rect2 = hits[cur][0]
+	var c := cr.get_center()
+	var best := -1
+	var best_s := INF
+	var side := Vector2(-d.y, d.x)
+	for i in hits.size():
+		var r: Rect2 = hits[i][0]
+		if i == cur or r.has_point(c) or cr.encloses(r):
+			continue
+		var dl := r.get_center() - c
+		var along := dl.dot(d)
+		if along <= 1.0:
+			continue
+		var s := along + absf(dl.dot(side)) * 2.5
+		if s < best_s:
+			best_s = s
+			best = i
+	if best >= 0:
+		mouse_v = hits[best][0].get_center()
+		sfx.play("menu")
+		_mouse_hover()
+
+
+## Place le cadre sur le bouton le plus proche du point actuel.
+func _focus_snap() -> void:
+	# au hangar : on part de la classe choisie par ce joueur
+	if mode == "select" and not friends_open:
+		var me := net_me if net_on else 0
+		var want := "pick:%d:%d" % [me, _pick_of(me)]
+		for h in hits:
+			if h[1] == want:
+				mouse_v = h[0].get_center()
+				_mouse_hover()
+				return
+	var best := -1
+	var best_d := INF
+	var p := mouse_v if mouse_v.x >= 0.0 and mouse_v.y >= 0.0 else ui_size * Vector2(0.5, 0.3)
+	for i in hits.size():
+		var dd: float = hits[i][0].get_center().distance_squared_to(p)
+		if dd < best_d:
+			best_d = dd
+			best = i
+	if best >= 0:
+		mouse_v = hits[best][0].get_center()
+		_mouse_hover()
+
+
 func _pad_button(device: int, b: int) -> void:
 	if _pad_capture(device, b):
 		return
+	if _focus_mode():
+		var dirs := {JOY_BUTTON_DPAD_UP: Vector2.UP, JOY_BUTTON_DPAD_DOWN: Vector2.DOWN, JOY_BUTTON_DPAD_LEFT: Vector2.LEFT, JOY_BUTTON_DPAD_RIGHT: Vector2.RIGHT}
+		if dirs.has(b):
+			_focus_move(dirs[b])
+			return
+		if b == JOY_BUTTON_A and _focus_idx() >= 0:
+			pad_ptr_t = 0.0
+			_mouse_click()
+			return
 	# pointeur actif sur un bouton : A clique dessus
 	if b == JOY_BUTTON_A and pad_ptr_t > 0.0 and _pad_ptr_allowed() and _hit_at() != "":
 		pad_ptr_t = 4.0
@@ -2079,6 +2170,9 @@ func _pad_axis(device: int, axis: int, v: float) -> void:
 		return
 	_axis_latch[key] = dir
 	if dir == 0:
+		return
+	if _focus_mode():
+		_focus_move(Vector2(dir, 0) if axis == JOY_AXIS_LEFT_X else Vector2(0, dir))
 		return
 	var p := _pad_player(device)
 	if axis == JOY_AXIS_LEFT_X:
@@ -2400,6 +2494,24 @@ func _draw_ui() -> void:
 				_bevel(r, Color(1, 1, 1, 0.18), Color(0, 0, 0, 0.6), 1.0)
 				_txt(Vector2(r.position.x, r.position.y + 12), PAUSE_NAMES[pv[i]], 11, Color(0.05, 0.04, 0.03) if sel_i else Color(0.92, 0.92, 0.92), HORIZONTAL_ALIGNMENT_CENTER, r.size.x)
 			_nav_hint(size)
+	if pad_used and pad_ptr_t <= 0.0 and _focus_mode() and not hits.is_empty():
+		# cadre de sélection à la manette : équerres orange qui pulsent
+		var fi := _focus_idx()
+		if fi < 0:
+			_focus_snap()
+			fi = _focus_idx()
+		if fi >= 0:
+			var fr: Rect2 = hits[fi][0].grow(2.0)
+			var pulse := 0.6 + 0.4 * sin(Time.get_ticks_msec() * 0.008)
+			var fc := Color(1, 0.75, 0.25, pulse)
+			ui.draw_rect(fr, Color(1, 1, 1, 0.08))
+			var k := minf(6.0, minf(fr.size.x, fr.size.y) * 0.45)
+			for cn in [fr.position, Vector2(fr.end.x, fr.position.y), fr.end, Vector2(fr.position.x, fr.end.y)]:
+				var sx := 1.0 if cn.x == fr.position.x else -1.0
+				var sy := 1.0 if cn.y == fr.position.y else -1.0
+				ui.draw_line(cn, cn + Vector2(k * sx, 0), fc, 2.0)
+				ui.draw_line(cn, cn + Vector2(0, k * sy), fc, 2.0)
+			ui.draw_rect(fr, Color(1, 0.75, 0.25, 0.35 * pulse), false, 1.0)
 	if pad_ptr_t > 0.0 and _pad_ptr_allowed():
 		# pointeur de la manette : flèche nette avec contour
 		var c := mouse_v
