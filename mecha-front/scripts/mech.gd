@@ -512,13 +512,13 @@ func _update_aim(delta: float) -> void:
 	if input.lock_pressed:
 		if locked:
 			_unlock()
-		elif lock_cd <= 0.0 and is_instance_valid(target) and not target.dead and dist_to_target() < 80.0:
+		elif lock_cd <= 0.0 and is_instance_valid(target) and not target.dead and target.cloak_t <= 0.0 and dist_to_target() < 80.0:
 			locked = true
 			lock_t = float(MechData.COMBAT.get("lock_time", 3.0))
 			game.sfx.play("menu", global_position, -4.0)
 	if locked:
 		lock_t -= delta
-		if lock_t <= 0.0 or not is_instance_valid(target) or target.dead or dist_to_target() > 90.0:
+		if lock_t <= 0.0 or not is_instance_valid(target) or target.dead or target.cloak_t > 0.0 or dist_to_target() > 90.0:
 			_unlock()
 	if locked:
 		# Verrouillé : la visée suit l'adversaire (instable si le radar est HS)
@@ -1721,10 +1721,19 @@ func _start_melee(kind: String) -> void:
 	# Aimantation : si l'adversaire est à peu près devant et à portée d'élan,
 	# le coup se tourne vers lui et le mecha fonce dessus.
 	var reach: float = data.lunge if melee_kind == "normal" else 6.0
-	melee_track = to_t.length() > 0.1 and to_t.normalized().dot(aim_flat()) > 0.35 and dist_to_target() < reach + 2.0
+	melee_track = to_t.length() > 0.1 and to_t.normalized().dot(aim_flat()) > 0.35 and dist_to_target() < reach + 2.0 and is_instance_valid(target) and target.cloak_t <= 0.0
 	lunge = melee_track and dist_to_target() < reach + 2.0
 	slash_done = false
 	game.sfx.play("swing", global_position)
+
+
+## Calque de rendu de tout le mecha (modèle, ombre) : le calque 11 + n n'est
+## vu que par la caméra qui suit le joueur n (camouflage du Spectre).
+func _set_vis_layer(n: Node, layer: int) -> void:
+	if n is VisualInstance3D:
+		(n as VisualInstance3D).layers = layer
+	for c in n.get_children():
+		_set_vis_layer(c, layer)
 
 
 ## Plaques de blindage arrachées par un coup : visuel seulement.
@@ -2011,7 +2020,7 @@ func _st_heavy(delta: float, on_floor: bool) -> void:
 		var release: bool = not input.heavy_held or state_t >= C.charge_full or (state_t >= C.charge_start and not heavy_charging)
 		if release and state_t >= C.heavy_windup:
 			heavy_strike = state_t
-			lunge = _target_in_front(data.lunge * 0.9, 0.7)
+			lunge = _target_in_front(data.lunge * 0.9, 0.7) and target.cloak_t <= 0.0
 			game.sfx.play("swing", global_position, 2.0)
 		return
 	var st := state_t - heavy_strike
@@ -2899,7 +2908,13 @@ func _process(delta: float) -> void:
 		_leak(delta)
 	_overheat_visual(delta)
 	# camouflage : silhouette qui scintille à peine
-	model.visible = cloak_t <= 0.0 or (Engine.get_process_frames() % 9 == 0)
+	var cl := cloak_t > 0.0 and not dead
+	if cl != model.has_meta("cloaked"):
+		if cl:
+			model.set_meta("cloaked", true)
+		else:
+			model.remove_meta("cloaked")
+		_set_vis_layer(self, (1 << (10 + clampi(player_index, 0, 3))) if cl else 1)
 	var h := Vector3(velocity.x, 0, velocity.z)
 	var local := h.rotated(Vector3.UP, -yaw)
 	var spd := h.length()
@@ -2936,7 +2951,7 @@ func _process(delta: float) -> void:
 	var hovering := legs_lost() < 2 and not dead
 	if not dead:
 		hover_t += delta
-	if hovering and on_floor and game:
+	if hovering and on_floor and game and cloak_t <= 0.0:
 		if randf() < 0.35 + spd * 0.03:
 			for lg in [leg_l, leg_r]:
 				var fp: Vector3 = lg.global_position + Vector3.DOWN * 1.45

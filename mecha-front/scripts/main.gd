@@ -11,7 +11,7 @@ const RESPAWN_TICKS := 180
 const P_COLORS := [Color(1.0, 0.6, 0.15), Color(0.3, 0.8, 1.0), Color(0.5, 1.0, 0.4), Color(1.0, 0.45, 0.85)]
 const DIFF_NAMES := ["FACILE", "NORMALE", "DIFFICILE"]
 const DIFF_LEVEL := [0.15, 0.55, 0.95]
-const GAME_VERSION := "1.16"
+const GAME_VERSION := "1.17"
 const MENU := ["solo", "versus", "online", "diff", "volume", "music", "sfx", "sens", "full", "controls", "quit", "options", "back", "p2", "p3", "p4"]
 ## Menu principal court ; les réglages sont dans un écran OPTIONS à part.
 const MAIN_IDS := ["solo", "range", "tuto", "versus", "online", "defis", "options", "controls", "quit"]
@@ -314,6 +314,7 @@ func _view_rect(i: int, size: Vector2) -> Rect2:
 func _update_cams(delta: float) -> void:
 	for v in views:
 		var cam: Camera3D = v.cam
+		cam.cull_mask = (0xFFFFF & ~(0xF << 10)) | (1 << (10 + clampi(int(v.follow), 0, 3)))
 		v.shake = maxf(0.0, v.shake - delta * 2.5)
 		v.kick = maxf(0.0, v.kick - delta * 5.0)
 		var shake: Vector3 = Vector3(randf_range(-1, 1), randf_range(-1, 1), randf_range(-1, 1)) * v.shake * 0.5
@@ -3409,7 +3410,7 @@ func _cockpit(m: Mech, e: Mech, v: Dictionary, cam: Camera3D, x0: float, w: floa
 	var fw := minf(w * 0.4, 180.0)
 	var fh := H * 0.36
 	# --- ennemi : crochets de cible, verrouillage, distance, flèche hors écran
-	if is_instance_valid(e) and not e.dead and not m.radar_down():
+	if is_instance_valid(e) and not e.dead and not m.radar_down() and e.cloak_t <= 0.0:
 		var dist := m.global_position.distance_to(e.global_position)
 		var behind := cam.is_position_behind(e.hurt_center())
 		var sp := cam.unproject_position(e.hurt_center()) * SHRINK / k + Vector2(x0, 0)
@@ -3533,7 +3534,7 @@ func _cockpit(m: Mech, e: Mech, v: Dictionary, cam: Camera3D, x0: float, w: floa
 		var sa := mode_t * 3.0
 		ui.draw_line(rcn, rcn + Vector2(cos(sa), sin(sa)) * rr, dim, 1.0)
 		ui.draw_colored_polygon(PackedVector2Array([rcn + Vector2(0, -4), rcn + Vector2(-3, 3), rcn + Vector2(3, 3)]), hc)
-		if is_instance_valid(e) and not e.dead:
+		if is_instance_valid(e) and not e.dead and e.cloak_t <= 0.0:
 			var to2 := e.global_position - m.global_position
 			var ang2 := atan2(to2.x, to2.z) - m.aim_yaw
 			var dd := minf(Vector2(to2.x, to2.z).length() / 60.0, 1.0) * rr
