@@ -19,7 +19,7 @@ signal message(msg: Array)
 
 const PORT := 7777
 const LAN_PORT := 7778 # annonces des parties sur le réseau local
-const VERSION := 25 # protocole : les deux jeux doivent avoir le même
+const VERSION := 26 # protocole : les deux jeux doivent avoir le même
 const STEAM_APP_ID := 480
 const TIMEOUT := 15.0
 
@@ -226,7 +226,9 @@ func _slow_link(pid: int) -> void:
 
 
 func _on_peer_left(_id: int) -> void:
-	_lost("UN JOUEUR EST PARTI")
+	# appelé pendant _enet.poll() : on ne ferme pas la connexion ici même
+	# (la détruire en pleine lecture fait planter), on le fait juste après
+	call_deferred("_lost", "UN JOUEUR EST PARTI")
 
 
 func _lan_update(delta: float) -> void:
@@ -331,13 +333,19 @@ func _process(delta: float) -> void:
 	match transport:
 		"enet":
 			_enet.poll()
-			while _enet.get_available_packet_count() > 0:
+			# poll() ou un message reçu peut fermer la connexion (joueur parti,
+			# refus de l'hôte) : on s'arrête net si elle n'existe plus
+			while _enet != null and transport == "enet" and _enet.get_available_packet_count() > 0:
 				var pid := _enet.get_packet_peer()
 				var p := _enet.get_packet()
 				var kind := _receive(p, pid)
+				if _enet == null or transport != "enet":
+					return
 				# l'hôte relaie les commandes et choix d'un invité vers les autres
 				if is_host and kind in ["in", "hash", "pick"] and _peer_idx.size() > 1:
 					_send_raw(p, kind != "in", 0, pid)
+			if _enet == null or transport != "enet":
+				return
 			if _enet.get_connection_status() == MultiplayerPeer.CONNECTION_CONNECTED and not link_ok:
 				# client : la liaison ENet est montée, on se présente
 				if not is_host and _ping_t <= 0.0:
@@ -489,7 +497,7 @@ func suggested_delay() -> int:
 		return 6 # ping pas encore mesuré : délai prudent
 	# à 3 ou 4, les commandes des invités passent par l'hôte : deux trajets
 	var one_way := rtt * (1.0 if n_players > 2 else 0.5)
-	return clampi(int(ceil(one_way * 60.0)) + 3, 3, 45)
+	return clampi(int(ceil(one_way * 60.0)) + 3, 3, 66)
 
 
 func begin_match(id: int, d: int, local: PlayerInput) -> void:
