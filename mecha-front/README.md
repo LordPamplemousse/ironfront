@@ -171,6 +171,10 @@ godot --headless --fixed-fps 60 --script res://tests/determinism_test.gd
 
 Options après `--` : `seed=`, `fam0=`, `cls0=`, `fam1=`, `cls1=` (index dans `data/mechs.json`).
 
+## Version 1.36
+
+- **Nouvelle musique de combat** (« Techno Rave Moment ») : 4 musiques de combat qui tournent d'un match à l'autre.
+
 ## Version 1.35
 
 - **PV qui ne baissaient pas** : le Blade et le Ronin se régénéraient de 30 PV par seconde et volaient 30 % des dégâts au corps à corps, ce qui annulait presque tous les coups. Régénération ramenée à 8 PV/s, seulement après 5 s sans être touché, et vol de vie à 8 %.

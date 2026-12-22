@@ -11,7 +11,7 @@ const RESPAWN_TICKS := 180
 const P_COLORS := [Color(1.0, 0.6, 0.15), Color(0.3, 0.8, 1.0), Color(0.5, 1.0, 0.4), Color(1.0, 0.45, 0.85), Color(1.0, 0.92, 0.3)]
 const DIFF_NAMES := ["FACILE", "NORMALE", "DIFFICILE"]
 const DIFF_LEVEL := [0.15, 0.55, 0.95]
-const GAME_VERSION := "1.35"
+const GAME_VERSION := "1.36"
 const MENU := ["solo", "versus", "online", "diff", "volume", "music", "sfx", "sens", "full", "controls", "quit", "options", "back", "p2", "p3", "p4"]
 ## Menu principal court ; les réglages sont dans un écran OPTIONS à part.
 const MAIN_IDS := ["solo", "range", "tuto", "versus", "online", "defis", "options", "controls", "quit"]
@@ -233,7 +233,7 @@ func _load_mp3(path: String) -> AudioStreamMP3:
 ## Musiques en boucle : une pour les menus, une pour les combats.
 func _start_music() -> void:
 	music_menu = _load_mp3("res://audio/music.mp3")
-	for pth in ["res://audio/music_fight.mp3", "res://audio/music_fight2.mp3", "res://audio/music_fight3.mp3"]:
+	for pth in ["res://audio/music_fight.mp3", "res://audio/music_fight2.mp3", "res://audio/music_fight3.mp3", "res://audio/music_fight4.mp3"]:
 		var ms := _load_mp3(pth)
 		if ms:
 			music_fights.append(ms)
