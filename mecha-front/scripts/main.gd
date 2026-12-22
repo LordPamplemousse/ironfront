@@ -2309,7 +2309,10 @@ func _txt(pos: Vector2, s: String, size: int, col: Color, align := HORIZONTAL_AL
 	var fs := maxi(6, int(round(size * k)))
 	var w := width * k if width > 0.0 else -1.0
 	var p := pos * k + hud_px
-	ui.draw_string_outline(font, p, s, align, w, fs, maxi(2, int(k * 1.6)), Color(0, 0, 0, 0.9))
+	# contour noir seulement pour les textes clairs : sur un texte sombre
+	# (case sélectionnée orange, bouton clair), il bave et rend le mot flou
+	if col.get_luminance() > 0.35:
+		ui.draw_string_outline(font, p, s, align, w, fs, maxi(2, int(k * 1.6)), Color(0, 0, 0, 0.9))
 	ui.draw_string(font, p, s, align, w, fs, col)
 	ui.draw_set_transform(hud_px, 0.0, Vector2(k, k))
 
