@@ -11,7 +11,7 @@ const RESPAWN_TICKS := 180
 const P_COLORS := [Color(1.0, 0.6, 0.15), Color(0.3, 0.8, 1.0), Color(0.5, 1.0, 0.4), Color(1.0, 0.45, 0.85)]
 const DIFF_NAMES := ["FACILE", "NORMALE", "DIFFICILE"]
 const DIFF_LEVEL := [0.15, 0.55, 0.95]
-const GAME_VERSION := "1.20"
+const GAME_VERSION := "1.21"
 const MENU := ["solo", "versus", "online", "diff", "volume", "music", "sfx", "sens", "full", "controls", "quit", "options", "back", "p2", "p3", "p4"]
 ## Menu principal court ; les réglages sont dans un écran OPTIONS à part.
 const MAIN_IDS := ["solo", "range", "tuto", "versus", "online", "defis", "options", "controls", "quit"]
@@ -3731,6 +3731,13 @@ func _on_net_message(msg: Array) -> void:
 			if msg.size() > 4:
 				goal_i = clampi(int(msg[3]), 0, GOALS.size() - 1)
 				time_i = clampi(int(msg[4]), 0, TIMES.size() - 1)
+		"reindex":
+			# un joueur est parti au hangar : nouveau numéro de joueur
+			net_me = net.me
+			ready_p = [false, false, false, false]
+			if mode == "select":
+				_make_preview()
+				_send_pick()
 		"roster":
 			# un joueur de plus : tout le monde repasse « pas prêt »
 			ready_p = [false, false, false, false]

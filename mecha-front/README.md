@@ -171,6 +171,11 @@ godot --headless --fixed-fps 60 --script res://tests/determinism_test.gd
 
 Options après `--` : `seed=`, `fam0=`, `cls0=`, `fam1=`, `cls1=` (index dans `data/mechs.json`).
 
+## Version 1.21
+
+- **L'hôte ne se ferme plus** quand un invité est refusé (mauvaise version, partie pleine) ou quitte le hangar : le joueur est simplement retiré et les autres renumérotés. Seul un départ pendant un match arrête la partie.
+- L'invité refusé voit la raison (par exemple « VERSIONS DIFFERENTES »).
+
 ## Version 1.20
 
 - **Plantage en LAN corrigé** : quand un joueur se connectait ou partait, la connexion était fermée en pleine lecture réseau.

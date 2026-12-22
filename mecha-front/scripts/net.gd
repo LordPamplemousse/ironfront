@@ -19,7 +19,7 @@ signal message(msg: Array)
 
 const PORT := 7777
 const LAN_PORT := 7778 # annonces des parties sur le réseau local
-const VERSION := 26 # protocole : les deux jeux doivent avoir le même
+const VERSION := 27 # protocole : les deux jeux doivent avoir le même
 const STEAM_APP_ID := 480
 const TIMEOUT := 15.0
 
@@ -225,10 +225,34 @@ func _slow_link(pid: int) -> void:
 		p.set_timeout(64, 20000, 60000)
 
 
-func _on_peer_left(_id: int) -> void:
-	# appelé pendant _enet.poll() : on ne ferme pas la connexion ici même
-	# (la détruire en pleine lecture fait planter), on le fait juste après
-	call_deferred("_lost", "UN JOUEUR EST PARTI")
+func _on_peer_left(pid: int) -> void:
+	# appelé pendant _enet.poll() : rien n'est détruit ici même (la connexion
+	# fermée en pleine lecture fait planter), tout se fait juste après
+	call_deferred("_peer_gone", pid)
+
+
+func _peer_gone(pid: int) -> void:
+	if transport != "enet":
+		return
+	if not is_host:
+		_lost("L'HOTE EST PARTI")
+		return
+	if not _peer_idx.has(pid):
+		return # un invité refusé (mauvaise version, partie pleine) : rien à faire
+	if in_match:
+		_lost("UN JOUEUR EST PARTI")
+		return
+	# au hangar : on retire juste ce joueur, les autres sont renumérotés
+	_peer_idx.erase(pid)
+	var order := _peer_idx.keys()
+	order.sort_custom(func(a, b): return int(_peer_idx[a]) < int(_peer_idx[b]))
+	n_players = 1 + order.size()
+	for i in order.size():
+		_peer_idx[order[i]] = i + 1
+		_send_raw(var_to_bytes(["welcome", VERSION, i + 1, n_players]), true, order[i])
+	_send(["roster", n_players], true)
+	status = "%d JOUEURS CONNECTES" % n_players if n_players > 1 else "EN ATTENTE DE JOUEURS (PORT %d)" % PORT
+	emit_signal("message", ["roster", n_players])
 
 
 func _lan_update(delta: float) -> void:
@@ -407,6 +431,8 @@ func _receive(data: PackedByteArray, pid := 0) -> String:
 				return kind
 			me = int(msg[2])
 			n_players = int(msg[3])
+			if link_ok:
+				emit_signal("message", ["reindex", me])
 			if not link_ok:
 				link_ok = true
 				status = "CONNECTE"
