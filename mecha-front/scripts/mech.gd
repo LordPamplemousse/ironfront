@@ -3316,24 +3316,24 @@ func _process(delta: float) -> void:
 			elif weapon2 or melee_kind == "stab":
 				# arme à deux mains (bras droit + main gauche sur la poignée)
 				match pat:
-					0: # diagonale descendante : de l'épaule droite vers la hanche gauche
-						arm_r_x = _arc4(t, wnd, hend, dur_m, -1.2, -3.0, -0.5, -0.3)
-						arm_r_z = _arc4(t, wnd, hend, dur_m, -0.4, -0.95, 0.4, 0.55)
-						torso_y = TW * _arc4(t, wnd, hend, dur_m, 0.0, -1.05, 0.8, 1.0)
-						lean_x = _arc4(t, wnd, hend, dur_m, 0.0, -0.2, 0.34, 0.4)
-						body_y += _arc4(t, wnd, hend, dur_m, 0.0, 0.08, -0.3, -0.34)
+					0: # coup droit horizontal : de la droite vers la gauche
+						arm_r_x = _arc4(t, wnd, hend, dur_m, -1.2, -1.55, -1.45, -1.35)
+						arm_r_z = _arc4(t, wnd, hend, dur_m, -0.4, -1.2, 0.55, 0.7)
+						torso_y = TW * _arc4(t, wnd, hend, dur_m, 0.0, -0.95, 0.9, 1.1)
+						lean_x = _arc4(t, wnd, hend, dur_m, 0.0, -0.08, 0.2, 0.22)
+						body_y += _arc4(t, wnd, hend, dur_m, 0.0, -0.1, -0.22, -0.24)
 					1: # revers horizontal : de gauche à droite
 						arm_r_x = _arc4(t, wnd, hend, dur_m, -1.2, -1.6, -1.45, -1.3)
 						arm_r_z = _arc4(t, wnd, hend, dur_m, -0.4, 0.45, -1.1, -1.25)
 						torso_y = TW * _arc4(t, wnd, hend, dur_m, 0.0, 0.75, -0.95, -1.15)
 						lean_x = _arc4(t, wnd, hend, dur_m, 0.0, -0.1, 0.22, 0.24)
 						body_y += _arc4(t, wnd, hend, dur_m, 0.0, -0.12, -0.2, -0.22)
-					2: # coup final : arme levée au-dessus de la tête, abattue droit
-						arm_r_x = _arc4(t, wnd, hend, dur_m, -1.2, -3.4, -0.15, 0.05)
-						arm_r_z = _arc4(t, wnd, hend, dur_m, -0.4, -0.15, -0.05, -0.05)
-						torso_y = TW * _arc4(t, wnd, hend, dur_m, 0.0, -0.3, 0.12, 0.12)
-						lean_x = _arc4(t, wnd, hend, dur_m, 0.0, -0.34, 0.58, 0.62)
-						body_y += _arc4(t, wnd, hend, dur_m, 0.0, 0.2, -0.55, -0.6)
+					2: # coup final : grand balayage horizontal, châssis accroupi
+						arm_r_x = _arc4(t, wnd, hend, dur_m, -1.2, -1.5, -1.4, -1.3)
+						arm_r_z = _arc4(t, wnd, hend, dur_m, -0.4, -1.4, 0.75, 0.9)
+						torso_y = TW * _arc4(t, wnd, hend, dur_m, 0.0, -1.35, 1.25, 1.5)
+						lean_x = _arc4(t, wnd, hend, dur_m, 0.0, -0.12, 0.26, 0.3)
+						body_y += _arc4(t, wnd, hend, dur_m, 0.0, -0.18, -0.42, -0.46)
 					_: # estoc : l'arme recule à la hanche puis part droit devant
 						arm_r_x = _arc4(t, wnd, hend, dur_m, -1.2, -0.85, -1.6, -1.55)
 						arm_r_z = _arc4(t, wnd, hend, dur_m, -0.4, -0.55, 0.05, 0.05)
@@ -3358,11 +3358,12 @@ func _process(delta: float) -> void:
 						arm_r_z = _arc4(t, wnd, hend, dur_m, 0.0, -0.6, 0.55, 0.6)
 						torso_y = TW * _arc4(t, wnd, hend, dur_m, 0.0, -1.0, 0.85, 1.0)
 						lean_x = _arc4(t, wnd, hend, dur_m, 0.0, -0.12, 0.28, 0.3)
-					_:
-						arm_l_x = _arc4(t, wnd, hend, dur_m, -0.3, -3.2, -0.5, -0.35)
-						torso_y = TW * _arc4(t, wnd, hend, dur_m, 0.0, 0.35, -0.15, -0.15)
-						lean_x = _arc4(t, wnd, hend, dur_m, 0.0, -0.3, 0.55, 0.6)
-						body_y += _arc4(t, wnd, hend, dur_m, 0.0, 0.15, -0.45, -0.5)
+					_: # grand crochet horizontal du poing gauche
+						arm_l_x = _arc4(t, wnd, hend, dur_m, -0.3, -1.4, -1.6, -1.5)
+						arm_l_z = _arc4(t, wnd, hend, dur_m, 0.0, 1.0, -0.6, -0.7)
+						torso_y = TW * _arc4(t, wnd, hend, dur_m, 0.0, 1.3, -1.1, -1.3)
+						lean_x = _arc4(t, wnd, hend, dur_m, 0.0, -0.1, 0.26, 0.3)
+						body_y += _arc4(t, wnd, hend, dur_m, 0.0, -0.12, -0.35, -0.4)
 				leg_a_l = _arc4(t, wnd, hend, dur_m, 0.0, -0.1, 0.45, 0.45)
 				leg_a_r = _arc4(t, wnd, hend, dur_m, 0.0, 0.12, -0.38, -0.4)
 				knee_l_a = _arc4(t, wnd, hend, dur_m, 0.15, 0.35, 0.6, 0.65)

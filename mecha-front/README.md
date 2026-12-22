@@ -171,6 +171,10 @@ godot --headless --fixed-fps 60 --script res://tests/determinism_test.gd
 
 Options après `--` : `seed=`, `fam0=`, `cls0=`, `fam1=`, `cls1=` (index dans `data/mechs.json`).
 
+## Version 1.43
+
+- **Frappes à l'horizontale** : plus aucun coup vertical. Les armes à deux mains enchaînent coup droit (de droite à gauche), revers (de gauche à droite) et grand balayage final accroupi ; les mechas à armes à feu finissent par un grand crochet horizontal.
+
 ## Version 1.42
 
 - **Animations de frappe refaites** : chaque coup se joue en quatre temps (armement lent et lisible, frappe très sèche, poursuite où le poids de l'arme emporte le châssis, retour en garde). Les armes à deux mains ont trois vraies trajectoires (diagonale descendante, revers horizontal, coup final abattu au-dessus de la tête) et l'estoc du Striker part droit devant ; la jambe avant plonge, le buste vrille dans le bon sens. Les mechas à armes à feu frappent du poing ou de la crosse.
