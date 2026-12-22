@@ -171,6 +171,11 @@ godot --headless --fixed-fps 60 --script res://tests/determinism_test.gd
 
 Options après `--` : `seed=`, `fam0=`, `cls0=`, `fam1=`, `cls1=` (index dans `data/mechs.json`).
 
+## Version 1.9
+
+- **Rechargement parfait avec la touche de tir** : quand le chargeur se vide, la barre de rechargement apparaît ; relâche TIR (R2 / clic gauche) puis réappuie quand le curseur est dans la zone claire. Ça marche aussi avec RECHARGER, comme avant. Rechargement instantané, +25 % de dégâts sur le chargeur, et le tir repart aussitôt.
+- **3 musiques de combat** en rotation d'un match à l'autre : « Aggressive Techno », « Short 22 » et le retour de « Vampire Night ».
+
 ## Version 1.8
 
 - **Icône du jeu** : tête de mecha jaune à rayures noires et trois yeux rouges, en gros pixels. Elle apparaît sur l'exe, dans la barre des tâches et sur la fenêtre. Après un export, `python3 tools/patch_exe_icon.py export/DEADFRAME.exe icon.png` la pose dans l'exe sans rcedit.

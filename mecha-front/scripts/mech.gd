@@ -71,6 +71,7 @@ var reload_t := 0.0
 ## Rechargement actif : appuyer sur RECHARGER pendant la zone claire de la barre
 const RELOAD_WIN := Vector2(0.42, 0.6)
 var reload_tried := false
+var shoot_prev := false # TIR enfoncé à l'image précédente (tir réappuyé = rechargement actif)
 var held_part := "" # bras ennemi ramassé, à lancer avec ARME 2
 var hot_mag := false # chargeur « parfait » : +25 % de dégâts
 var reload_fb := 0.0 # retour visuel (1 = réussi, -1 = raté)
@@ -243,6 +244,7 @@ func reset_round(pos: Vector3, face: Vector3) -> void:
 	reload_t = 0.0
 	reload_tried = false
 	hot_mag = false
+	shoot_prev = false
 	reload_fb = 0.0
 	held_part = ""
 	exec_target = null
@@ -1292,6 +1294,10 @@ func _timers(delta: float) -> void:
 		barrage_t -= delta
 		if barrage_t < 0.0:
 			_fire_barrage()
+	# TIR réappuyé pendant le rechargement = tentative de rechargement parfait,
+	# comme RECHARGER (R2, R2 : la barre apparaît, on réappuie au bon moment)
+	var shoot_tap: bool = input.shoot_held and not shoot_prev
+	shoot_prev = input.shoot_held
 	# Rechargement manuel (chargeur pas plein, bras armé encore là)
 	if input.reload_pressed and reload_t <= 0.0 and ammo < data.mag and not lost.has("arm_r"):
 		ammo = 0
@@ -1299,7 +1305,7 @@ func _timers(delta: float) -> void:
 		reload_tried = false
 		hot_mag = false
 		game.sfx.play("clack", global_position)
-	elif input.reload_pressed and reload_t > 0.0 and not reload_tried and jam_t <= 0.0:
+	elif (input.reload_pressed or shoot_tap) and reload_t > 0.0 and not reload_tried and jam_t <= 0.0:
 		reload_tried = true
 		if reload_progress() >= RELOAD_WIN.x and reload_progress() <= RELOAD_WIN.y:
 			# rechargement parfait : instantané et chargeur renforcé
