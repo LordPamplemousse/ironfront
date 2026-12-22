@@ -11,7 +11,7 @@ const RESPAWN_TICKS := 180
 const P_COLORS := [Color(1.0, 0.6, 0.15), Color(0.3, 0.8, 1.0), Color(0.5, 1.0, 0.4), Color(1.0, 0.45, 0.85), Color(1.0, 0.92, 0.3)]
 const DIFF_NAMES := ["FACILE", "NORMALE", "DIFFICILE"]
 const DIFF_LEVEL := [0.15, 0.55, 0.95]
-const GAME_VERSION := "1.22"
+const GAME_VERSION := "1.23"
 const MENU := ["solo", "versus", "online", "diff", "volume", "music", "sfx", "sens", "full", "controls", "quit", "options", "back", "p2", "p3", "p4"]
 ## Menu principal court ; les réglages sont dans un écran OPTIONS à part.
 const MAIN_IDS := ["solo", "range", "tuto", "versus", "online", "defis", "options", "controls", "quit"]
@@ -1509,6 +1509,10 @@ func _physics_process(_delta: float) -> void:
 		net_stall = not net.ready_for(net_tick, 1.0 / TICK_RATE)
 		if net_stall:
 			stall_t += 1.0 / TICK_RATE
+			if stall_t > 20.0:
+				# plus aucune commande ne passe : on sort proprement
+				stall_t = 0.0
+				net._lost("LIAISON TROP INSTABLE : AUCUNE COMMANDE RECUE")
 			return
 		stall_t = 0.0
 		net_cur = net_tick

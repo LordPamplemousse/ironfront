@@ -19,7 +19,7 @@ signal message(msg: Array)
 
 const PORT := 7777
 const LAN_PORT := 7778 # annonces des parties sur le réseau local
-const VERSION := 28 # protocole : les deux jeux doivent avoir le même
+const VERSION := 29 # protocole : les deux jeux doivent avoir le même
 const STEAM_APP_ID := 480
 const TIMEOUT := 15.0
 
@@ -34,6 +34,18 @@ var status := "" # texte affiché dans le menu
 var link_ok := false # liaison établie (bonjour échangé)
 var rtt := 0.0 # aller-retour en secondes
 var _rtts := {} # hôte : aller-retour lissé de chaque invité
+var _rtts_rep := {} # hôte : ping annoncé par chaque invité
+
+
+## Hôte : le délai doit couvrir le joueur le plus loin.
+func _update_rtt() -> void:
+	rtt = 0.0
+	for k in _rtts:
+		if _peer_idx.has(k) or transport == "steam":
+			rtt = maxf(rtt, float(_rtts[k]))
+	for k in _rtts_rep:
+		if _peer_idx.has(k) or transport == "steam":
+			rtt = maxf(rtt, float(_rtts_rep[k]))
 var _since_rx := 0.0
 var _ping_t := 0.0
 
@@ -67,6 +79,7 @@ var desync_tick := -1
 # Tests : mauvaise connexion simulée (retard en ms, perte de paquets non fiables)
 var sim_lag_ms := 0
 var sim_loss := 0.0
+var sim_mtu := 0 # tests : paquets non fiables plus gros perdus (VPN)
 var _outbox := [] # [heure d'envoi, données, fiable]
 
 
@@ -244,6 +257,9 @@ func _peer_gone(pid: int) -> void:
 		return
 	# au hangar : on retire juste ce joueur, les autres sont renumérotés
 	_peer_idx.erase(pid)
+	_rtts.erase(pid)
+	_rtts_rep.erase(pid)
+	_update_rtt()
 	var order := _peer_idx.keys()
 	order.sort_custom(func(a, b): return int(_peer_idx[a]) < int(_peer_idx[b]))
 	n_players = 1 + order.size()
@@ -312,6 +328,8 @@ static func local_ips() -> Array:
 
 func _send(msg: Array, reliable := false) -> void:
 	var data := var_to_bytes(msg)
+	if sim_mtu > 0 and not reliable and data.size() > sim_mtu:
+		return
 	if sim_lag_ms > 0 or sim_loss > 0.0:
 		if not reliable and randf() < sim_loss:
 			return
@@ -390,7 +408,7 @@ func _process(delta: float) -> void:
 		_since_rx += minf(delta, 0.1)
 		if _ping_t <= 0.0:
 			_ping_t = 0.5
-			_send(["ping", Time.get_ticks_msec(), me])
+			_send(["ping", Time.get_ticks_msec(), me, rtt])
 		if _since_rx > TIMEOUT:
 			_lost("CONNEXION PERDUE")
 	elif not is_host and transport == "enet":
@@ -441,6 +459,10 @@ func _receive(data: PackedByteArray, pid := 0) -> String:
 			n_players = int(msg[1])
 			emit_signal("message", msg)
 		"ping":
+			if is_host and msg.size() > 3:
+				# l'invité dit aussi son propre ping : on garde le pire des deux
+				_rtts_rep[pid] = float(msg[3])
+				_update_rtt()
 			if is_host:
 				_send(["pong", msg[1], msg[2]])
 			else:
@@ -449,12 +471,12 @@ func _receive(data: PackedByteArray, pid := 0) -> String:
 			if int(msg[2]) != me:
 				return kind
 			var r := (Time.get_ticks_msec() - int(msg[1])) / 1000.0
+			if not is_host:
+				rtt = r if rtt <= 0.0 else lerpf(rtt, r, 0.3)
+				return kind
 			var prev: float = _rtts.get(pid, 0.0)
 			_rtts[pid] = r if prev <= 0.0 else lerpf(prev, r, 0.3)
-			# le délai doit couvrir le joueur le plus loin
-			rtt = 0.0
-			for k in _rtts:
-				rtt = maxf(rtt, float(_rtts[k]))
+			_update_rtt()
 		"bye":
 			_lost(str(msg[1]) if msg.size() > 1 else "L'ADVERSAIRE EST PARTI")
 		"in":
@@ -511,6 +533,7 @@ func close() -> void:
 	link_ok = false
 	rtt = 0.0
 	_rtts.clear()
+	_rtts_rep.clear()
 	_ping_t = 0.0
 	_since_rx = 0.0
 
@@ -557,7 +580,7 @@ func ready_for(t: int, dt: float) -> bool:
 	var lt := t + delay
 	if not mine.has(lt):
 		local_input.poll(dt)
-		mine[lt] = local_input.to_frame()
+		mine[lt] = _q(local_input.to_frame())
 	acks[me] = lt
 	_send_inputs(lt)
 	for i in n_players:
@@ -566,8 +589,45 @@ func ready_for(t: int, dt: float) -> bool:
 	return true
 
 
+## Commandes compactes : 7 flottants 32 bits + 1 entier = 32 octets par image.
+## Les valeurs sont arrondies en 32 bits AVANT d'être jouées, chez soi aussi :
+## tous les PC simulent exactement les mêmes nombres.
+const FRAME_BYTES := 32
+const CHUNK := 30 # images par paquet : ~1 Ko, sous la taille d'un paquet VPN
+
+
+static func _q(f: Array) -> Array:
+	var pf := PackedFloat32Array([f[0], f[1], f[2], f[3], f[4], f[5], f[6]])
+	return [pf[0], pf[1], pf[2], pf[3], pf[4], pf[5], pf[6], int(f[7])]
+
+
+static func _pack(list: Array) -> PackedByteArray:
+	var b := PackedByteArray()
+	b.resize(list.size() * FRAME_BYTES)
+	for i in list.size():
+		var f: Array = list[i]
+		var o := i * FRAME_BYTES
+		for c in 7:
+			b.encode_float(o + c * 4, f[c])
+		b.encode_u32(o + 28, int(f[7]))
+	return b
+
+
+static func _unpack(b: PackedByteArray) -> Array:
+	var out := []
+	for i in b.size() / FRAME_BYTES:
+		var o := i * FRAME_BYTES
+		var f := []
+		for c in 7:
+			f.append(b.decode_float(o + c * 4))
+		f.append(b.decode_u32(o + 28))
+		out.append(f)
+	return out
+
+
 func _send_inputs(latest: int) -> void:
-	# on renvoie tout ce que le plus en retard des autres n'a pas encore reçu
+	# on renvoie tout ce que le plus en retard des autres n'a pas encore reçu,
+	# en petits paquets (un gros paquet découpé se perd en entier sur un VPN)
 	var lowest := latest
 	for j in n_players:
 		if j != me:
@@ -576,10 +636,14 @@ func _send_inputs(latest: int) -> void:
 	first = maxi(first, delay)
 	if first > latest:
 		first = latest
-	var list := []
-	for t in range(first, latest + 1):
-		list.append(frames[me].get(t, frames[me].get(latest)))
-	_send(["in", match_id, me, acks.duplicate(), first, list])
+	var start := first
+	while start <= latest:
+		var stop := mini(latest, start + CHUNK - 1)
+		var list := []
+		for t in range(start, stop + 1):
+			list.append(frames[me].get(t, frames[me].get(latest)))
+		_send(["in", match_id, me, acks.duplicate(), start, _pack(list)])
+		start = stop + 1
 
 
 func _on_inputs(msg: Array) -> void:
@@ -592,7 +656,9 @@ func _on_inputs(msg: Array) -> void:
 	for k in mini(their.size(), n_players):
 		their_acks[from][k] = maxi(int(their_acks[from][k]), int(their[k]))
 	var first: int = msg[4]
-	var list: Array = msg[5]
+	if typeof(msg[5]) != TYPE_PACKED_BYTE_ARRAY:
+		return
+	var list: Array = _unpack(msg[5])
 	var theirs: Dictionary = frames[from]
 	for i in list.size():
 		if not theirs.has(first + i):

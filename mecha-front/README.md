@@ -171,6 +171,12 @@ godot --headless --fixed-fps 60 --script res://tests/determinism_test.gd
 
 Options après `--` : `seed=`, `fam0=`, `cls0=`, `fam1=`, `cls1=` (index dans `data/mechs.json`).
 
+## Version 1.23 : « ATTENTE DE L'ADVERSAIRE » sans fin corrigé
+
+- **Commandes compactes** : 32 octets par image au lieu d'environ 95, envoyées en paquets d'environ 1 Ko. Avant, chaque paquet faisait près de 4 Ko : un VPN comme Radmin les découpait et les perdait, et la partie attendait sans fin.
+- **Délai calculé sur le pire ping** : l'hôte tient compte aussi du ping annoncé par chaque invité.
+- **Garde-fou** : après 20 s sans aucune commande reçue, la partie s'arrête avec « LIAISON TROP INSTABLE » au lieu de rester bloquée.
+
 ## Version 1.22 : jusqu'à 5 mechas
 
 - **En ligne à 5** (IP, LAN, Radmin) : un hôte et jusqu'à 4 invités, chacun pour soi.
