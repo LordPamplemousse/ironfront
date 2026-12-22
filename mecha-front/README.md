@@ -171,6 +171,13 @@ godot --headless --fixed-fps 60 --script res://tests/determinism_test.gd
 
 Options après `--` : `seed=`, `fam0=`, `cls0=`, `fam1=`, `cls1=` (index dans `data/mechs.json`).
 
+## Version 1.18 : parade lisible
+
+- **Alerte de coup** : quand un ennemi tout proche arme un coup, un losange rouge « ! » apparaît au-dessus du réticule ; il devient blanc au moment de parer.
+- **Nouvelle parade** : bras croisés en X levés d'un coup sec, châssis ramassé, et un **bouclier lumineux** devant le mecha (cadre et X blanc éclatant pendant la fenêtre parfaite, ambre ensuite quand on tient la garde).
+- **Tête détruite** : plus aucun verrouillage possible (et un verrouillage en cours saute).
+- **Striker 100 % corps à corps** : plus d'arme à feu. TIR donne un estoc rapide qui fonce sur l'adversaire (lame d'acier sur l'avant-bras droit). Coups plus rapides et plus forts, élan plus long, un peu plus solide.
+
 ## Version 1.17
 
 - **Camouflage du Spectre total** : invisible pour les autres joueurs (écran scindé comme en ligne), seul son pilote le voit. Ni verrouillage, ni élan automatique des coups de mêlée vers lui, ni crochets de visée, ni point sur le radar, ni poussière de propulseurs. Frapper fait toujours tomber le camouflage.

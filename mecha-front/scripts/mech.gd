@@ -512,13 +512,13 @@ func _update_aim(delta: float) -> void:
 	if input.lock_pressed:
 		if locked:
 			_unlock()
-		elif lock_cd <= 0.0 and is_instance_valid(target) and not target.dead and target.cloak_t <= 0.0 and dist_to_target() < 80.0:
+		elif lock_cd <= 0.0 and not lost.has("head") and is_instance_valid(target) and not target.dead and target.cloak_t <= 0.0 and dist_to_target() < 80.0:
 			locked = true
 			lock_t = float(MechData.COMBAT.get("lock_time", 3.0))
 			game.sfx.play("menu", global_position, -4.0)
 	if locked:
 		lock_t -= delta
-		if lock_t <= 0.0 or not is_instance_valid(target) or target.dead or target.cloak_t > 0.0 or dist_to_target() > 90.0:
+		if lock_t <= 0.0 or lost.has("head") or not is_instance_valid(target) or target.dead or target.cloak_t > 0.0 or dist_to_target() > 90.0:
 			_unlock()
 	if locked:
 		# Verrouillé : la visée suit l'adversaire (instable si le radar est HS)
@@ -1565,8 +1565,8 @@ func _st_move(delta: float, on_floor: bool) -> void:
 		if _secondary():
 			return
 	# Lame secondaire : le bouton de tir frappe quand le bras armé est perdu
-	if lost.has("arm_r") and input.shoot_held and shot_cd <= 0.0:
-		shot_cd = 0.45
+	if (lost.has("arm_r") or cls == "striker") and input.shoot_held and shot_cd <= 0.0:
+		shot_cd = 0.36 if cls == "striker" else 0.45
 		combo = 0
 		_start_melee("stab")
 		return
@@ -1746,6 +1746,22 @@ func _armor_shards(at: Vector3, dir: Vector3, n: int) -> void:
 		game.fx.casing(at, v, sz, Color(0.32, 0.31, 0.3).lerp(data.color, 0.5), 1.6)
 
 
+## Secondes avant que le coup en cours ne porte, -1 s'il n'y en a pas.
+func time_to_hit() -> float:
+	match state:
+		"melee":
+			var hit_at := 0.2 / float(data.melee_speed)
+			if not melee_hit and state_t < hit_at:
+				return hit_at - state_t
+		"heavy":
+			if heavy_strike < 0.0:
+				return maxf(0.0, MechData.COMBAT.heavy_windup - state_t) + 0.06
+		"dashstrike", "slam", "ram":
+			if not melee_hit:
+				return 0.1
+	return -1.0
+
+
 func _melee_range() -> float:
 	match melee_kind:
 		"kick": return 2.6
@@ -1832,7 +1848,7 @@ func _melee_check(d: float, rng: float) -> void:
 	var finisher := combo == 2 and melee_kind == "normal"
 	match melee_kind:
 		"kick": dmg = data.melee_dmg[0] * 0.45
-		"stab": dmg = 40.0
+		"stab": dmg = 44.0 if cls == "striker" else 40.0
 	if frenzy_t > 0.0:
 		dmg *= 1.6
 	if riposte_t > 0.0:
@@ -2393,7 +2409,7 @@ func _st_dashstrike(_delta: float) -> void:
 # ---------------------------------------------------------------- armes
 
 func _weapons() -> void:
-	if cls == "vanguard" or lost.has("arm_r"):
+	if cls in ["vanguard", "striker"] or lost.has("arm_r"):
 		return
 	if not input.shoot_held or shoot_lock or shot_cd > 0.0 or reload_t > 0.0 or not is_instance_valid(target):
 		return
@@ -2899,6 +2915,57 @@ func _update_yaw(delta: float) -> void:
 	yaw = lerp_angle(yaw, want, clampf(16.0 / mass * delta, 0.0, 1.0))
 
 
+var parry_plate: Node3D
+var _pp_fill: ShaderMaterial
+var _pp_edge: ShaderMaterial
+
+
+## Bouclier de parade : cadre lumineux et voile léger devant le mecha.
+## Blanc éclatant pendant la fenêtre parfaite, ambre ensuite (garde).
+func _parry_visual() -> void:
+	var on := state == "parry" and not dead
+	if not on:
+		if parry_plate and parry_plate.visible:
+			parry_plate.visible = false
+		return
+	if parry_plate == null:
+		parry_plate = Node3D.new()
+		parry_plate.top_level = true
+		add_child(parry_plate)
+		_pp_fill = PS1.fx_material(Color(1, 1, 1))
+		_pp_edge = PS1.fx_material(Color(1, 1, 1))
+		var fill := MeshInstance3D.new()
+		var fm := BoxMesh.new()
+		fm.size = Vector3(3.0, 2.8, 0.04)
+		fill.mesh = fm
+		fill.material_override = _pp_fill
+		parry_plate.add_child(fill)
+		# cadre : 4 barres, plus 2 barres en X au centre (bras croisés)
+		for b in [[Vector3(3.1, 0.12, 0.06), Vector3(0, 1.4, 0), 0.0], [Vector3(3.1, 0.12, 0.06), Vector3(0, -1.4, 0), 0.0],
+				[Vector3(0.12, 2.9, 0.06), Vector3(1.5, 0, 0), 0.0], [Vector3(0.12, 2.9, 0.06), Vector3(-1.5, 0, 0), 0.0],
+				[Vector3(0.1, 3.6, 0.05), Vector3.ZERO, 40.0], [Vector3(0.1, 3.6, 0.05), Vector3.ZERO, -40.0]]:
+			var e := MeshInstance3D.new()
+			var em := BoxMesh.new()
+			em.size = b[0]
+			e.mesh = em
+			e.material_override = _pp_edge
+			e.position = b[1]
+			e.rotation_degrees = Vector3(0, 0, b[2])
+			parry_plate.add_child(e)
+	parry_plate.visible = true
+	var perfect := state_t <= PARRY_PERFECT
+	var grow := clampf(state_t / 0.06, 0.0, 1.0)
+	var pulse := 0.5 + 0.5 * sin(state_t * 28.0)
+	if perfect:
+		_pp_fill.set_shader_parameter("albedo", Color(0.7, 0.85, 1.0, 0.22))
+		_pp_edge.set_shader_parameter("albedo", Color(0.9, 0.97, 1.0, 1.0))
+	else:
+		_pp_fill.set_shader_parameter("albedo", Color(1.0, 0.55, 0.15, 0.06 + 0.04 * pulse))
+		_pp_edge.set_shader_parameter("albedo", Color(1.0, 0.6, 0.2, 0.45 + 0.2 * pulse))
+	parry_plate.global_position = hurt_center() + facing() * 1.7 + Vector3.UP * 0.45
+	parry_plate.global_transform.basis = Basis.looking_at(-facing(), Vector3.UP).scaled(Vector3(grow, grow, 1.0) * (1.35 if perfect else 1.22))
+
+
 func _process(delta: float) -> void:
 	if model == null:
 		return
@@ -2907,6 +2974,7 @@ func _process(delta: float) -> void:
 	if game and not dead:
 		_leak(delta)
 	_overheat_visual(delta)
+	_parry_visual()
 	# camouflage : silhouette qui scintille à peine
 	var cl := cloak_t > 0.0 and not dead
 	if cl != model.has_meta("cloaked"):
@@ -3076,15 +3144,18 @@ func _process(delta: float) -> void:
 					torso_y = lerpf(0.9, -0.4, t)
 					arm_r_x = lerpf(-0.6, -1.7, t)
 		"parry":
-			# bras croisés devant le cockpit (garde : plus bas, plus ramassé)
-			arm_l_x = -1.5
-			arm_r_x = -1.5
-			torso_y = 0.25
-			lean_x = -0.15 if not guarding else 0.1
-			if guarding:
-				body_y -= 0.2
-				knee_l_a = 0.6
-				knee_r_a = 0.6
+			# bras croisés en X devant le cockpit, levés d'un coup sec
+			var snap := clampf(state_t / 0.07, 0.0, 1.0)
+			var over := sin(snap * PI) * 0.35 # léger dépassement à l'ouverture
+			arm_l_x = lerpf(-0.3, -1.75, snap) - over
+			arm_r_x = lerpf(-0.3, -1.75, snap) - over
+			arm_l_z = 0.55 * snap
+			arm_r_z = -0.55 * snap
+			torso_y = 0.0
+			lean_x = 0.22 * snap
+			body_y -= 0.25 * snap
+			knee_l_a = 0.4 + 0.5 * snap
+			knee_r_a = 0.4 + 0.5 * snap
 		"heavy":
 			if heavy_strike < 0.0:
 				# armement : le bras part loin derrière, le châssis se tord

@@ -11,7 +11,7 @@ const RESPAWN_TICKS := 180
 const P_COLORS := [Color(1.0, 0.6, 0.15), Color(0.3, 0.8, 1.0), Color(0.5, 1.0, 0.4), Color(1.0, 0.45, 0.85)]
 const DIFF_NAMES := ["FACILE", "NORMALE", "DIFFICILE"]
 const DIFF_LEVEL := [0.15, 0.55, 0.95]
-const GAME_VERSION := "1.17"
+const GAME_VERSION := "1.18"
 const MENU := ["solo", "versus", "online", "diff", "volume", "music", "sfx", "sens", "full", "controls", "quit", "options", "back", "p2", "p3", "p4"]
 ## Menu principal court ; les réglages sont dans un écran OPTIONS à part.
 const MAIN_IDS := ["solo", "range", "tuto", "versus", "online", "defis", "options", "controls", "quit"]
@@ -3406,6 +3406,29 @@ func _cockpit(m: Mech, e: Mech, v: Dictionary, cam: Camera3D, x0: float, w: floa
 	var cx := x0 + w * 0.5
 	var cy := H * 0.5
 	var sh := Color(0, 0, 0, 0.55)
+	# --- alerte : un ennemi tout proche arme un coup (losange rouge au-dessus du
+	# réticule, qui devient blanc quand c'est le moment de parer)
+	var warn := -1.0
+	for om: Mech in mechs:
+		if om == m or om.dead or om.team == m.team and team_mode() or om.cloak_t > 0.0:
+			continue
+		if om.global_position.distance_to(m.global_position) > 10.0:
+			continue
+		var tl := om.time_to_hit()
+		if tl >= 0.0 and (warn < 0.0 or tl < warn):
+			warn = tl
+	if warn >= 0.0:
+		var now := warn <= 0.12
+		var wc := Color(1, 1, 1) if now else Color(1, 0.2, 0.1)
+		var wp := Vector2(x0 + w * 0.5, H * 0.5 - 26.0)
+		var r2 := 6.0 + (3.0 if now else clampf(1.0 - warn / 0.5, 0.0, 1.0) * 3.0)
+		var dia := PackedVector2Array([wp + Vector2(0, -r2), wp + Vector2(r2, 0), wp + Vector2(0, r2), wp + Vector2(-r2, 0), wp + Vector2(0, -r2)])
+		ui.draw_colored_polygon(dia, Color(0, 0, 0, 0.6))
+		ui.draw_polyline(dia, wc, 1.5)
+		ui.draw_rect(Rect2(wp + Vector2(-0.75, -r2 * 0.5), Vector2(1.5, r2 * 0.55)), wc)
+		ui.draw_rect(Rect2(wp + Vector2(-0.75, r2 * 0.25), Vector2(1.5, 1.5)), wc)
+		if now:
+			ui.draw_arc(wp, r2 + 4.0, 0, TAU, 16, Color(1, 1, 1, 0.6), 1.0)
 	# --- zone de visée (invisible, sert à placer la flèche hors écran)
 	var fw := minf(w * 0.4, 180.0)
 	var fh := H * 0.36
@@ -3562,8 +3585,8 @@ func _cockpit(m: Mech, e: Mech, v: Dictionary, cam: Camera3D, x0: float, w: floa
 	_txt(Vector2(px, py + 8), arm_name, 7, hc)
 	if m.cls == "vanguard" and not m.lost.has("arm_r"):
 		_txt(Vector2(px, py + 21), "BOUCLIER", 11, hc if not m.blocking else Color(1, 1, 1))
-	elif m.lost.has("arm_r"):
-		_txt(Vector2(px, py + 21), "TIR = LAME", 10, hc)
+	elif m.lost.has("arm_r") or m.cls == "striker":
+		_txt(Vector2(px, py + 21), "TIR = ESTOC" if m.cls == "striker" else "TIR = LAME", 10, hc)
 	elif m.reload_t > 0.0:
 		var rk: float = m.reload_progress()
 		var rtxt := "BROUILLE" if m.jam_t > 0.0 else ("ENRAYE" if m.reload_fb < 0.0 else "RECHARGE")

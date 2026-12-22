@@ -689,13 +689,14 @@ static func _gun_arm(m: Mech, a: Node3D, mt: Dictionary) -> void:
 			m.muzzle_len = 2.35
 			return
 		"striker":
-			# lanceur de poignet : deux canons courts sous l'avant-bras
-			PS1.part(a, "box", Vector3(0.3, 0.7, 0.34), Vector3(0, -1.05, 0), mt.c1)
-			for x in [-0.08, 0.08]:
-				PS1.part(a, "cyl", Vector3(0.06, 0.5, 0), Vector3(x, -1.55, 0.12), mt.steel)
-			for i in 3:
-				PS1.part(a, "box", Vector3(0.32, 0.04, 0.36), Vector3(0, -0.85 - i * 0.18, 0), mt.glow)
-			m.muzzle_len = 1.75
+			# lame d'estoc : longue pointe d'acier sur l'avant-bras droit
+			PS1.part(a, "box", Vector3(0.3, 0.6, 0.34), Vector3(0, -1.0, 0), mt.c1)
+			PS1.part(a, "box", Vector3(0.06, 1.9, 0.18), Vector3(0, -2.1, 0.06), mt.steel)
+			PS1.part(a, "box", Vector3(0.07, 1.8, 0.04), Vector3(0, -2.1, 0.17), mt.glow)
+			PS1.part(a, "prism", Vector3(0.06, 0.4, 0.18), Vector3(0, -3.2, 0.06), mt.steel, Vector3(180, 0, 0))
+			for i in 2:
+				PS1.part(a, "box", Vector3(0.32, 0.04, 0.36), Vector3(0, -0.85 - i * 0.2, 0), mt.glow)
+			m.muzzle_len = 1.5
 			return
 		"assault":
 			# fusil intégré : canon long le long de l'avant-bras, garde blindée
