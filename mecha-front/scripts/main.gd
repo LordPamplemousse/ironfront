@@ -6,12 +6,14 @@ const WINS_NEEDED := 2
 const P_COLORS := [Color(1.0, 0.6, 0.15), Color(0.3, 0.8, 1.0), Color(0.5, 1.0, 0.4), Color(1.0, 0.45, 0.85)]
 const DIFF_NAMES := ["FACILE", "NORMALE", "DIFFICILE"]
 const DIFF_LEVEL := [0.15, 0.55, 0.95]
-const GAME_VERSION := "0.8"
-const MENU := ["solo", "versus", "online", "diff", "volume", "music", "sens", "full", "controls", "quit", "options", "back"]
+const GAME_VERSION := "0.9"
+const MENU := ["solo", "versus", "online", "diff", "volume", "music", "sfx", "sens", "full", "controls", "quit", "options", "back", "p2", "p3", "p4"]
 ## Menu principal court ; les réglages sont dans un écran OPTIONS à part.
 const MAIN_IDS := ["solo", "versus", "online", "options", "controls", "quit"]
-const OPT_IDS := ["diff", "volume", "music", "sens", "full", "back"]
-const SETTING_IDS := ["diff", "volume", "music", "sens", "full"]
+## ÉCRAN SCINDÉ : nombre de joueurs sur la même machine
+const SPLIT_IDS := ["p2", "p3", "p4", "back"]
+const OPT_IDS := ["diff", "volume", "music", "sfx", "sens", "full", "back"]
+const SETTING_IDS := ["diff", "volume", "music", "sfx", "sens", "full"]
 const MAIN_DESC := {
 	"solo": "Un joueur contre l'IA.",
 	"versus": "Deux joueurs sur le meme ecran (clavier ou manettes).",
@@ -22,6 +24,7 @@ const MAIN_DESC := {
 	"diff": "Niveau de l'IA en solo.",
 	"volume": "Volume general (sons).",
 	"music": "Volume de la musique.",
+	"sfx": "Volume des effets : tirs, impacts, menus.",
 	"sens": "Sensibilite de la visee a la souris et au stick.",
 	"full": "Plein ecran ou fenetre (F11).",
 	"back": "Revenir au menu principal.",
@@ -127,6 +130,7 @@ func _load_settings() -> void:
 	if c.load("user://settings.cfg") == OK:
 		volume = int(c.get_value("audio", "volume", 5))
 		music_vol = int(c.get_value("audio", "music", 6))
+		sfx_vol = int(c.get_value("audio", "sfx", 8))
 		sens = int(c.get_value("input", "sens", 5))
 		fullscreen = bool(c.get_value("video", "fullscreen", true))
 		ip_text = str(c.get_value("net", "ip", ""))
@@ -139,6 +143,7 @@ func _save_settings() -> void:
 	var c := ConfigFile.new()
 	c.set_value("audio", "volume", volume)
 	c.set_value("audio", "music", music_vol)
+	c.set_value("audio", "sfx", sfx_vol)
 	c.set_value("input", "sens", sens)
 	c.set_value("video", "fullscreen", fullscreen)
 	c.set_value("net", "ip", ip_text)
@@ -148,12 +153,17 @@ func _save_settings() -> void:
 
 
 var music_vol := 6
+var sfx_vol := 8
 var music: AudioStreamPlayer
 
 
-## Musique du jeu, en boucle (lue directement depuis le fichier MP3).
-func _start_music() -> void:
-	var path := "res://audio/music.mp3"
+var music_menu: AudioStream
+var music_fight: AudioStream
+var music_fights: Array = [] # musiques de combat, une par match à tour de rôle
+var fight_track := -1
+
+
+func _load_mp3(path: String) -> AudioStreamMP3:
 	var st: AudioStreamMP3 = null
 	if ResourceLoader.exists(path):
 		# version exportée : le MP3 est une ressource importée
@@ -161,9 +171,23 @@ func _start_music() -> void:
 	if st == null and FileAccess.file_exists(path):
 		st = AudioStreamMP3.new()
 		st.data = FileAccess.get_file_as_bytes(path)
+	if st:
+		st.loop = true
+	return st
+
+
+## Musiques en boucle : une pour les menus, une pour les combats.
+func _start_music() -> void:
+	music_menu = _load_mp3("res://audio/music.mp3")
+	for pth in ["res://audio/music_fight.mp3", "res://audio/music_fight2.mp3"]:
+		var ms := _load_mp3(pth)
+		if ms:
+			music_fights.append(ms)
+	if not music_fights.is_empty():
+		music_fight = music_fights[0]
+	var st := music_menu
 	if st == null:
 		return
-	st.loop = true
 	music = AudioStreamPlayer.new()
 	music.stream = st
 	music.process_mode = Node.PROCESS_MODE_ALWAYS
@@ -176,6 +200,8 @@ func _apply_settings() -> void:
 	AudioServer.set_bus_volume_db(0, linear_to_db(maxf(volume / 10.0, 0.0001)) if volume > 0 else -80.0)
 	if music:
 		music.volume_db = linear_to_db(music_vol / 10.0) - 8.0 if music_vol > 0 else -80.0
+	if sfx:
+		sfx.vol_db = linear_to_db(sfx_vol / 10.0) if sfx_vol > 0 else -80.0
 	PlayerInput.mouse_sens = 0.0026 * sens / 5.0
 	PlayerInput.stick_sens = 3.2 * (0.5 + sens / 10.0)
 	var want := DisplayServer.WINDOW_MODE_FULLSCREEN if fullscreen else DisplayServer.WINDOW_MODE_WINDOWED
@@ -237,7 +263,7 @@ func _update_cams(delta: float) -> void:
 		v.shake = maxf(0.0, v.shake - delta * 2.5)
 		v.kick = maxf(0.0, v.kick - delta * 5.0)
 		var shake: Vector3 = Vector3(randf_range(-1, 1), randf_range(-1, 1), randf_range(-1, 1)) * v.shake * 0.5
-		if mode in ["title", "options", "controls", "online"]:
+		if mode in ["title", "options", "split", "controls", "online"]:
 			var a := mode_t * 0.12
 			cam.global_position = Vector3(cos(a) * 32.0, 13.0 + sin(a * 0.7) * 3.0, sin(a) * 32.0)
 			cam.look_at(Vector3(0, 2, 0))
@@ -311,7 +337,7 @@ func spawn_projectile(owner: Mech, kind: String, pos: Vector3, v: Vector3, dmg: 
 ## Une pièce vient d'être arrachée : message pour la victime et l'attaquant.
 func part_event(m: Mech, part: String) -> void:
 	var i := mechs.find(m)
-	if i < 0 or mode in ["title", "options", "controls", "select", "online"]:
+	if i < 0 or mode in ["title", "options", "split", "controls", "select", "online"]:
 		return
 	var mine := ""
 	var theirs := ""
@@ -341,7 +367,7 @@ func part_event(m: Mech, part: String) -> void:
 
 func parry_event(defender: Mech, attacker: Mech) -> void:
 	var i := mechs.find(defender)
-	if i < 0 or mode in ["title", "options", "controls", "select", "online"]:
+	if i < 0 or mode in ["title", "options", "split", "controls", "select", "online"]:
 		return
 	events[i] = ["PARADE PARFAITE !\nRIPOSTE : DEGATS +60%", 1.6]
 	if attacker and attacker.state in ["melee", "slam"]:
@@ -396,7 +422,7 @@ func on_hit(m: Mech, dmg: float) -> void:
 
 func on_mech_died(m: Mech) -> void:
 	sfx.play("ko")
-	if mode in ["title", "options", "controls", "online"]:
+	if mode in ["title", "options", "split", "controls", "online"]:
 		get_tree().create_timer(2.5).timeout.connect(_demo_reset)
 		return
 	if mode != "fight":
@@ -414,7 +440,7 @@ func on_mech_died(m: Mech) -> void:
 
 
 func _demo_reset() -> void:
-	if mode in ["title", "options", "controls", "online"]:
+	if mode in ["title", "options", "split", "controls", "online"]:
 		_reset_positions()
 
 
@@ -601,6 +627,10 @@ func _pick_of(p: int) -> int:
 
 
 func _start_match(seed := -1) -> void:
+	# musique de combat suivante
+	if not music_fights.is_empty():
+		fight_track = (fight_track + 1) % music_fights.size()
+		music_fight = music_fights[fight_track]
 	match_seed = seed if seed >= 0 else randi()
 	rec = {}
 	sfx.db_offset = 0.0
@@ -787,7 +817,18 @@ func _process(delta: float) -> void:
 	if Input.mouse_mode != mm and DisplayServer.get_name() != "headless":
 		Input.mouse_mode = mm
 	_update_cams(rd if paused else delta)
+	_update_music()
 	ui.queue_redraw()
+
+
+## Bascule entre la musique des menus et celle des combats.
+func _update_music() -> void:
+	if music == null:
+		return
+	var want: AudioStream = music_fight if mode in ["intro", "fight", "ko", "result"] and music_fight else music_menu
+	if want and music.stream != want:
+		music.stream = want
+		music.play()
 
 
 # ================================================================ entrées des menus
@@ -859,7 +900,7 @@ func _input(e: InputEvent) -> void:
 				wid = _vis_menu()[mi]
 			elif mi >= 0:
 				wid = MENU[mi]
-			if wid in ["diff", "volume", "music", "sens"]:
+			if wid in ["diff", "volume", "music", "sfx", "sens"]:
 				# molette sur un réglage : monter / baisser
 				_change_setting(wid, 1 if up else -1)
 			elif mode == "select":
@@ -881,7 +922,7 @@ func _hit_at() -> String:
 
 func _mouse_hover() -> void:
 	var a := _hit_at()
-	if mode in ["title", "options"] and a.begins_with("menu:"):
+	if mode in ["title", "options", "split"] and a.begins_with("menu:"):
 		var i := int(a.substr(5))
 		if i != menu_i:
 			menu_i = i
@@ -911,7 +952,7 @@ func _mouse_click() -> void:
 		return
 	if a.begins_with("menu:"):
 		menu_i = int(a.substr(5))
-		_action("right" if _vis_menu()[menu_i] in ["diff", "volume", "music", "sens"] else "ok", 0)
+		_action("right" if _vis_menu()[menu_i] in ["diff", "volume", "music", "sfx", "sens"] else "ok", 0)
 	elif a.begins_with("menuL:") or a.begins_with("menuR:"):
 		# boutons - et + des réglages (menu principal et pause)
 		var mi := int(a.substr(6))
@@ -969,6 +1010,7 @@ func _change_setting(id: String, d: int) -> void:
 		"diff": difficulty = (difficulty + 3 + d) % 3
 		"volume": volume = clampi(volume + d, 0, 10)
 		"music": music_vol = clampi(music_vol + d, 0, 10)
+		"sfx": sfx_vol = clampi(sfx_vol + d, 0, 10)
 		"sens": sens = clampi(sens + d, 1, 10)
 		"full": fullscreen = not fullscreen
 	_apply_settings()
@@ -1039,7 +1081,7 @@ func _action(a: String, p: int) -> void:
 				get_tree().paused = false
 		return
 	match mode:
-		"title", "options":
+		"title", "options", "split":
 			var vis := _vis_menu()
 			menu_i = clampi(menu_i, 0, vis.size() - 1)
 			var id: String = vis[menu_i]
@@ -1051,6 +1093,15 @@ func _action(a: String, p: int) -> void:
 				sfx.play("menu")
 			elif id in SETTING_IDS and a in ["left", "right", "ok"]:
 				_change_setting(id, -1 if a == "left" else 1)
+			elif mode == "split" and (a in ["back", "back_pad", "quit"] or (a == "ok" and id == "back")):
+				_set_mode("title")
+				menu_i = MAIN_IDS.find("versus")
+				sfx.play("menu")
+			elif mode == "split" and a == "ok":
+				sfx.play("ok")
+				versus = true
+				n_fighters = int(id.substr(1))
+				_go_select()
 			elif mode == "options" and (a in ["back", "back_pad", "quit"] or (a == "ok" and id == "back")):
 				_set_mode("title")
 				menu_i = MAIN_IDS.find("options")
@@ -1060,10 +1111,11 @@ func _action(a: String, p: int) -> void:
 				match id:
 					"solo":
 						versus = false
+						n_fighters = 2
 						_go_select()
 					"versus":
-						versus = true
-						_go_select()
+						_set_mode("split")
+						menu_i = 0
 					"online":
 						_go_online()
 					"controls":
@@ -1177,15 +1229,13 @@ func _draw_ui() -> void:
 	match mode:
 		"title": _draw_title(size)
 		"options": _draw_options(size)
+		"split": _draw_split(size)
 		"controls": _draw_controls(size)
 		"select": _draw_select(size)
 		"online": _draw_online(size)
 		_: _draw_hud(size)
 	if msg_t > 0.0 and message != "" and mode not in ["title", "controls", "select", "online"]:
-		var pulse := 1.0 + 0.06 * sin(mode_t * 12.0)
-		_txt(Vector2(0, size.y * 0.42), message, int(34 * pulse), Color(1, 0.85, 0.3), HORIZONTAL_ALIGNMENT_CENTER, size.x)
-		if sub_message != "":
-			_txt(Vector2(0, size.y * 0.42 + 22), sub_message, 12, Color(1, 1, 1), HORIZONTAL_ALIGNMENT_CENTER, size.x)
+		_banner(size, message, sub_message)
 	if mode == "result":
 		_button(Rect2(size.x / 2 - 110, size.y * 0.42 + 40, 100, 20), "REVANCHE", "act:ok")
 		_button(Rect2(size.x / 2 + 10, size.y * 0.42 + 40, 100, 20), "MENU", "act:back")
@@ -1199,6 +1249,36 @@ func _draw_ui() -> void:
 	ui.draw_set_transform(Vector2.ZERO, 0.0, Vector2.ONE)
 
 
+## Bandeau d'annonce (manche, combat, K.O., victoire) : bande noire bordée
+## de rayures de danger, texte italique en métal usé qui glisse en place.
+func _banner(size: Vector2, title: String, sub: String) -> void:
+	var cy := size.y * 0.4
+	var bh := 34.0 if sub == "" else 46.0
+	var op := _ease_out_ui(clampf(mode_t / 0.18, 0.0, 1.0))
+	var band := Rect2(0, cy - bh / 2 * op, size.x, bh * op)
+	ui.draw_rect(band, Color(0.02, 0.02, 0.025, 0.86))
+	for e in 2:
+		var y := band.position.y - 3.0 if e == 0 else band.end.y
+		var off := fmod(mode_t * (30.0 if e == 0 else -30.0), 14.0)
+		var x := -14.0 + off
+		while x < size.x + 14.0:
+			ui.draw_colored_polygon(PackedVector2Array([Vector2(x, y + 3), Vector2(x + 5, y), Vector2(x + 9, y), Vector2(x + 4, y + 3)]), Color(0.95, 0.65, 0.1))
+			x += 14.0
+	if op < 1.0:
+		return
+	# le titre arrive de la gauche et freine
+	var slide := _ease_out_ui(clampf((mode_t - 0.12) / 0.25, 0.0, 1.0))
+	var dx := (1.0 - slide) * -size.x * 0.4
+	var ty := cy + (8.0 if sub == "" else 2.0)
+	for j in range(4, 0, -1):
+		_txt_sk(Vector2(dx + j * 0.6, ty + j * 0.6), title, 28, Color(0.18, 0.12, 0.08), size.x, ty, false)
+	_txt_sk(Vector2(dx, ty), title, 28, Color(0.66, 0.58, 0.44), size.x, ty, true)
+	_txt_sk(Vector2(dx - 0.4, ty - 1.0), title, 28, Color(0.95, 0.92, 0.84, 0.75), size.x, ty, false)
+	if sub != "":
+		ui.draw_rect(Rect2(size.x / 2 - 90, ty + 5, 180, 1), MENU_ORANGE)
+		_txt(Vector2(-dx, ty + 16), sub, 9, Color(1, 0.6, 0.2), HORIZONTAL_ALIGNMENT_CENTER, size.x)
+
+
 func _menu_label(id: String) -> String:
 	match id:
 		"solo": return "1 JOUEUR  -  CONTRE L'IA"
@@ -1207,6 +1287,7 @@ func _menu_label(id: String) -> String:
 		"diff": return "IA : < %s >" % DIFF_NAMES[difficulty]
 		"volume": return "VOLUME : < %d / 10 >" % volume
 		"music": return "MUSIQUE : < %d / 10 >" % music_vol
+		"sfx": return "EFFETS : < %d / 10 >" % sfx_vol
 		"sens": return "SENSIBILITE VISEE : < %d / 10 >" % sens
 		"full": return "PLEIN ECRAN : %s" % ("OUI" if fullscreen else "NON")
 		"controls": return "COMMANDES"
@@ -1282,33 +1363,107 @@ func _panel(r: Rect2, title := "") -> void:
 
 func _draw_title(size: Vector2) -> void:
 	ui.draw_rect(Rect2(0, 0, size.x, size.y), Color(0.01, 0.01, 0.015, 0.55))
-	_logo(size, 62.0, 46)
-	var names := {"solo": "1 JOUEUR", "versus": "2 JOUEURS", "online": "EN LIGNE", "options": "OPTIONS", "controls": "COMMANDES", "quit": "QUITTER"}
-	var pr := Rect2(size.x / 2 - 90, 100, 180, MAIN_IDS.size() * 21.0 + 6)
-	_panel(pr)
-	menu_i = clampi(menu_i, 0, MAIN_IDS.size() - 1)
-	for i in MAIN_IDS.size():
-		var id: String = MAIN_IDS[i]
-		var r := Rect2(pr.position.x + 4, pr.position.y + 4 + i * 21.0, pr.size.x - 8, 18)
-		_hit(r, "menu:%d" % i)
-		var sel_i := i == menu_i
-		ui.draw_rect(r, MENU_ORANGE if sel_i else Color(0.06, 0.06, 0.07))
-		_bevel(r, Color(1, 1, 1, 0.18), Color(0, 0, 0, 0.6), 1.0)
-		_txt(Vector2(r.position.x, r.position.y + 13.5), names[id], 13, Color(0.05, 0.04, 0.03) if sel_i else Color(0.92, 0.92, 0.92), HORIZONTAL_ALIGNMENT_CENTER, r.size.x)
-	_txt(Vector2(size.x - 60, 10), "VERSION " + GAME_VERSION, 8, Color(0.7, 0.65, 0.75), HORIZONTAL_ALIGNMENT_RIGHT, 54)
+	_hazard_bands(size)
+	# logo : grésillement de temps en temps, comme un vieil écran d'atelier
+	var flick := sin(mode_t * 13.0) > 0.97 or fmod(mode_t, 4.3) < 0.06
+	if not flick:
+		_logo(size, 62.0, 46)
+	var names := {"solo": "SOLO", "versus": "ECRAN SCINDE", "online": "MULTIJOUEUR", "options": "OPTIONS", "controls": "COMMANDES", "quit": "QUITTER"}
+	_menu_list(size, MAIN_IDS, names, 100.0)
+	_txt(Vector2(size.x - 60, 17), "VERSION " + GAME_VERSION, 8, Color(0.7, 0.65, 0.75), HORIZONTAL_ALIGNMENT_RIGHT, 54)
 
 
 func _vis_menu() -> Array:
+	if mode == "split":
+		return SPLIT_IDS
 	return OPT_IDS if mode == "options" else MAIN_IDS
+
+
+## Liste de gros boutons animée : le panneau s'ouvre comme un volet,
+## les boutons glissent un par un, la sélection a des rayures qui défilent.
+func _menu_list(size: Vector2, ids: Array, names: Dictionary, y0: float) -> void:
+	var full := Rect2(size.x / 2 - 90, y0, 180, ids.size() * 21.0 + 6)
+	var open := _ease_out_ui(clampf(mode_t / 0.28, 0.0, 1.0))
+	var pr := Rect2(full.position.x, full.position.y + full.size.y * (1.0 - open) * 0.5, full.size.x, full.size.y * open)
+	_panel(pr)
+	if open < 1.0:
+		# étincelles sur les bords du volet qui s'ouvre
+		for e in 2:
+			var yy := pr.position.y if e == 0 else pr.end.y
+			for kk in 4:
+				ui.draw_rect(Rect2(pr.position.x + randf() * pr.size.x, yy - 1, 2, 2), Color(1, 0.8, 0.4))
+		return
+	menu_i = clampi(menu_i, 0, ids.size() - 1)
+	for i in ids.size():
+		var id: String = ids[i]
+		var slide := _ease_out_ui(clampf((mode_t - 0.28 - i * 0.05) / 0.2, 0.0, 1.0))
+		if slide <= 0.0:
+			continue
+		var r := Rect2(pr.position.x + 4 - (1.0 - slide) * 40.0, pr.position.y + 4 + i * 21.0, pr.size.x - 8, 18)
+		_hit(r, "menu:%d" % i)
+		var sel_i := i == menu_i
+		ui.draw_rect(r, MENU_ORANGE if sel_i else Color(0.06, 0.06, 0.07, slide))
+		if sel_i:
+			# rayures de danger qui défilent dans la sélection
+			var off := fmod(mode_t * 30.0, 12.0)
+			var x := r.position.x - 12.0 + off
+			while x < r.end.x:
+				var a := maxf(x, r.position.x)
+				var b := minf(x + 5.0, r.end.x)
+				if b > a:
+					ui.draw_rect(Rect2(a, r.position.y, b - a, 2), Color(0.1, 0.06, 0.02, 0.6))
+					ui.draw_rect(Rect2(a, r.end.y - 2, b - a, 2), Color(0.1, 0.06, 0.02, 0.6))
+				x += 12.0
+			# petit curseur clignotant
+			if int(mode_t * 4) % 2 == 0:
+				ui.draw_colored_polygon(PackedVector2Array([Vector2(r.position.x - 8, r.position.y + 5), Vector2(r.position.x - 3, r.position.y + 9), Vector2(r.position.x - 8, r.position.y + 13)]), MENU_ORANGE)
+		_bevel(r, Color(1, 1, 1, 0.18), Color(0, 0, 0, 0.6), 1.0)
+		_txt(Vector2(r.position.x, r.position.y + 13.5), names[id], 13, Color(0.05, 0.04, 0.03) if sel_i else Color(0.92, 0.92, 0.92, slide), HORIZONTAL_ALIGNMENT_CENTER, r.size.x)
+	# ligne de balayage qui descend le panneau
+	var sy := pr.position.y + fmod(mode_t * 40.0, pr.size.y)
+	ui.draw_rect(Rect2(pr.position.x, sy, pr.size.x, 1), Color(1, 0.6, 0.2, 0.15))
+
+
+func _ease_out_ui(t: float) -> float:
+	return 1.0 - pow(1.0 - t, 3.0)
+
+
+## Bandes de danger qui défilent en haut et en bas de l'écran (menus).
+func _hazard_bands(size: Vector2) -> void:
+	for e in 2:
+		var y := 0.0 if e == 0 else size.y - 6.0
+		ui.draw_rect(Rect2(0, y, size.x, 6), Color(0.08, 0.07, 0.06, 0.95))
+		var off := fmod(mode_t * (18.0 if e == 0 else -18.0), 16.0)
+		var x := -16.0 + off
+		while x < size.x + 16.0:
+			ui.draw_colored_polygon(PackedVector2Array([Vector2(x, y + 6), Vector2(x + 6, y), Vector2(x + 11, y), Vector2(x + 5, y + 6)]), Color(0.95, 0.7, 0.1, 0.85))
+			x += 16.0
+
+
+## ÉCRAN SCINDÉ : combien de joueurs ?
+func _draw_split(size: Vector2) -> void:
+	ui.draw_rect(Rect2(0, 0, size.x, size.y), Color(0.01, 0.01, 0.015, 0.6))
+	_hazard_bands(size)
+	_txt(Vector2(0, 60), "ECRAN SCINDE", 22, Color(0.95, 0.95, 0.95), HORIZONTAL_ALIGNMENT_CENTER, size.x)
+	ui.draw_rect(Rect2(size.x / 2 - 60, 64, 120, 2), MENU_ORANGE)
+	_menu_list(size, SPLIT_IDS, {"p2": "2 JOUEURS", "p3": "3 JOUEURS", "p4": "4 JOUEURS", "back": "RETOUR"}, 84.0)
+	var pads := Input.get_connected_joypads().size()
+	var need := ["", "", "J1 clavier + souris, J2 clavier droit (ou manettes)", "J3 a la manette", "J3 et J4 a la manette"]
+	var id: String = SPLIT_IDS[clampi(menu_i, 0, SPLIT_IDS.size() - 1)]
+	if id != "back":
+		var nn := int(id.substr(1))
+		_txt(Vector2(0, 186), need[nn], 8, Color(1, 0.75, 0.45), HORIZONTAL_ALIGNMENT_CENTER, size.x)
+		_txt(Vector2(0, 198), "MANETTES BRANCHEES : %d" % pads, 8, Color(0.75, 0.8, 0.9), HORIZONTAL_ALIGNMENT_CENTER, size.x)
 
 
 ## Écran OPTIONS : une ligne par réglage, valeur entre deux grosses flèches.
 func _draw_options(size: Vector2) -> void:
 	ui.draw_rect(Rect2(0, 0, size.x, size.y), Color(0.01, 0.01, 0.015, 0.6))
+	_hazard_bands(size)
 	var pr := Rect2(size.x / 2 - 150, 52, 300, OPT_IDS.size() * 24.0 + 8)
 	_panel(pr, "OPTIONS")
 	menu_i = clampi(menu_i, 0, OPT_IDS.size() - 1)
-	var labels := {"diff": "DIFFICULTE IA", "volume": "VOLUME", "music": "MUSIQUE", "sens": "VISEE", "full": "PLEIN ECRAN", "back": "RETOUR"}
+	var labels := {"diff": "DIFFICULTE IA", "volume": "VOLUME GENERAL", "music": "MUSIQUE", "sfx": "EFFETS", "sens": "VISEE", "full": "PLEIN ECRAN", "back": "RETOUR"}
 	for i in OPT_IDS.size():
 		var id: String = OPT_IDS[i]
 		var r := Rect2(pr.position.x + 4, pr.position.y + 4 + i * 24.0, pr.size.x - 8, 20)
@@ -1326,6 +1481,7 @@ func _draw_options(size: Vector2) -> void:
 			"diff": val = DIFF_NAMES[difficulty]
 			"volume": val = "%d / 10" % volume
 			"music": val = "%d / 10" % music_vol
+			"sfx": val = "%d / 10" % sfx_vol
 			"sens": val = "%d / 10" % sens
 			"full": val = "OUI" if fullscreen else "NON"
 		var mi := MENU.find(id)
@@ -1339,8 +1495,8 @@ func _draw_options(size: Vector2) -> void:
 			ui.draw_colored_polygon(tri, Color(0.05, 0.05, 0.06) if over else Color(1, 0.6, 0.2))
 		_txt(Vector2(ax + 24, r.position.y + 15), val, 11, tc, HORIZONTAL_ALIGNMENT_CENTER, r.end.x - 26 - ax - 24)
 		# jauge pour les réglages numériques
-		if id in ["volume", "music", "sens"]:
-			var vv: int = {"volume": volume, "music": music_vol, "sens": sens}[id]
+		if id in ["volume", "music", "sfx", "sens"]:
+			var vv: int = {"volume": volume, "music": music_vol, "sfx": sfx_vol, "sens": sens}[id]
 			for kk in 10:
 				ui.draw_rect(Rect2(ax + 28 + kk * 8.0, r.position.y + 17, 6, 2), (Color(0.05, 0.04, 0.03) if sel_i else Color(1, 0.6, 0.2)) if kk < vv else Color(0.3, 0.3, 0.32))
 	_txt(Vector2(0, pr.end.y + 14), MAIN_DESC[OPT_IDS[menu_i]], 9, Color(1, 0.75, 0.45), HORIZONTAL_ALIGNMENT_CENTER, size.x)
@@ -1488,20 +1644,21 @@ func _draw_select(size: Vector2) -> void:
 		var x := lx if p == 0 else fr.position.x
 		var y := 166.0
 		var ww := fr.end.x - lx if p == 0 else (lx + 94.0) - fr.position.x
-		ui.draw_rect(Rect2(x, y - 4, ww, 66), Color(0, 0, 0, 0.6))
+		ui.draw_rect(Rect2(x, y - 4, ww, 58), Color(0, 0, 0, 0.6))
 		ui.draw_rect(Rect2(x, y - 4, ww, 1), col)
-		_txt(Vector2(x + 3, y + 5), str(d.style), 7, Color(0.85, 0.85, 0.9))
-		_txt(Vector2(x + 3, y + 14), str(d.arms), 7, Color(1, 0.8, 0.5))
+		_txt(Vector2(x + 3, y + 6), str(d.style), 8, Color(0.92, 0.92, 0.95))
 		var keys: Array = d.bars.keys()
 		for bi in keys.size():
 			var bx := x + 3 + (bi % 2) * (ww * 0.5)
-			var byy := y + 19 + (bi / 2) * 9
+			var byy := y + 10 + (bi / 2) * 9
 			_txt(Vector2(bx, byy + 6), str(keys[bi]), 7, Color(0.75, 0.75, 0.8))
 			for b in 5:
 				ui.draw_rect(Rect2(bx + 42 + b * 11, byy + 1, 9, 5), col if b < d.bars[keys[bi]] else Color(0.25, 0.22, 0.28))
 		if str(d.get("secondary_name", "")) != "":
-			_txt(Vector2(x + 3, y + 46), "ARME 2 : " + str(d.secondary_name), 7, Color(1, 0.8, 0.5))
-		_txt(Vector2(x + 3, y + 55), "SPECIALE : " + str(d.special_name), 7, d.glow)
+			_txt(Vector2(x + 3, y + 39), "ARME 2", 6, Color(0.6, 0.6, 0.65))
+			_txt(Vector2(x + 34, y + 39), str(d.secondary_name), 7, Color(1, 0.8, 0.5))
+		_txt(Vector2(x + 3, y + 49), "SPECIALE", 6, Color(0.6, 0.6, 0.65))
+		_txt(Vector2(x + 34, y + 49), str(d.special_name), 7, d.glow)
 	_button(Rect2(size.x / 2 - 55, size.y - 36, 110, 16), "PRET !" if net_on else "COMBATTRE", "act:ok_all" if versus and not net_on else "act:ok", Color(0.6, 1, 0.4))
 	if net_on:
 		var wait := "EN ATTENTE DE L'ADVERSAIRE..." if ready_p[net_me] and not ready_p[1 - net_me] else ("L'ADVERSAIRE EST PRET" if ready_p[1 - net_me] else "")
@@ -1509,8 +1666,7 @@ func _draw_select(size: Vector2) -> void:
 		_txt(Vector2(size.x - 80, 12), "PING %d ms" % int(net.rtt * 1000.0), 7, Color(0.7, 0.8, 0.9), HORIZONTAL_ALIGNMENT_CENTER, 80)
 	_button(Rect2(6, 6, 56, 13), "RETOUR", "act:back")
 	_fighter_count(size)
-	var hint := "J1 : Q/D ou Z/S, ESPACE    J2 : FLECHES + ENTREE" if versus else "CLIC SUR UN MECHA OU FLECHES / MOLETTE"
-	_txt(Vector2(0, size.y - 6), hint, 7, Color(0.8, 0.75, 0.85), HORIZONTAL_ALIGNMENT_CENTER, size.x)
+
 
 
 ## Choix du nombre de mechas (2, 3 ou 4, chacun pour soi).

@@ -16,8 +16,8 @@ static func build(m: Mech) -> void:
 	var fam := m.id
 	# Blindage peint et usé, avec numéro de série au pochoir sur la plaque principale
 	var serial: String = SERIALS.get(m.cls, "00")
-	var c1 := _mat(m, d.color, "flesh" if fam == "bio" else "plate:" + serial, 0.0)
-	var c2 := _mat(m, d.color2, "flesh" if fam == "bio" else "plate", 0.0)
+	var c1 := _mat(m, d.color, "plate:" + serial, 0.0)
+	var c2 := _mat(m, d.color2, "plate", 0.0)
 	var dark := _mat(m, Color(0.24, 0.23, 0.25), "joint", 0.0)
 	var glow := _mat(m, d.glow, "metal", 1.4)
 	var steel := _mat(m, Color(0.75, 0.75, 0.8), "metal", 0.2)
@@ -51,8 +51,16 @@ static func build(m: Mech) -> void:
 		PS1.part(side, "box", Vector3(leg_w, 0.8, leg_w * 1.15), Vector3(0, -0.38, 0), c2)
 		var knee := PS1.pivot(side, Vector3(0, -0.78, 0))
 		PS1.part(knee, "box", Vector3(leg_w * 1.2, 0.25, leg_w * 1.3), Vector3(0, 0, 0.05), dark)
-		PS1.part(knee, "box", Vector3(leg_w * 0.9, 0.62, leg_w), Vector3(0, -0.35, 0), c1)
-		PS1.part(knee, "box", Vector3(leg_w * 1.3, 0.14, leg_w * 2.2), Vector3(0, -0.66, 0.12), dark)
+		var rev := m.cls == "striker"
+		var shin := 0.84 if rev else 0.62
+		PS1.part(knee, "box", Vector3(leg_w * 0.9, shin, leg_w), Vector3(0, -shin * 0.56, 0), c1)
+		if rev:
+			# jambe inversée : pied-griffe à trois orteils
+			for zz in [-0.12, 0.12]:
+				PS1.part(knee, "box", Vector3(0.1, 0.1, 0.55), Vector3(zz, -shin - 0.02, 0.2), dark, Vector3(0, zz * 120.0, 0))
+			PS1.part(knee, "box", Vector3(0.1, 0.1, 0.4), Vector3(0, -shin - 0.02, -0.18), dark)
+		else:
+			PS1.part(knee, "box", Vector3(leg_w * 1.3, 0.14, leg_w * 2.2), Vector3(0, -0.66, 0.12), dark)
 		if fam == "elec":
 			PS1.part(knee, "box", Vector3(leg_w * 0.6, 0.2, 0.1), Vector3(0, -0.5, -leg_w * 0.6), glow)
 		elif fam == "tank":
@@ -77,17 +85,17 @@ static func build(m: Mech) -> void:
 	var head_pos := Vector3(0, 1.3, 0.1)
 	match fam:
 		"bio":
-			PS1.part(t, "sphere", Vector3(0.7, 1.25, 0), Vector3(0, 0.6, 0), c1)
-			# plastron : carapace organique
-			PS1.part(m.chest, "sphere", Vector3(0.55, 0.9, 0), Vector3(0, -0.05, 0.35), c2)
-			for i in 4:
-				PS1.part(m.chest, "box", Vector3(1.3 - i * 0.12, 0.08, 0.08), Vector3(0, -0.35 + i * 0.22, 0.6 - i * 0.04), dark)
-			# réacteur : coeur et sacs dorsaux
-			PS1.part(m.reactor, "sphere", Vector3(0.35, 0.6, 0), Vector3(0, 0.1, 0), glow)
-			PS1.part(m.reactor, "sphere", Vector3(0.22, 0.4, 0), Vector3(0.4, -0.1, -0.05), glow)
-			for i in 3:
-				PS1.part(m.reactor, "prism", Vector3(0.22, 0.6, 0.22), Vector3(0, 0.45 + i * 0.22, -0.1 + i * 0.05), c2, Vector3(-35, 0, 0))
-			head_pos = Vector3(0, 1.25, 0.35)
+			# duelliste léger : buste en V, plaques croisées, fente lumineuse
+			PS1.part(t, "box", Vector3(0.85, 0.65, 0.55), Vector3(0, 0.5, 0), c1)
+			PS1.part(t, "prism", Vector3(1.25, 0.55, 0.6), Vector3(0, 1.1, 0), c1)
+			for x in [-1, 1]:
+				PS1.part(m.chest, "box", Vector3(0.5, 0.5, 0.1), Vector3(x * 0.22, 0.05, 0.36), c2, Vector3(0, x * 12, x * -14))
+			PS1.part(m.chest, "box", Vector3(0.08, 0.4, 0.05), Vector3(0, 0.05, 0.45), glow)
+			PS1.part(m.reactor, "box", Vector3(0.7, 0.6, 0.4), Vector3.ZERO, c2)
+			# fourreaux dorsaux croisés
+			for x in [-1, 1]:
+				PS1.part(m.reactor, "box", Vector3(0.1, 1.4, 0.16), Vector3(x * 0.22, 0.45, -0.25), dark, Vector3(0, 0, x * 22))
+			head_pos = Vector3(0, 1.35, 0.08)
 		"elec":
 			PS1.part(t, "box", Vector3(0.95, 0.7, 0.5), Vector3(0, 0.55, 0), c1)
 			PS1.part(t, "prism", Vector3(1.15, 0.5, 0.55), Vector3(0, 1.15, 0), c1)
@@ -161,10 +169,12 @@ static func build(m: Mech) -> void:
 	var h := m.head
 	match fam:
 		"bio":
-			PS1.part(h, "sphere", Vector3(0.36, 0.55, 0), Vector3.ZERO, c1)
-			PS1.part(h, "prism", Vector3(0.45, 0.6, 0.35), Vector3(0, -0.05, 0.3), c2, Vector3(90, 0, 0))
-			PS1.part(h, "box", Vector3(0.12, 0.08, 0.05), Vector3(-0.13, 0.08, 0.3), glow)
-			PS1.part(h, "box", Vector3(0.12, 0.08, 0.05), Vector3(0.13, 0.08, 0.3), glow)
+			# casque anguleux à crête double et visière fendue
+			PS1.part(h, "box", Vector3(0.4, 0.32, 0.45), Vector3.ZERO, c2)
+			PS1.part(h, "prism", Vector3(0.42, 0.22, 0.2), Vector3(0, -0.12, 0.24), c1, Vector3(180, 0, 0))
+			PS1.part(h, "box", Vector3(0.34, 0.05, 0.04), Vector3(0, 0.03, 0.24), glow)
+			for x in [-1, 1]:
+				PS1.part(h, "box", Vector3(0.05, 0.42, 0.08), Vector3(x * 0.14, 0.3, 0.05), c1, Vector3(-15, 0, -x * 28))
 		"elec":
 			PS1.part(h, "box", Vector3(0.45, 0.3, 0.5), Vector3.ZERO, c2)
 			PS1.part(h, "box", Vector3(0.4, 0.08, 0.05), Vector3(0, 0.02, 0.26), glow)
@@ -255,6 +265,68 @@ static func build(m: Mech) -> void:
 				PS1.part(m.reactor, "cyl", Vector3(0.1, 0.25, 0), Vector3(x * 0.3, -0.35, -0.2), glow)
 
 	_mechanics(m, mats, leg_w, sh_x)
+	_ac_kit(m, mats, leg_w, sh_x)
+
+
+## Traits de machines de guerre façon AC première génération (design original) :
+## épaulières anguleuses, sac de propulseurs dorsal, trappe de cockpit,
+## prises d'air, plaques de cuisse, genouillères, pieds larges.
+static func _ac_kit(m: Mech, mt: Dictionary, leg_w: float, sh_x: float) -> void:
+	var fam := m.id
+	var big := 1.25 if m.cls in ["brawler", "heavy"] else (0.8 if m.cls in ["striker", "vanguard"] else 1.0)
+	# épaulières : plaque principale inclinée + arête, sur le pivot du bras (part avec lui)
+	if fam != "tank":
+		for arm in [m.arm_l, m.arm_r]:
+			var sx := signf(arm.position.x)
+			PS1.part(arm, "box", Vector3(0.55 * big, 0.14, 0.7 * big), Vector3(sx * 0.12, 0.32, 0.0), mt.c1, Vector3(0, 0, -sx * 18))
+			PS1.part(arm, "box", Vector3(0.12, 0.42 * big, 0.66 * big), Vector3(sx * 0.36 * big, 0.12, 0.0), mt.c2)
+			PS1.part(arm, "box", Vector3(0.5 * big, 0.05, 0.08), Vector3(sx * 0.12, 0.38, 0.33 * big), mt.dark, Vector3(0, 0, -sx * 18))
+	# sac de propulseurs dorsal : deux tuyères orientées vers le bas
+	var bx := 0.32 if m.cls != "heavy" else 0.42
+	PS1.part(m.reactor, "box", Vector3(bx * 2.6, 0.45, 0.35), Vector3(0, -0.2, -0.32), mt.dark)
+	for x in [-bx, bx]:
+		PS1.part(m.reactor, "box", Vector3(0.28, 0.5, 0.3), Vector3(x, -0.4, -0.45), mt.c2, Vector3(25, 0, 0))
+		PS1.part(m.reactor, "cyl", Vector3(0.11, 0.08, 0), Vector3(x, -0.66, -0.56), mt.glow, Vector3(25, 0, 0))
+	# trappe de cockpit inclinée et prises d'air latérales sur le torse
+	var fz := 0.62 if fam in ["therm", "tank"] else 0.48
+	PS1.part(m.chest, "box", Vector3(0.62, 0.32, 0.12), Vector3(0, 0.42, fz - 0.02), mt.c2, Vector3(-28, 0, 0))
+	PS1.part(m.chest, "box", Vector3(0.4, 0.04, 0.03), Vector3(0, 0.33, fz + 0.06), mt.glow, Vector3(-28, 0, 0))
+	var tw := 0.62 if fam not in ["therm", "tank"] else 0.85
+	for x in [-1.0, 1.0]:
+		PS1.part(m.torso, "box", Vector3(0.16, 0.36, 0.42), Vector3(x * tw, 0.95, 0.12), mt.dark)
+		for i in 3:
+			PS1.part(m.torso, "box", Vector3(0.18, 0.03, 0.36), Vector3(x * tw, 0.84 + i * 0.1, 0.12), mt.steel)
+	# jambes : plaque de cuisse extérieure, genouillère en pointe
+	for leg in [m.leg_l, m.leg_r]:
+		var sx := signf(leg.position.x)
+		PS1.part(leg, "box", Vector3(0.08, 0.6, leg_w * 1.2), Vector3(sx * leg_w * 0.62, -0.38, 0.0), mt.c1)
+	for knee in [m.knee_l, m.knee_r]:
+		PS1.part(knee, "prism", Vector3(leg_w * 1.05, 0.34, 0.2), Vector3(0, 0.02, leg_w * 0.72), mt.c1)
+		# patin de sustentation sous chaque pied : carénage + tuyère lumineuse vers le sol
+		var fy := -0.86 if m.cls == "striker" else -0.7
+		PS1.part(knee, "box", Vector3(leg_w * 1.5, 0.18, leg_w * 2.4), Vector3(0, fy, 0.08), mt.c2)
+		PS1.part(knee, "box", Vector3(leg_w * 1.3, 0.08, leg_w * 0.5), Vector3(0, fy + 0.05, leg_w * 1.25 + 0.08), mt.dark)
+		PS1.part(knee, "cyl", Vector3(leg_w * 0.55, 0.06, 0), Vector3(0, fy - 0.1, -0.05), mt.dark)
+		PS1.part(knee, "cyl", Vector3(leg_w * 0.42, 0.04, 0), Vector3(0, fy - 0.13, -0.05), mt.glow)
+		PS1.part(knee, "cyl", Vector3(leg_w * 0.3, 0.04, 0), Vector3(0, fy - 0.12, leg_w * 0.9), mt.glow)
+	# têtes-capteurs selon la classe
+	var h := m.head
+	match m.cls:
+		"brawler":
+			# tête plate et large, oeil unique
+			PS1.part(h, "box", Vector3(0.75, 0.16, 0.4), Vector3(0, 0.16, -0.02), mt.c1)
+			PS1.part(h, "cyl", Vector3(0.09, 0.06, 0), Vector3(0.12, 0.0, 0.26), mt.glow, Vector3(90, 0, 0))
+		"striker":
+			# ailettes de capteur en V
+			for x in [-1, 1]:
+				PS1.part(h, "box", Vector3(0.04, 0.4, 0.06), Vector3(x * 0.12, 0.28, 0.12), mt.c1, Vector3(0, 0, -x * 30))
+		"gunner":
+			# capteurs de joue
+			for x in [-1, 1]:
+				PS1.part(h, "box", Vector3(0.12, 0.2, 0.3), Vector3(x * 0.31, -0.02, 0.05), mt.dark)
+				PS1.part(h, "box", Vector3(0.04, 0.06, 0.03), Vector3(x * 0.31, 0.0, 0.21), mt.glow)
+		"assault":
+			PS1.part(h, "box", Vector3(0.5, 0.05, 0.3), Vector3(0, 0.26, 0.1), mt.c2)
 
 ## Lame secondaire qui sort du moignon du bras armé (ou bras-lame organique).
 static func blade(parent: Node3D, m: Mech, organic: bool) -> Node3D:
@@ -286,7 +358,8 @@ static func _shoulder(arm: Node3D, fam: String, mt: Dictionary) -> void:
 		"knight":
 			PS1.part(arm, "sphere", Vector3(0.32, 0.5, 0), Vector3(0, 0.05, 0), mt.c1)
 			PS1.part(arm, "box", Vector3(0.5, 0.08, 0.45), Vector3(0, 0.3, 0), mt.c2)
-		"bio": PS1.part(arm, "sphere", Vector3(0.3, 0.55, 0), Vector3.ZERO, mt.c2)
+		"bio":
+			PS1.part(arm, "box", Vector3(0.32, 0.32, 0.34), Vector3.ZERO, mt.c2)
 		"elec":
 			PS1.part(arm, "box", Vector3(0.3, 0.3, 0.3), Vector3.ZERO, mt.c2)
 			PS1.part(arm, "cyl", Vector3(0.17, 0.08, 0), Vector3(0, -0.25, 0), mt.glow)
@@ -332,12 +405,8 @@ static func _melee_arm(m: Mech, a: Node3D, mt: Dictionary) -> void:
 			PS1.part(a, "box", Vector3(w * 1.6, 0.5, w * 1.6), Vector3(0, -1.2, 0), mt.dark)
 			PS1.part(a, "box", Vector3(w * 1.2, 0.1, w * 1.7), Vector3(0, -1.0, 0), mt.glow)
 		_:
-			if m.id == "bio":
-				for i in 3:
-					PS1.part(a, "prism", Vector3(0.12, 0.7, 0.12), Vector3(-0.12 + i * 0.12, -1.35, 0.05), mt.dark, Vector3(180, 0, -10 + i * 10))
-			else:
-				PS1.part(a, "box", Vector3(0.05, 0.9, 0.18), Vector3(0, -1.45, 0), mt.steel)
-				PS1.part(a, "box", Vector3(0.06, 0.8, 0.03), Vector3(0, -1.45, 0.1), mt.glow)
+			PS1.part(a, "box", Vector3(0.05, 0.9, 0.18), Vector3(0, -1.45, 0), mt.steel)
+			PS1.part(a, "box", Vector3(0.06, 0.8, 0.03), Vector3(0, -1.45, 0.1), mt.glow)
 
 
 ## Gros poing mécanique (Brawler) : bloc, phalanges, jointures lumineuses.
@@ -453,11 +522,6 @@ static func _gun_arm(m: Mech, a: Node3D, mt: Dictionary) -> void:
 ## boulons, prises d'air. Accrochés aux pièces détachables (ils partent avec).
 static func _mechanics(m: Mech, mt: Dictionary, leg_w: float, sh_x: float) -> void:
 	var fam := m.id
-	if fam == "bio":
-		# châssis organique : tendons et tuyaux plutôt que vérins
-		for side in [m.leg_l, m.leg_r]:
-			PS1.part(side, "cyl", Vector3(0.06, 0.7, 0), Vector3(0, -0.4, leg_w * 0.62), mt.c2, Vector3(8, 0, 0))
-		return
 	for side in [m.leg_l, m.leg_r]:
 		# axe de hanche, vérin de cuisse (fourreau + tige chromée)
 		PS1.part(side, "cyl", Vector3(leg_w * 0.42, leg_w * 1.5, 0), Vector3.ZERO, mt.dark, Vector3(0, 0, 90))

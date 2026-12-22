@@ -144,6 +144,7 @@ var mats: Array[ShaderMaterial] = []
 var flash := 0.0
 var walk_phase := 0.0
 var hit_jerk := 0.0
+var hover_t := 0.0
 var sway := Vector2.ZERO # inertie visuelle du châssis
 var sway_v := Vector2.ZERO
 var sway_prev := Vector3.ZERO
@@ -840,7 +841,7 @@ func _break(part: String, knock: Vector3) -> void:
 			# Lame secondaire qui jaillit du moignon
 			var st := _stump_of("arm_r")
 			if st:
-				MechModel.blade(st, self, id == "bio")
+				MechModel.blade(st, self, false)
 		"reactor":
 			pass # la recharge d'énergie est divisée par deux (voir _regen_en)
 		"leg_l", "leg_r":
@@ -900,7 +901,7 @@ func _detach(part: String, node_name: String, knock: Vector3) -> void:
 	elif part == "leg_r":
 		knee_r = stump
 	var p := gt.origin
-	game.fx.burst(p, _leak_color(), 20, 9.0, 0.3, 0.6, id != "bio")
+	game.fx.burst(p, _leak_color(), 20, 9.0, 0.3, 0.6, true)
 	game.fx.burst(p, Color(1, 0.9, 0.5), 8, 12.0, 0.15, 0.3)
 	game.sfx.play("hit_big", p)
 	game.shake_at(p, 0.6)
@@ -920,7 +921,7 @@ func _explode_apart(knock: Vector3) -> void:
 
 func _leak_color() -> Color:
 	match id:
-		"bio": return Color(0.45, 0.9, 0.15)
+		"bio": return Color(0.12, 0.1, 0.09)
 		"elec": return Color(0.4, 0.95, 1.0)
 		"mil", "tank", "siege": return Color(0.25, 0.22, 0.2) # huile noire
 		"knight": return Color(0.85, 0.9, 1.0) # liquide de refroidissement
@@ -1738,6 +1739,7 @@ func _secondary() -> bool:
 			var src := global_position + Vector3.UP * 2.6 + facing() * 0.6
 			var v := aim_dir() * 23.0 + Vector3.UP * 7.0
 			_spawn("grenade", src, v, data.secondary_dmg)
+			game.sfx.play("launch", src, -2.0)
 			game.sfx.play("swing", src)
 		"dashstrike":
 			if not spend(MechData.ENERGY.dashstrike):
@@ -1798,7 +1800,7 @@ func _fire_barrage() -> void:
 		var goal := barrage_at + Vector3(cos(a) * r, 0, sin(a) * r)
 		var src := goal + Vector3(game.rng.randf_range(-3, 3), 28.0 + i * 2.5, game.rng.randf_range(-3, 3))
 		_spawn("mortar", src, (goal - src).normalized() * 30.0, data.shot_dmg * 1.1)
-	game.sfx.play("boom", global_position, -2.0)
+	game.sfx.play("launch", global_position, 2.0)
 
 
 ## Charge d'épaule : le Heavy fonce, percute, et l'adversaire part loin.
@@ -1883,7 +1885,7 @@ func _weapons() -> void:
 		"brawler":
 			for i in 6:
 				_spawn("pellet", mz, (dir + _spread(0.075)).normalized() * 90.0, data.shot_dmg)
-			game.sfx.play("gun30", mz, 2.0)
+			game.sfx.play("gun_sg", mz, 3.0)
 		"gunner":
 			dir = (dir + _spread(0.012)).normalized()
 			_spawn("slug", mz, dir * 120.0, data.shot_dmg)
@@ -1928,7 +1930,8 @@ func _weapons() -> void:
 				var v := flat / t
 				v.y = (dy + 0.5 * 30.0 * t * t) / t
 				_spawn("mortar", top + Vector3(game.rng.randf_range(-0.3, 0.3), 0, 0), v, data.shot_dmg)
-			game.sfx.play("gun70", top, 1.0)
+			game.sfx.play("launch", top, 1.0)
+			game.sfx.play("gun70", top, -6.0)
 			mz = top
 	shot_cd = data.shot_cd * (0.6 if overdrive_t > 0.0 else 1.0)
 	recoil = 1.0
@@ -2048,7 +2051,8 @@ func _special() -> void:
 				var v := flat / t
 				v.y = (dy + 0.5 * 30.0 * t * t) / t
 				_spawn("mortar", top + Vector3(game.rng.randf_range(-0.3, 0.3), 0, 0), v, 45.0)
-			game.sfx.play("gun70", top, 1.0)
+			game.sfx.play("launch", top, 1.0)
+			game.sfx.play("gun70", top, -6.0)
 			game.fx.burst(top, Color(0.6, 0.6, 0.6), 10, 4.0, 0.4, 0.6, false)
 
 
@@ -2132,22 +2136,24 @@ func _process(delta: float) -> void:
 	var old_phase := walk_phase
 	var stride := 2.2 * (1.15 if mass > 1.3 else 1.0)
 	walk_phase += delta * spd * PI / stride * (1.0 if local.z >= 0.0 else -1.0)
-	# Pas lourds : un « boum » à chaque pied posé
-	if on_floor and spd > 2.0 and floori(walk_phase / PI) != floori(old_phase / PI) and state == "move" and legs_lost() < 2 and game:
-		game.sfx.play("step", global_position, -12.0 + mass * 6.0)
-		if mass > 1.1:
-			game.shake_at(global_position, 0.06 * mass)
-		if randf() < 0.6:
-			game.fx.burst(global_position + Vector3.UP * 0.1, Color(0.5, 0.45, 0.4), 2, 2.0, 0.3, 0.3, false)
+	# Sustentation : les patins soufflent sous les pieds, poussière quand on file
+	var hovering := legs_lost() < 2 and not dead
+	if hovering and on_floor and game:
+		hover_t += delta
+		if randf() < 0.35 + spd * 0.03:
+			for lg in [leg_l, leg_r]:
+				var fp: Vector3 = lg.global_position + Vector3.DOWN * 1.45
+				game.fx.burst(fp, data.glow, 1, 1.5, 0.12, 0.15)
+		if spd > 6.0 and randf() < 0.5:
+			game.fx.burst(global_position + Vector3.UP * 0.05 - h.normalized() * 0.6, Color(0.5, 0.45, 0.4), 2, 2.5, 0.3, 0.35, false)
 	var gait := clampf(spd / 6.0, 0.0, 1.0) if on_floor else 0.0
-	var swing := sin(walk_phase) * gait * 0.85
-	# le corps descend à chaque appui : poids sur la jambe
-	var body_y := -absf(cos(walk_phase)) * 0.16 * gait + 0.08 * gait
-	var leg_a_l := swing
-	var leg_a_r := -swing
-	# genou plié quand la jambe revient (pied levé), tendu à l'appui
-	var knee_l_a := maxf(0.0, cos(walk_phase)) * 1.0 * gait
-	var knee_r_a := maxf(0.0, -cos(walk_phase)) * 1.0 * gait
+	# patinage : jambes fléchies, poussée lente et ample d'un pied puis de l'autre
+	var swing := sin(walk_phase * 0.5) * gait * 0.28
+	var body_y := sin(hover_t * 3.0) * 0.04 - 0.08 * gait
+	var leg_a_l := swing + 0.18 * gait
+	var leg_a_r := -swing + 0.18 * gait
+	var knee_l_a := 0.35 + 0.25 * gait + maxf(0.0, -swing) * 0.6
+	var knee_r_a := 0.35 + 0.25 * gait + maxf(0.0, swing) * 0.6
 	var arm_l_x := -0.2 + swing * 0.3
 	var arm_r_x := -1.45 - recoil * 0.9
 	if reload_t > 0.0:
@@ -2282,7 +2288,7 @@ func _process(delta: float) -> void:
 		roll = sin(Time.get_ticks_msec() * 0.03) * 0.2
 		lean_x = -0.3
 	# Démembrement : on boite, ou on rampe sur le torse
-	var model_y := 0.0
+	var model_y := 0.35 + 0.05 * sin(hover_t * 2.2) # en vol à quelques dizaines de cm
 	match legs_lost():
 		1:
 			roll += 0.12 * (1.0 if lost.has("leg_r") else -1.0)
@@ -2308,10 +2314,18 @@ func _process(delta: float) -> void:
 	torso.rotation.y = lerpf(torso.rotation.y, torso_y, k)
 	leg_l.position.y = hips.position.y
 	leg_r.position.y = hips.position.y
-	leg_l.rotation.x = lerpf(leg_l.rotation.x, -leg_a_l, k)
-	leg_r.rotation.x = lerpf(leg_r.rotation.x, -leg_a_r, k)
-	knee_l.rotation.x = lerpf(knee_l.rotation.x, knee_l_a, k)
-	knee_r.rotation.x = lerpf(knee_r.rotation.x, knee_r_a, k)
+	# Striker : jambes inversées (cuisse vers l'arrière, tibia vers l'avant)
+	var rt := 0.0
+	var rk := 0.0
+	if cls == "striker" and legs_lost() < 2:
+		rt = -0.45
+		rk = -0.9
+		knee_l_a = -knee_l_a * 0.6
+		knee_r_a = -knee_r_a * 0.6
+	leg_l.rotation.x = lerpf(leg_l.rotation.x, -leg_a_l - rt, k)
+	leg_r.rotation.x = lerpf(leg_r.rotation.x, -leg_a_r - rt, k)
+	knee_l.rotation.x = lerpf(knee_l.rotation.x, knee_l_a + rk, k)
+	knee_r.rotation.x = lerpf(knee_r.rotation.x, knee_r_a + rk, k)
 	# les bras ballottent avec l'inertie
 	arm_l.rotation.x = lerpf(arm_l.rotation.x, arm_l_x - sway.x * 0.9, k)
 	arm_r.rotation.x = lerpf(arm_r.rotation.x, arm_r_x - sway.x * 0.5, k)

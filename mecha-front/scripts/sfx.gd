@@ -7,6 +7,7 @@ var sounds := {}
 var players: Array[AudioStreamPlayer] = []
 var _next := 0
 var db_offset := 0.0
+var vol_db := 0.0
 
 
 func _ready() -> void:
@@ -15,7 +16,7 @@ func _ready() -> void:
 		add_child(p)
 		players.append(p)
 	# Tirs : échantillons graves (20, 30 et 70 mm)
-	for g in ["gun20", "gun30", "gun70"]:
+	for g in ["gun20", "gun30", "gun70", "gun_sg", "launch"]:
 		var path := "res://audio/sfx/%s.wav" % g
 		if ResourceLoader.exists(path):
 			sounds[g] = load(path)
@@ -94,6 +95,6 @@ func play(name: String, _at := Vector3.ZERO, db := 0.0) -> void:
 	var p := players[_next]
 	_next = (_next + 1) % players.size()
 	p.stream = sounds[name]
-	p.volume_db = db - 6.0 + db_offset
+	p.volume_db = db - 6.0 + db_offset + vol_db
 	p.pitch_scale = randf_range(0.92, 1.08)
 	p.play()

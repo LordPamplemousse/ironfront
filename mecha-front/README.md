@@ -170,3 +170,14 @@ godot --headless --fixed-fps 60 --script res://tests/determinism_test.gd
 ```
 
 Options après `--` : `seed=`, `fam0=`, `cls0=`, `fam1=`, `cls1=` (index dans `data/mechs.json`).
+
+## Version 0.9
+
+- Menu principal : SOLO, ECRAN SCINDE (choix 2, 3 ou 4 joueurs), MULTIJOUEUR, OPTIONS, COMMANDES. Menus animés (volet qui s'ouvre, rayures de danger qui défilent).
+- Mechas façon machines de guerre : épaulières anguleuses, sac de propulseurs, trappe de cockpit, prises d'air. Le Striker a des jambes inversées.
+- Tous les mechas flottent sur des patins de propulsion au lieu de marcher.
+- Blade : nouveau châssis mécanique de duelliste (plus d'organique).
+- Bandeaux de manche et de victoire refaits dans le style du jeu.
+- Hangar simplifié : un rôle, quatre jauges, arme 2 et spéciale.
+- Options : volume général, musique et effets réglables séparément.
+- Musiques : une pour le menu, deux en alternance pour les combats.
