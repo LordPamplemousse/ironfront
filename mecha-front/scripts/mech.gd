@@ -74,6 +74,7 @@ var reload_tried := false
 var held_part := "" # bras ennemi ramassé, à lancer avec ARME 2
 var hot_mag := false # chargeur « parfait » : +25 % de dégâts
 var reload_fb := 0.0 # retour visuel (1 = réussi, -1 = raté)
+var reload_vis := 0 # étape visuelle du rechargement : 0 rien, 1 éjection faite, 2 culasse claquée
 var heat := 0.0 # thermique
 var overheat := 0.0
 var jam_t := 0.0 # brouillage subi
@@ -673,6 +674,29 @@ func can_act() -> bool:
 
 ## Bout du canon, calculé depuis l'état de simulation seul (jamais depuis le
 ## modèle animé, qui dépend de l'affichage).
+## Début du rechargement : la culasse s'ouvre, les grosses douilles et le chargeur vide tombent.
+func _reload_eject() -> void:
+	if game == null or lost.has("arm_r"):
+		return
+	var right := Vector3(cos(yaw), 0, -sin(yaw))
+	var breech := global_position + Vector3.UP * (1.3 if legless() else 2.2) + right * 1.0 - aim_flat() * 0.2
+	var big: float = clampf(data.recoil / 7.0, 0.8, 1.8)
+	# le chargeur vide tombe sous le bras
+	game.fx.casing(breech + Vector3.DOWN * 0.4, right * 1.5 + Vector3.DOWN * 1.0 + velocity * 0.6, Vector3(0.32, 0.6, 0.3) * big, Color(0.22, 0.22, 0.24), 3.5)
+	game.fx.smoke(breech, Vector3.UP * 1.5 + right, Color(0.4, 0.38, 0.36), 0.2, 0.7 * big, 1.2)
+	game.sfx.play("clack", breech, 2.0)
+
+
+## Fin du rechargement : le nouveau chargeur entre, la culasse claque.
+func _reload_slam() -> void:
+	if game == null or lost.has("arm_r"):
+		return
+	var right := Vector3(cos(yaw), 0, -sin(yaw))
+	var breech := global_position + Vector3.UP * (1.3 if legless() else 2.2) + right * 1.0
+	game.fx.burst(breech, Color(1, 0.85, 0.45), 6, 6.0, 0.1, 0.15)
+	game.sfx.play("guard", breech, -4.0)
+
+
 func muzzle() -> Vector3:
 	var base := global_position + Vector3.UP * ((1.3 if legless() else 2.3) - 0.0)
 	if lost.has("arm_r"):
@@ -1001,7 +1025,11 @@ func _detach(part: String, node_name: String, knock: Vector3) -> void:
 		game.world.add_child(pk)
 		var sd := Vector3(game.rng.randf_range(-1, 1), 0, game.rng.randf_range(-1, 1)).normalized()
 		var v0: Vector3 = velocity * 0.3 + knock * 0.4 + sd * game.rng.randf_range(3, 6) + Vector3.UP * game.rng.randf_range(8, 11)
-		pk.setup(game, self, part, node, gt.origin, v0)
+		# point de départ tiré de l'état de la simulation, pas de la pose animée
+		# (sinon la chute dépend des images affichées et le jeu en ligne se désynchronise)
+		var rr := Vector3(cos(yaw), 0, -sin(yaw)) * (-1.0 if part == "arm_l" else 1.0)
+		var origin := global_position + Vector3.UP * (1.3 if legless() else 2.0) + rr * 1.0
+		pk.setup(game, self, part, node, origin, v0)
 		set(node_name, stump)
 		game.fx.burst(gt.origin, _leak_color(), 20, 9.0, 0.3, 0.6, true)
 		game.fx.burst(gt.origin, Color(1, 0.9, 0.5), 8, 12.0, 0.15, 0.3)
@@ -2060,13 +2088,16 @@ func _secondary() -> bool:
 		"magnet":
 			# champ magnétique : attire les ennemis proches et les déséquilibre
 			var c := global_position + Vector3.UP * 1.2
-			game.fx.ring(c, 12.0, data.glow, 0.35)
-			game.sfx.play("emp", c)
+			# harpons à câble tirés sur les ennemis proches : ils sont ramenés au contact
+			game.sfx.play("hook", c, 4.0)
+			game.sfx.play("gun30", c, -2.0)
 			for m: Mech in _foes_near(12.0):
 				var pv := global_position - m.global_position
 				pv.y = 0
 				if m.take_hit(data.secondary_dmg if data.secondary_dmg > 0.0 else 12.0, pv.normalized() * clampf(pv.length() * 1.5, 8.0, 26.0) + Vector3.UP * 4.0, 0.45, self):
-					game.fx.arc(c, m.hurt_center(), data.glow)
+					var hc := m.hurt_center()
+					game.fx.beam(c, hc, Color(0.35, 0.33, 0.32), 0.12, 0.5)
+					game.fx.impact(hc, hc - c, Color(1, 0.7, 0.3))
 		"wall":
 			wall_t = 3.0
 			game.fx.ring(global_position + facing() * 1.5 + Vector3.UP, 2.5, data.glow, 0.3)
@@ -2155,11 +2186,12 @@ func _secondary() -> bool:
 			var rz := muzzle()
 			var ap := aim_point()
 			_spawn("rail", rz, (ap - rz).normalized() * 240.0, data.secondary_dmg * power_mult())
-			game.sfx.play("rail", rz, 2.0)
+			game.sfx.play("gun70", rz, 4.0)
+			game.fx.muzzle_blast(rz, (ap - rz), 8.0)
 			game.sfx.play("gun70", rz, 0.0)
 			game.fx.beam(rz, rz + (ap - rz).normalized() * minf(rz.distance_to(ap), 90.0), data.glow, 0.45, 0.4)
 			game.fx.flash(rz, data.glow, 1.4)
-			shout("TIR RAIL", 0.8)
+			shout("TIR PERFORANT", 0.8)
 			velocity -= aim_flat() * 10.0
 			game.kick(self, 0.9)
 		_:
@@ -2270,7 +2302,6 @@ func _weapons() -> void:
 			dir = (dir + _spread(0.01)).normalized()
 			_spawn("slug", mz, dir * 125.0, data.shot_dmg)
 			game.sfx.play("gun20", mz, 0.0)
-			game.sfx.play("zap", mz, -10.0)
 		"assault":
 			dir = (dir + _spread(0.012)).normalized()
 			_spawn("slug", mz, dir * 120.0, data.shot_dmg)
@@ -2308,15 +2339,15 @@ func _weapons() -> void:
 			wcharge += 0.25
 			if wcharge < 1.0:
 				shot_cd = 0.1
-				game.fx.burst(mz, data.glow, 2, 2.0 + wcharge * 3.0, 0.12 + wcharge * 0.15, 0.15)
+				# la culasse se verrouille, l'obus est chambré
+				game.fx.burst(mz, Color(0.5, 0.48, 0.45), 1, 1.5, 0.15, 0.3, false)
 				if int(wcharge * 4.0) % 2 == 0:
-					game.sfx.play("charge", mz, -10.0)
+					game.sfx.play("clack", mz, -6.0)
 				return
 			wcharge = 0.0
 			_spawn("rail", mz, dir * 260.0, data.shot_dmg)
-			game.sfx.play("rail", mz, 3.0)
-			game.sfx.play("gun70", mz, 0.0)
-			game.fx.arc(mz, mz + dir * 8.0, data.glow)
+			game.sfx.play("gun70", mz, 6.0)
+			game.sfx.play("boom", mz, -4.0)
 		"hunter":
 			for i in 2:
 				var side2 := aim_flat().cross(Vector3.UP) * (0.5 if i == 0 else -0.5)
@@ -2324,19 +2355,11 @@ func _weapons() -> void:
 				_spawn("missile", global_position + Vector3.UP * 3.0 + side2, v0, data.shot_dmg)
 			game.sfx.play("launch", mz, 0.0)
 		"tesla":
-			# arc électrique : touche à coup sûr dans la portée et le cône de visée
-			var tc := target.hurt_center()
-			var to := tc - mz
-			if to.length() < 15.0 and to.normalized().dot(dir) > 0.82:
-				game.fx.arc(mz, tc, data.glow)
-				game.fx.arc(mz, tc, Color(1, 1, 1))
-				if target.take_hit(data.shot_dmg * power_mult(), to.normalized() * 2.0, 0.08, self, tc, to.normalized()):
-					apply_effect(target, 0.4)
-			else:
-				# hors de portée : l'arc part quand même dans la visée, bien visible
-				game.fx.arc(mz, mz + dir * 15.0, data.glow)
-				game.fx.arc(mz, mz + dir * 15.0, Color(1, 1, 1))
-			game.sfx.play("zap", mz, 2.0)
+			# fusil à pompe automatique : gerbe de chevrotines lourdes, redoutable de près
+			for i in 7:
+				_spawn("bullet", mz, (dir + _spread(0.075)).normalized() * 115.0, data.shot_dmg * 0.24)
+			game.sfx.play("gun_sg", mz, 2.0)
+			game.sfx.play("gun30", mz, -4.0)
 		"breacher":
 			for i in 5:
 				_spawn("flak", mz, (dir + _spread(0.09)).normalized() * 60.0, data.shot_dmg)
@@ -2344,7 +2367,8 @@ func _weapons() -> void:
 			game.sfx.play("gun_sg", mz, 0.0)
 		"warden":
 			_spawn("plasma", mz, (dir + _spread(0.01)).normalized() * 62.0, data.shot_dmg)
-			game.sfx.play("emp", mz, -4.0)
+			game.sfx.play("gun70", mz, 0.0)
+			game.sfx.play("launch", mz, -6.0)
 		"ronin":
 			for i in 3:
 				var fan := aim_flat().cross(Vector3.UP) * (i - 1) * 0.08
@@ -2387,7 +2411,16 @@ func _weapons() -> void:
 	game.fx.muzzle_blast(mz, aim_dir(), kick, global_position if is_on_floor() else Vector3.INF)
 	# Grosse douille éjectée sur le côté
 	var side := aim_flat().cross(Vector3.UP).normalized()
-	game.fx.shell(mz - aim_flat() * 0.6, side * randf_range(4.0, 6.0) + Vector3.UP * randf_range(5.0, 7.0) + velocity * 0.5, cls == "brawler")
+	if not cls in ["tesla", "warden"]:
+		# Grosse douille de 30 à 70 mm éjectée par la fenêtre de culasse, avec un filet de fumée
+		var big: float = clampf(kick / 7.0, 0.9, 1.9)
+		var port: Vector3 = mz - aim_flat() * (1.0 + 0.15 * big) + Vector3.UP * 0.25
+		var col := Color(0.75, 0.15, 0.1) if cls == "brawler" else Color(0.9, 0.66, 0.22)
+		game.fx.casing(port, side * randf_range(5.0, 8.0) + Vector3.UP * randf_range(6.0, 9.0) - aim_flat() * randf_range(0.5, 2.0) + velocity * 0.6, Vector3(0.24, 0.24, 0.66) * big, col, 2.2)
+		game.fx.smoke(port, side * 2.0 + Vector3.UP * 1.5, Color(0.42, 0.4, 0.38), 0.12 * big, 0.45 * big, 0.7)
+		get_tree().create_timer(0.5).timeout.connect(func():
+			if is_instance_valid(self) and game:
+				game.sfx.play("clack", global_position + side * 3.0, -10.0))
 	game.kick(self, kick / 9.0)
 	game.shake_at(mz, 0.12 + kick * 0.03)
 	ammo -= 1
@@ -2495,10 +2528,10 @@ func _new_abilities(delta: float) -> void:
 	if orb_t >= 0.0:
 		orb_t -= delta
 		if orb_t < 0.0:
-			game.fx.streak(orb_at + Vector3.UP * 40.0, Vector3.DOWN, 40.0, data.glow, 0.4, 1.2)
-			game.fx.streak(orb_at + Vector3.UP * 40.0, Vector3.DOWN, 40.0, Color(1, 1, 1), 0.35, 0.5)
-			game.fx.explosion(orb_at, 4.5, data.glow)
-			game.sfx.play("rail", orb_at, 6.0)
+			# obus de 155 qui tombe du ciel
+			game.fx.streak(orb_at + Vector3.UP * 40.0, Vector3.DOWN, 40.0, Color(1, 0.6, 0.2), 0.3, 0.5)
+			game.fx.explosion(orb_at, 4.5, Color(1, 0.55, 0.15))
+			game.sfx.play("gun70", orb_at, 6.0)
 			game.sfx.play("boom", orb_at, 4.0)
 			game.shake_at(orb_at, 1.2)
 			for m: Mech in game.mechs:
@@ -2510,13 +2543,16 @@ func _new_abilities(delta: float) -> void:
 		storm_tick -= delta
 		if storm_tick <= 0.0:
 			storm_tick = 0.4
+			# mitrailleuses d'épaule automatiques : rafales sur tout ennemi proche
 			for m: Mech in _foes_near(9.0):
-				game.fx.arc(hurt_center(), m.hurt_center(), data.glow)
-				if m.take_hit(16.0 * power_mult(), Vector3.UP * 1.5, 0.15, self):
-					apply_effect(m, 0.5)
-			game.sfx.play("zap", global_position, 0.0)
-		if game.rng.randf() < 0.5:
-			game.fx.burst(hurt_center(), data.glow, 1, 6.0, 0.15, 0.15)
+				var src := global_position + Vector3.UP * 3.0
+				var hc := m.hurt_center()
+				game.fx.streak(src, (hc - src).normalized(), src.distance_to(hc), Color(1, 0.85, 0.45), 0.08, 0.1)
+				game.fx.impact(hc, hc - src, Color(1, 0.7, 0.3))
+				m.take_hit(16.0 * power_mult(), Vector3.UP * 1.5, 0.15, self)
+			game.sfx.play("gun20", global_position, 0.0)
+			var rr := Vector3(cos(yaw), 0, -sin(yaw))
+			game.fx.casing(global_position + Vector3.UP * 3.0 + rr * 0.6, rr * 4.0 + Vector3.UP * 5.0, Vector3(0.14, 0.14, 0.38), Color(0.9, 0.66, 0.22), 1.6)
 	# Warden : pluie de plasma
 	if plasma_rain > 0:
 		plasma_t -= delta
@@ -2593,8 +2629,8 @@ func _special() -> void:
 		"tesla":
 			storm_t = 5.0
 			storm_tick = 0.0
-			game.fx.ring(global_position + Vector3.UP * 1.2, 9.0, data.glow, 0.4)
-			game.sfx.play("emp", global_position, 2.0)
+			game.fx.ring(global_position + Vector3.UP * 1.2, 9.0, Color(1, 0.7, 0.3), 0.4)
+			game.sfx.play("clack", global_position, 4.0)
 		"breacher":
 			var c := global_position + Vector3.UP * 1.2
 			game.fx.explosion(c, 8.0, data.glow)
@@ -2616,7 +2652,7 @@ func _special() -> void:
 			game.fx.streak(hurt_center(), facing(), 8.0, data.glow, 0.25, 0.25)
 			game.fx.streak(hurt_center(), facing(), 8.0, Color(1, 1, 1), 0.2, 0.1)
 			game.sfx.play("swing", global_position, 6.0)
-			game.sfx.play("rail", global_position, -4.0)
+			game.sfx.play("dash", global_position, -2.0)
 			for m: Mech in _foes_near(7.5):
 				var to := m.global_position - global_position
 				to.y = 0
@@ -2807,8 +2843,39 @@ func _process(delta: float) -> void:
 	var knee_r_a := 0.35 + 0.25 * gait + maxf(0.0, swing) * 0.6
 	var arm_l_x := -0.2 + swing * 0.3
 	var arm_r_x := -1.45 - recoil * 0.9
-	if reload_t > 0.0:
-		arm_r_x = -0.4 + sin(reload_t * 9.0) * 0.25
+	var arm_r_z := 0.0
+	var arm_l_z := 0.0
+	var reload_twist := 0.0
+	if reload_t > 0.0 and cls != "vanguard":
+		# Rechargement en 4 temps : le bras-canon bascule et s'ouvre (douilles éjectées),
+		# l'autre bras vient engager le nouveau chargeur, la culasse claque, retour en visée.
+		var p := reload_progress()
+		if reload_vis == 0:
+			_reload_eject()
+			reload_vis = 1
+		if p < 0.2:
+			var q := p / 0.2
+			arm_r_x = lerpf(-1.45, -0.3, q)
+			arm_r_z = 0.55 * q
+		elif p < 0.7:
+			var q := (p - 0.2) / 0.5
+			arm_r_x = -0.3 + sin(q * PI * 2.0) * 0.06
+			arm_r_z = 0.55
+			arm_l_x = lerpf(-0.2, -1.25, minf(1.0, q * 2.5))
+			arm_l_z = -0.55 * minf(1.0, q * 2.5)
+			reload_twist = 0.28
+		else:
+			var q := (p - 0.7) / 0.3
+			if reload_vis == 1:
+				_reload_slam()
+				reload_vis = 2
+			arm_r_x = lerpf(-0.9, -1.45, q)
+			arm_r_z = lerpf(0.55, 0.0, q)
+			arm_l_x = lerpf(-1.25, -0.2, q)
+			arm_l_z = lerpf(-0.55, 0.0, q)
+			reload_twist = lerpf(0.28, 0.0, q)
+	else:
+		reload_vis = 0
 	if cls == "vanguard":
 		arm_r_x = -1.55 if blocking else -0.9
 	var torso_y := 0.0
@@ -2967,7 +3034,7 @@ func _process(delta: float) -> void:
 	model.rotation.z = lerpf(model.rotation.z, lean_z + roll, k)
 	model.position.y = lerpf(model.position.y, model_y, k)
 	hips.position.y = lerpf(hips.position.y, 1.5 + body_y, clampf(k * 2.0, 0.0, 1.0))
-	torso.rotation.y = lerpf(torso.rotation.y, torso_y, k)
+	torso.rotation.y = lerpf(torso.rotation.y, torso_y + reload_twist, k)
 	leg_l.position.y = hips.position.y
 	leg_r.position.y = hips.position.y
 	# Striker : jambes inversées (cuisse vers l'arrière, tibia vers l'avant)
@@ -2985,6 +3052,9 @@ func _process(delta: float) -> void:
 	# les bras ballottent avec l'inertie
 	arm_l.rotation.x = lerpf(arm_l.rotation.x, arm_l_x - sway.x * 0.9, k)
 	arm_r.rotation.x = lerpf(arm_r.rotation.x, arm_r_x - sway.x * 0.5, k)
+	arm_l.rotation.z = lerpf(arm_l.rotation.z, arm_l_z, k)
+	arm_r.rotation.z = lerpf(arm_r.rotation.z, arm_r_z, k)
+
 	var arm_s := 1.45 if frenzy_t > 0.0 else 1.0
 	arm_l.scale = arm_l.scale.lerp(Vector3.ONE * arm_s, k)
 	# Clignotement : blanc quand touché, couleurs d'état sinon

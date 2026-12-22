@@ -110,6 +110,20 @@ func shell(pos: Vector3, vel: Vector3, big := false) -> void:
 	parts.append([mi, vel, 1.4, 1.4, 0.0, 26.0])
 
 
+## Grosse douille d'obus (laiton) ou chargeur vide (acier sombre) : lourde, tourne, rebondit.
+func casing(pos: Vector3, vel: Vector3, size: Vector3, col := Color(0.85, 0.62, 0.22), life := 2.6) -> void:
+	if parts.size() > 400:
+		return
+	var mi := MeshInstance3D.new()
+	mi.mesh = _box
+	mi.material_override = _mat(col, false)
+	add_child(mi)
+	mi.global_position = pos
+	mi.scale = size
+	mi.rotation = Vector3(randf() * TAU, randf() * TAU, 0)
+	parts.append([mi, vel, life, life, 0.0, 26.0])
+
+
 ## Particule lancée dans une direction précise (flammes).
 func stream(pos: Vector3, vel: Vector3, col: Color, size: float, life: float) -> void:
 	if parts.size() > 400:

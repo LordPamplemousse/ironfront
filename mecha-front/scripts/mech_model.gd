@@ -464,17 +464,19 @@ static func _ac_kit(m: Mech, mt: Dictionary, leg_w: float, sh_x: float) -> void:
 				for k in 4:
 					PS1.part(m.reactor, "cyl", Vector3(0.08, 0.04, 0), Vector3(x - 0.15 + (k % 2) * 0.3, 0.75 + (k / 2) * 0.22 - 0.1, 0.36), mt.glow, Vector3(90, 0, 0))
 		"tesla":
-			for x in [-0.35, 0.35]:
-				PS1.part(m.reactor, "cyl", Vector3(0.1, 1.0, 0), Vector3(x, 0.7, -0.1), mt.steel)
-				for k in 3:
-					PS1.part(m.reactor, "cyl", Vector3(0.18, 0.06, 0), Vector3(x, 0.4 + k * 0.3, -0.1), mt.glow)
+			# tambours de munitions et mitrailleuses d'épaule
+			for x in [-0.4, 0.4]:
+				PS1.part(m.reactor, "cyl", Vector3(0.32, 0.5, 0), Vector3(x, 0.7, -0.1), mt.c2, Vector3(0, 0, 90))
+				PS1.part(m.reactor, "box", Vector3(0.14, 0.14, 0.9), Vector3(x, 1.15, 0.2), mt.dark)
 		"breacher":
 			# grand bouclier replié sur le bras gauche
 			PS1.part(m.arm_l, "box", Vector3(0.12, 1.8, 1.2), Vector3(-0.35, -1.0, 0.1), mt.c2)
 			PS1.part(m.arm_l, "box", Vector3(0.14, 0.1, 1.1), Vector3(-0.36, -0.6, 0.1), mt.glow)
 		"warden":
-			PS1.part(m.reactor, "cyl", Vector3(0.3, 0.9, 0), Vector3(0, 0.55, -0.2), mt.glow)
-			PS1.part(m.reactor, "cyl", Vector3(0.34, 0.1, 0), Vector3(0, 1.0, -0.2), mt.dark)
+			# casier à obus dans le dos
+			PS1.part(m.reactor, "box", Vector3(0.9, 0.8, 0.5), Vector3(0, 0.6, -0.25), mt.c2)
+			for k in 4:
+				PS1.part(m.reactor, "cyl", Vector3(0.09, 0.5, 0), Vector3(-0.3 + k * 0.2, 1.1, -0.25), mt.steel)
 		"ronin":
 			# fourreau de katana dans le dos
 			PS1.part(m.reactor, "box", Vector3(0.1, 2.0, 0.16), Vector3(0.1, 0.6, -0.3), mt.dark, Vector3(0, 0, -35))
@@ -630,11 +632,10 @@ static func _gun_arm(m: Mech, a: Node3D, mt: Dictionary) -> void:
 			m.muzzle_len = 2.35
 			return
 		"lancer":
-			# canon à charge très long, bobines lumineuses
-			PS1.part(a, "box", Vector3(0.36, 0.8, 0.4), Vector3(0, -1.05, 0), mt.c2)
-			PS1.part(a, "box", Vector3(0.12, 1.9, 0.12), Vector3(0, -2.2, 0.02), mt.steel)
-			for k in 3:
-				PS1.part(a, "cyl", Vector3(0.14, 0.08, 0), Vector3(0, -1.6 - k * 0.45, 0.02), mt.glow)
+			# canon antichar très long : culasse massive, frein de bouche
+			PS1.part(a, "box", Vector3(0.4, 0.85, 0.45), Vector3(0, -1.05, 0), mt.c2)
+			PS1.part(a, "box", Vector3(0.14, 1.9, 0.14), Vector3(0, -2.2, 0.02), mt.steel)
+			PS1.part(a, "box", Vector3(0.3, 0.22, 0.3), Vector3(0, -3.1, 0.02), mt.dark)
 			m.muzzle_len = 3.1
 			return
 		"hunter":
@@ -643,11 +644,11 @@ static func _gun_arm(m: Mech, a: Node3D, mt: Dictionary) -> void:
 			m.muzzle_len = 1.9
 			return
 		"tesla":
-			# projecteur d'arc : fourche et bobine
-			PS1.part(a, "box", Vector3(0.34, 0.8, 0.34), Vector3(0, -1.05, 0), mt.dark)
-			PS1.part(a, "cyl", Vector3(0.2, 0.35, 0), Vector3(0, -1.55, 0), mt.glow)
-			for x in [-0.12, 0.12]:
-				PS1.part(a, "box", Vector3(0.05, 0.45, 0.05), Vector3(x, -1.95, 0), mt.steel)
+			# fusil à pompe automatique : deux gros canons et tambour
+			PS1.part(a, "box", Vector3(0.38, 0.8, 0.38), Vector3(0, -1.05, 0), mt.dark)
+			PS1.part(a, "cyl", Vector3(0.24, 0.3, 0), Vector3(0, -1.2, 0.2), mt.c2, Vector3(90, 0, 0))
+			for x in [-0.1, 0.1]:
+				PS1.part(a, "cyl", Vector3(0.09, 0.8, 0), Vector3(x, -1.8, 0), mt.steel)
 			m.muzzle_len = 2.1
 			return
 		"breacher":
@@ -657,10 +658,10 @@ static func _gun_arm(m: Mech, a: Node3D, mt: Dictionary) -> void:
 			m.muzzle_len = 1.9
 			return
 		"warden":
-			# lance-plasma : réservoir lumineux et bouche ronde
+			# obusier court : tube épais et chargeur latéral
 			PS1.part(a, "box", Vector3(0.4, 0.8, 0.4), Vector3(0, -1.05, 0), mt.c1)
-			PS1.part(a, "cyl", Vector3(0.14, 0.5, 0), Vector3(0.28, -1.0, -0.05), mt.glow)
-			PS1.part(a, "cyl", Vector3(0.22, 0.3, 0), Vector3(0, -1.6, 0), mt.dark)
+			PS1.part(a, "box", Vector3(0.2, 0.45, 0.35), Vector3(0.3, -1.0, -0.05), mt.dark)
+			PS1.part(a, "cyl", Vector3(0.24, 0.5, 0), Vector3(0, -1.65, 0), mt.steel)
 			m.muzzle_len = 1.8
 			return
 		"ronin":

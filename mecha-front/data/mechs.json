@@ -638,13 +638,13 @@
    "throw_dmg": 90.0,
    "throw_range": 3.2,
    "secondary": "rail",
-   "secondary_name": "TIR RAIL",
+   "secondary_name": "TIR PERFORANT",
    "secondary_cd": 5.0,
    "frame": "knight",
    "shot_dmg": 22.0,
    "secondary_dmg": 60.0,
    "style": "Polyvalent : epee et canon",
-   "desc": "Bon partout, excellent nulle part.\nFusil gros calibre, epee rapide,\ntir rail pour finir a distance.",
+   "desc": "Bon partout, excellent nulle part.\\nFusil gros calibre, epee rapide,\\nobus perforant pour finir a distance.",
    "special_name": "SURCHARGE",
    "special_desc": "5 s : degats +35%,\ntir 40% plus rapide."
   },
@@ -1024,7 +1024,7 @@
   "lancer": {
    "name": "LANCER",
    "role": "Tireur d'elite",
-   "arms": "Canon a charge + teleportation",
+   "arms": "Canon antichar + teleportation",
    "hp": 0.85,
    "speed": 1.0,
    "dash_cost": 1.0,
@@ -1059,10 +1059,10 @@
    "shot_dmg": 75.0,
    "secondary_dmg": 85.0,
    "frame": "lancer",
-   "style": "Tireur d'elite : charge, vise, perce",
-   "desc": "Tireur d'elite : charge, vise, perce",
-   "special_name": "FRAPPE ORBITALE",
-   "special_desc": "Marque la cible : 1,4 s plus tard un rayon tombe du plafond."
+   "style": "Tireur d'elite : chambre, vise, perce",
+   "desc": "Tireur d'elite : chambre, vise, perce",
+   "special_name": "OBUS DE 155",
+   "special_desc": "Marque la cible : 1,4 s plus tard un obus tombe du ciel."
   },
   "hunter": {
    "name": "HUNTER",
@@ -1108,9 +1108,9 @@
    "special_desc": "Lache 3 drones d'attaque."
   },
   "tesla": {
-   "name": "TESLA",
-   "role": "Electrocuteur",
-   "arms": "Arc electrique + champ magnetique",
+   "name": "SCATTER",
+   "role": "Nettoyeur",
+   "arms": "Fusil a pompe auto + harpons",
    "hp": 1.0,
    "speed": 1.0,
    "dash_cost": 1.0,
@@ -1133,7 +1133,7 @@
    "throw_dmg": 90.0,
    "throw_range": 3.2,
    "secondary": "magnet",
-   "secondary_name": "CHAMP MAGNETIQUE",
+   "secondary_name": "HARPONS",
    "secondary_cd": 7.0,
    "pref_range": 9.0,
    "bars": {
@@ -1145,10 +1145,10 @@
    "shot_dmg": 8.5,
    "secondary_dmg": 85.0,
    "frame": "tesla",
-   "style": "Electrocuteur : arcs a courte portee, attire",
-   "desc": "Electrocuteur : arcs a courte portee, attire",
-   "special_name": "TEMPETE",
-   "special_desc": "5 s : des arcs frappent tout ennemi proche."
+   "style": "Nettoyeur : chevrotines de pres, harponne",
+   "desc": "Nettoyeur : chevrotines de pres, harponne",
+   "special_name": "MITRAILLE",
+   "special_desc": "5 s : mitrailleuses d'epaule sur tout ennemi proche."
   },
   "breacher": {
    "name": "BREACHER",
@@ -1196,7 +1196,7 @@
   "warden": {
    "name": "WARDEN",
    "role": "Gardien",
-   "arms": "Lance-plasma + reparation",
+   "arms": "Obusier incendiaire + reparation",
    "hp": 1.25,
    "speed": 1.0,
    "dash_cost": 1.0,
@@ -1231,10 +1231,10 @@
    "shot_dmg": 46.0,
    "secondary_dmg": 85.0,
    "frame": "warden",
-   "style": "Gardien : plasma qui ralentit, se repare",
-   "desc": "Gardien : plasma qui ralentit, se repare",
-   "special_name": "PLUIE DE PLASMA",
-   "special_desc": "Six orbes de plasma tombent sur la zone de la cible."
+   "style": "Gardien : obus incendiaires, se repare",
+   "desc": "Gardien : obus incendiaires, se repare",
+   "special_name": "PLUIE D'OBUS",
+   "special_desc": "Six obus tombent sur la zone de la cible."
   },
   "ronin": {
    "name": "RONIN",

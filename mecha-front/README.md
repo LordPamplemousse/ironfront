@@ -171,6 +171,17 @@ godot --headless --fixed-fps 60 --script res://tests/determinism_test.gd
 
 Options après `--` : `seed=`, `fam0=`, `cls0=`, `fam1=`, `cls1=` (index dans `data/mechs.json`).
 
+## Version 1.7
+
+- **Grosses douilles à chaque tir** : une douille de 30 à 70 mm (selon le recul de l'arme) jaillit de la culasse avec un filet de fumée et tinte au sol une demi-seconde plus tard. Cartouches rouges pour le canon à pompe du Brawler.
+- **Plus aucune arme à énergie**, uniquement des cartouches et des obus :
+  - **Scatter** (ex-Tesla) : fusil à pompe automatique (7 chevrotines), **Harpons** à câble qui ramènent les ennemis proches, spéciale **Mitraille** (mitrailleuses d'épaule automatiques).
+  - **Warden** : obusier incendiaire au lieu du lance-plasma ; spéciale **Pluie d'obus**.
+  - **Lancer** : canon antichar (la culasse se verrouille pendant la charge) ; spéciale **Obus de 155** qui tombe du ciel.
+  - **Hybrid** : **Tir perforant** au lieu du tir rail. Le Striker n'a plus de grésillement électrique.
+- **Animation de rechargement** en 4 temps : le bras-canon bascule et s'ouvre, le chargeur vide tombe, l'autre bras engage le nouveau, la culasse claque. La durée du rechargement ne change pas.
+- Correctif : le bras arraché part d'une position calculée par la simulation (avant, il dépendait de l'animation).
+
 ## Version 1.6
 
 - **Objectif et durée réglables** dans le hangar (en bas à droite, l'hôte choisit en ligne) :

@@ -105,8 +105,10 @@ func setup(g, from: Mech, k: String, pos: Vector3, v: Vector3, dmg: float) -> vo
 			radius = 0.45
 			knock = 16.0
 			stun = 0.45
-			PS1.part(self, "box", Vector3(0.3, 0.3, 4.0), Vector3.ZERO, fx_mat)
-			PS1.part(self, "box", Vector3(0.12, 0.12, 4.4), Vector3.ZERO, PS1.fx_material(Color.WHITE))
+			# obus perforant : gros traceur orange à cœur blanc
+			color = Color(1, 0.6, 0.2)
+			PS1.part(self, "box", Vector3(0.26, 0.26, 2.2), Vector3.ZERO, PS1.fx_material(Color(1, 0.55, 0.15)))
+			PS1.part(self, "box", Vector3(0.12, 0.12, 2.6), Vector3.ZERO, PS1.fx_material(Color(1, 0.95, 0.7)))
 			effect = 1.5
 		"missile":
 			# missile guidé : vire vers sa cible
@@ -125,8 +127,11 @@ func setup(g, from: Mech, k: String, pos: Vector3, v: Vector3, dmg: float) -> vo
 			splash = 3.0
 			knock = 5.0
 			stun = 0.2
-			PS1.part(self, "sphere", Vector3(0.5, 1.0, 0), Vector3.ZERO, fx_mat)
-			PS1.part(self, "sphere", Vector3(0.28, 0.56, 0), Vector3.ZERO, PS1.fx_material(Color.WHITE))
+			# obus incendiaire : douille d'acier, ogive rouge, traînée de feu
+			color = Color(1, 0.45, 0.1)
+			PS1.part(self, "box", Vector3(0.36, 0.36, 0.9), Vector3.ZERO, PS1.material(Color(0.45, 0.45, 0.47), "metal"))
+			PS1.part(self, "box", Vector3(0.28, 0.28, 0.3), Vector3(0, 0, 0.55), PS1.material(Color(0.7, 0.15, 0.08), "metal"))
+			PS1.part(self, "box", Vector3(0.3, 0.3, 0.5), Vector3(0, 0, -0.7), PS1.fx_material(Color(1, 0.5, 0.1)))
 			effect = 0.5
 		"kunai":
 			life = 0.7
