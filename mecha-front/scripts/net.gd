@@ -19,14 +19,14 @@ signal message(msg: Array)
 
 const PORT := 7777
 const LAN_PORT := 7778 # annonces des parties sur le réseau local
-const VERSION := 27 # protocole : les deux jeux doivent avoir le même
+const VERSION := 28 # protocole : les deux jeux doivent avoir le même
 const STEAM_APP_ID := 480
 const TIMEOUT := 15.0
 
 var transport := "" # "", "enet", "steam"
 var is_host := false
 var me := 0 # 0 = hôte, 1..3 = invités (index du mecha)
-const MAX_PLAYERS := 4
+const MAX_PLAYERS := 5
 var n_players := 1 # joueurs connectés (hôte compris)
 var in_match := false # l'hôte refuse les nouveaux venus pendant un match
 var _peer_idx := {} # hôte ENet : identifiant de pair -> index du joueur

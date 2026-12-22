@@ -2982,7 +2982,7 @@ func _process(delta: float) -> void:
 			model.set_meta("cloaked", true)
 		else:
 			model.remove_meta("cloaked")
-		_set_vis_layer(self, (1 << (10 + clampi(player_index, 0, 3))) if cl else 1)
+		_set_vis_layer(self, (1 << (10 + clampi(player_index, 0, 4))) if cl else 1)
 	var h := Vector3(velocity.x, 0, velocity.z)
 	var local := h.rotated(Vector3.UP, -yaw)
 	var spd := h.length()

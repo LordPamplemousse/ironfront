@@ -8,10 +8,10 @@ const GOALS := [["manches", 2], ["manches", 3], ["manches", 5], ["kills", 5], ["
 ## Durées de match en secondes (0 = illimité).
 const TIMES := [0, 120, 180, 300, 480, 600, 900]
 const RESPAWN_TICKS := 180
-const P_COLORS := [Color(1.0, 0.6, 0.15), Color(0.3, 0.8, 1.0), Color(0.5, 1.0, 0.4), Color(1.0, 0.45, 0.85)]
+const P_COLORS := [Color(1.0, 0.6, 0.15), Color(0.3, 0.8, 1.0), Color(0.5, 1.0, 0.4), Color(1.0, 0.45, 0.85), Color(1.0, 0.92, 0.3)]
 const DIFF_NAMES := ["FACILE", "NORMALE", "DIFFICILE"]
 const DIFF_LEVEL := [0.15, 0.55, 0.95]
-const GAME_VERSION := "1.21"
+const GAME_VERSION := "1.22"
 const MENU := ["solo", "versus", "online", "diff", "volume", "music", "sfx", "sens", "full", "controls", "quit", "options", "back", "p2", "p3", "p4"]
 ## Menu principal court ; les réglages sont dans un écran OPTIONS à part.
 const MAIN_IDS := ["solo", "range", "tuto", "versus", "online", "defis", "options", "controls", "quit"]
@@ -55,11 +55,11 @@ var mode_t := 0.0
 var versus := false
 var difficulty := 1
 var menu_i := 0
-var sel := [[0, 0], [0, 1], [0, 4], [0, 2]] # [inutilisé (ancienne famille), classe] par joueur
-var ready_p := [false, false, false, false]
+var sel := [[0, 0], [0, 1], [0, 4], [0, 2], [0, 6]] # [inutilisé (ancienne famille), classe] par joueur
+var ready_p := [false, false, false, false, false]
 var ai_pick := [0, 0]
-var ai_picks := [0, 1, 2, 3] # classe des IA, par place
-var n_fighters := 2 # 2, 3 ou 4 mechas : chacun pour soi
+var ai_picks := [0, 1, 2, 3, 6] # classe des IA, par place
+var n_fighters := 2 # 2 à 5 mechas : chacun pour soi
 var arena_id := 0 # arène choisie au hangar (Arena.NAMES)
 ## Peinture par joueur : [palette, numéro (-1 = celui de la classe), emblème]
 const PAINTS := [["ORIGINE", null],
@@ -72,11 +72,11 @@ const PAINTS := [["ORIGINE", null],
 	["SECURITE", [Color(0.95, 0.55, 0.08), Color(0.15, 0.15, 0.15)]],
 	["OR", [Color(0.8, 0.62, 0.2), Color(0.25, 0.2, 0.12)]]]
 ## Peinture de chaque joueur : [palette, numéro, sticker torse, sticker épaule, sticker jambe]
-var paints := [[0, -1, 0, 0, 0], [0, -1, 0, 0, 0], [0, -1, 0, 0, 0], [0, -1, 0, 0, 0]]
+var paints := [[0, -1, 0, 0, 0], [0, -1, 0, 0, 0], [0, -1, 0, 0, 0], [0, -1, 0, 0, 0], [0, -1, 0, 0, 0]]
 var teams := false # 4 mechas : 2 contre 2 (J1 + J3 contre J2 + J4)
 var hud_px := Vector2.ZERO # décalage (pixels) de la vue en cours de dessin
-var events := [["", 0.0], ["", 0.0], ["", 0.0], ["", 0.0]] # message de démembrement par joueur
-var wins := [0, 0, 0, 0]
+var events := [["", 0.0], ["", 0.0], ["", 0.0], ["", 0.0], ["", 0.0]] # message de démembrement par joueur
+var wins := [0, 0, 0, 0, 0]
 var round_n := 1
 var timer := ROUND_TIME
 var fighting := false
@@ -88,14 +88,14 @@ var pause_page := "" # menu pause : "" (liste), "options" ou "controls"
 var pause_i := 0
 const PAUSE_IDS := ["resume", "hangar", "options", "controls", "title"]
 const PAUSE_NAMES := {"resume": "REPRENDRE", "hangar": "CHANGER DE MECHA", "options": "OPTIONS", "controls": "COMMANDES", "title": "QUITTER AU MENU"}
-var hp_show := [1.0, 1.0, 1.0, 1.0]
-var chain := [0, 0, 0, 0]
-var chain_t := [0.0, 0.0, 0.0, 0.0]
+var hp_show := [1.0, 1.0, 1.0, 1.0, 1.0]
+var chain := [0, 0, 0, 0, 0]
+var chain_t := [0.0, 0.0, 0.0, 0.0, 0.0]
 var last_winner := -1
 var goal_i := 0
 var time_i := 0
 var match_left := 0 # images restantes avant la fin du temps (0 = pas de limite)
-var respawn := [0, 0, 0, 0] # images avant réapparition (mode kills)
+var respawn := [0, 0, 0, 0, 0] # images avant réapparition (mode kills)
 var ko_ticks := 0
 var _axis_latch := {}
 # Simulation à pas fixe
@@ -120,7 +120,7 @@ var hits := [] # [Rect2, String action]
 var mouse_v := Vector2(-100, -100)
 # Commande choisie par joueur dans le hangar : -1 = auto, 0 = clavier + souris,
 # 1 = clavier droit, 2 + k = manette k + 1
-var dev_sel := [-1, -1, -1, -1]
+var dev_sel := [-1, -1, -1, -1, -1]
 var pad_used := false # la manette sert : le curseur de la souris est masqué
 var pad_ptr_t := 0.0 # pointeur à la manette (stick droit) visible quelques secondes
 var ui_size := Vector2(400, 225)
@@ -174,8 +174,8 @@ func _load_settings() -> void:
 			PlayerInput.binds_from_save(c.get_value("input", "binds", null))
 		PlayerInput.pads_from_save(c.get_value("input", "pads", null))
 		var pv = c.get_value("player", "paints", null)
-		if typeof(pv) == TYPE_ARRAY and pv.size() == 4:
-			for i in 4:
+		if typeof(pv) == TYPE_ARRAY and pv.size() >= 4:
+			for i in mini(pv.size(), 5):
 				if typeof(pv[i]) == TYPE_ARRAY and pv[i].size() >= 3:
 					paints[i] = _paint_from(pv[i])
 		goal_i = clampi(int(c.get_value("match", "goal", 0)), 0, GOALS.size() - 1)
@@ -314,7 +314,7 @@ func _view_rect(i: int, size: Vector2) -> Rect2:
 func _update_cams(delta: float) -> void:
 	for v in views:
 		var cam: Camera3D = v.cam
-		cam.cull_mask = (0xFFFFF & ~(0xF << 10)) | (1 << (10 + clampi(int(v.follow), 0, 3)))
+		cam.cull_mask = (0xFFFFF & ~(0x1F << 10)) | (1 << (10 + clampi(int(v.follow), 0, 4)))
 		v.shake = maxf(0.0, v.shake - delta * 2.5)
 		v.kick = maxf(0.0, v.kick - delta * 5.0)
 		var shake: Vector3 = Vector3(randf_range(-1, 1), randf_range(-1, 1), randf_range(-1, 1)) * v.shake * 0.5
@@ -680,9 +680,24 @@ func _finish_match(w: int, msg: String) -> void:
 	hitstop(0.35)
 
 
+func _spawn5(i: int) -> Vector3:
+	if i < 4:
+		return arena.spawns4[i]
+	var best: Vector3 = arena.spawns[0]
+	var bd := -1.0
+	for c: Vector3 in arena.spawns4 + arena.spawns + [Vector3(0, arena.spawns[0].y, 0)]:
+		var dmin := 1e9
+		for k in 4:
+			dmin = minf(dmin, c.distance_to(arena.spawns4[k]))
+		if dmin > bd and arena.floor_at(c) :
+			bd = dmin
+			best = c
+	return best
+
+
 func _reset_stats() -> void:
 	stats = []
-	for i in 4:
+	for i in 5:
 		stats.append({"kills": 0, "deaths": 0, "parts": 0, "parries": 0, "execs": 0, "dmg": 0.0})
 
 
@@ -864,7 +879,7 @@ func _reset_positions() -> void:
 	for p in get_tree().get_nodes_in_group("debris"):
 		p.queue_free()
 	for i in mechs.size():
-		var sp: Vector3 = arena.spawns[i] if mechs.size() <= 2 else arena.spawns4[i]
+		var sp: Vector3 = arena.spawns[i] if mechs.size() <= 2 else _spawn5(i)
 		var fw := -Vector3(sp.x, 0, sp.z).normalized()
 		mechs[i].reset_round(sp, fw)
 	for i in mechs.size():
@@ -874,8 +889,8 @@ func _reset_positions() -> void:
 	_assign_targets()
 	for v in views:
 		v.snap = true
-	hp_show = [1.0, 1.0, 1.0, 1.0]
-	chain = [0, 0, 0, 0]
+	hp_show = [1.0, 1.0, 1.0, 1.0, 1.0]
+	chain = [0, 0, 0, 0, 0]
 
 
 func _go_title() -> void:
@@ -1261,12 +1276,12 @@ func _go_select() -> void:
 		net.in_match = false
 		_send_pick()
 	else:
-		ready_p = [false, false, false, false]
+		ready_p = [false, false, false, false, false]
 		if not versus:
 			for p in range(1, 4):
 				ready_p[p] = true
 	ai_pick = [randi() % MechData.FAMILIES.size(), randi() % MechData.CLASSES.size()]
-	for p in 4:
+	for p in 5:
 		ai_picks[p] = randi() % MechData.CLASSES.size()
 	ai_picks[1] = ai_pick[1]
 	_set_views(1)
@@ -1322,7 +1337,7 @@ func _picked_ids() -> Array:
 
 ## Peinture du mecha n° i : [[couleur 1, couleur 2] ou null, numéro, emblème]. Les IA gardent l'origine.
 func paint_of(i: int, cls: String) -> Array:
-	if i < 0 or i > 3 or (not _is_human(i) and mode in ["select", "intro", "fight", "ko", "result"]):
+	if i < 0 or i > 4 or (not _is_human(i) and mode in ["select", "intro", "fight", "ko", "result"]):
 		return [null, "", 0]
 	var pt: Array = paints[i]
 	var num: String = "%02d" % int(pt[1]) if int(pt[1]) >= 0 else ""
@@ -1368,7 +1383,7 @@ func team_mode() -> bool:
 
 ## Nombre de mechas du match (en ligne : un par joueur connecté, 2 à 4).
 func fighters() -> int:
-	return clampi(net.n_players, 2, 4) if net_on else n_fighters
+	return clampi(net.n_players, 2, 5) if net_on else n_fighters
 
 
 func _is_human(p: int) -> bool:
@@ -1391,7 +1406,7 @@ func _start_match(seed := -1) -> void:
 	match_seed = seed if seed >= 0 else randi()
 	rec = {}
 	sfx.db_offset = 0.0
-	events = [["", 0.0], ["", 0.0], ["", 0.0], ["", 0.0]]
+	events = [["", 0.0], ["", 0.0], ["", 0.0], ["", 0.0], ["", 0.0]]
 	_set_arena(arena_id)
 	var ids := _picked_ids()
 	var pads := Input.get_connected_joypads()
@@ -1422,11 +1437,11 @@ func _start_match(seed := -1) -> void:
 		net.begin_match(match_seed, net_delay, in1)
 		net_tick = 0
 		net_cur = 0
-		ready_p = [false, false, false, false]
+		ready_p = [false, false, false, false, false]
 		_set_views(1)
 		_make_mechs(ids, nins)
 		views[0].follow = net_me
-		wins = [0, 0, 0, 0]
+		wins = [0, 0, 0, 0, 0]
 		_reset_stats()
 		_reset_clock()
 		round_n = 1
@@ -1457,7 +1472,7 @@ func _start_match(seed := -1) -> void:
 				inputs.append(ai)
 	_set_views(nf if versus else 1)
 	_make_mechs(ids, inputs)
-	wins = [0, 0, 0, 0]
+	wins = [0, 0, 0, 0, 0]
 	_reset_stats()
 	_reset_clock()
 	round_n = 1
@@ -1466,7 +1481,7 @@ func _start_match(seed := -1) -> void:
 
 func _reset_clock() -> void:
 	match_left = TIMES[time_i] * TICK_RATE
-	respawn = [0, 0, 0, 0]
+	respawn = [0, 0, 0, 0, 0]
 
 
 func _start_round() -> void:
@@ -1605,7 +1620,7 @@ func _process(delta: float) -> void:
 		net.scanning = mode == "online" and net.transport == ""
 	mode_t += rd
 	msg_t -= rd
-	for i in 4:
+	for i in 5:
 		events[i][1] -= rd
 		chain_t[i] -= delta
 		if i < mechs.size():
@@ -1973,7 +1988,7 @@ func _dev_name(d: int) -> String:
 func _cycle_dev(p: int) -> void:
 	var nh := fighters() if versus else 1
 	var cur := []
-	for q in 4:
+	for q in 5:
 		cur.append(_eff_dev(q) if q < nh else -1)
 	var opts := [0, 1]
 	for k in Input.get_connected_joypads().size():
@@ -2246,7 +2261,7 @@ func _action(a: String, p: int) -> void:
 				if net_on:
 					net.send(["arena", arena_id, teams, goal_i, time_i])
 			elif a in ["nf_up", "nf_down"] and not net_on:
-				n_fighters = clampi(n_fighters + (1 if a == "nf_up" else -1), 2, 4)
+				n_fighters = clampi(n_fighters + (1 if a == "nf_up" else -1), 2, 4 if versus else 5)
 				sfx.play("menu")
 				_make_preview()
 			elif a == "ok_all":
@@ -3069,7 +3084,7 @@ func _draw_select(size: Vector2) -> void:
 			if ready_p[k]:
 				nready += 1
 		var wait := "%d JOUEURS  -  PRETS : %d / %d" % [fighters(), nready, fighters()]
-		if net.is_host and net.n_players < 4:
+		if net.is_host and net.n_players < Net.MAX_PLAYERS:
 			wait += "   (D'AUTRES PEUVENT ENCORE REJOINDRE)"
 		_txt(Vector2(0, size.y - 40), wait, 8, Color(0.6, 1, 0.5), HORIZONTAL_ALIGNMENT_CENTER, size.x)
 		_txt(Vector2(size.x - 80, 12), "PING %d ms" % int(net.rtt * 1000.0), 7, Color(0.7, 0.8, 0.9), HORIZONTAL_ALIGNMENT_CENTER, 80)
@@ -3086,7 +3101,7 @@ func _fighter_count(size: Vector2) -> void:
 	var r := Rect2(size.x - 150, 6, 144, 13)
 	ui.draw_rect(r.grow(1), Color(0.36, 0.34, 0.37))
 	ui.draw_rect(r, Color(0.02, 0.02, 0.03, 0.92))
-	var lab := "MECHAS : %d  (%s)" % [n_fighters, ["", "", "1 CONTRE 1", "1v1v1", "1v1v1v1"][n_fighters]]
+	var lab := "MECHAS : %d  (%s)" % [n_fighters, ["", "", "1 CONTRE 1", "1v1v1", "1v1v1v1", "1v1v1v1v1"][n_fighters]]
 	_txt(Vector2(r.position.x, r.position.y + 10), lab, 8, Color(0.92, 0.92, 0.92), HORIZONTAL_ALIGNMENT_CENTER, r.size.x)
 	for side in 2:
 		var b := Rect2(r.position.x + 1 if side == 0 else r.end.x - 12, r.position.y + 1, 11, 11)
@@ -3110,7 +3125,7 @@ func _match_opts(size: Vector2) -> void:
 	_txt(Vector2(r.position.x, r.position.y - 3), Arena.DESCS[arena_id], 6, Color(0.7, 0.7, 0.72), HORIZONTAL_ALIGNMENT_CENTER, r.size.x)
 	# objectif et durée : une ligne en bas à droite
 	var can_set := not net_on or net.is_host
-	var gy := size.y - 20 if fighters() < 4 else size.y - 35
+	var gy := size.y - 20 if fighters() != 4 else size.y - 35
 	var labs := [["OBJECTIF : " + _goal_txt(), "act:goal"], ["TEMPS : " + _time_txt(), "act:time"]]
 	for k in 2:
 		var b := Rect2(size.x - 150 + k * 73, gy, 71, 13)
@@ -3216,7 +3231,7 @@ func _hangar_cam(cam: Camera3D, delta: float) -> void:
 		var wall := PS1.material(Color(0.06, 0.06, 0.07), "joint")
 		PS1.part(hangar_bg, "box", Vector3(40, 20, 0.5), Vector3(0, 44, -6), wall)
 		# plateaux tournants sous les mechas
-		for x in 4:
+		for x in 5:
 			var disc := PS1.part(hangar_bg, "cyl", Vector3(1.8, 0.2, 0), Vector3.ZERO, PS1.material(Color(0.3, 0.29, 0.31), "plate"))
 			PS1.part(disc, "box", Vector3(3.0, 0.22, 0.12), Vector3.ZERO, PS1.material(Color(1.0, 0.6, 0.15), "hazard", 0.6))
 			hangar_discs.append(disc)
@@ -3402,7 +3417,7 @@ func _draw_hud(size: Vector2) -> void:
 
 
 const MENU_ORANGE := Color(1.0, 0.45, 0.08)
-const HUD_COLS := [Color(1.0, 0.58, 0.18), Color(0.35, 0.85, 1.0), Color(0.4, 1.0, 0.45), Color(1.0, 0.5, 0.85)]
+const HUD_COLS := [Color(1.0, 0.58, 0.18), Color(0.35, 0.85, 1.0), Color(0.4, 1.0, 0.45), Color(1.0, 0.5, 0.85), Color(1.0, 0.92, 0.3)]
 
 
 ## HUD cockpit monochrome (phosphore ambre pour J1, vert pour J2) :
@@ -3690,7 +3705,7 @@ func _on_net_connected() -> void:
 	net_me = net.me
 	versus = true
 	net_msg = ""
-	ready_p = [false, false, false, false]
+	ready_p = [false, false, false, false, false]
 	sfx.play("ok")
 	_go_select()
 	if net.is_host:
@@ -3715,7 +3730,7 @@ func _on_net_message(msg: Array) -> void:
 	match str(msg[0]):
 		"pick":
 			var o := int(msg[1])
-			if o < 0 or o > 3 or o == net_me:
+			if o < 0 or o > 4 or o == net_me:
 				return
 			sel[o][1] = clampi(int(msg[2]), 0, MechData.CLASSES.size() - 1)
 			if msg.size() > 4 and typeof(msg[4]) == TYPE_ARRAY and msg[4].size() >= 3:
@@ -3734,13 +3749,13 @@ func _on_net_message(msg: Array) -> void:
 		"reindex":
 			# un joueur est parti au hangar : nouveau numéro de joueur
 			net_me = net.me
-			ready_p = [false, false, false, false]
+			ready_p = [false, false, false, false, false]
 			if mode == "select":
 				_make_preview()
 				_send_pick()
 		"roster":
 			# un joueur de plus : tout le monde repasse « pas prêt »
-			ready_p = [false, false, false, false]
+			ready_p = [false, false, false, false, false]
 			if net.is_host:
 				net.send(["arena", arena_id, teams, goal_i, time_i])
 			if mode == "select":

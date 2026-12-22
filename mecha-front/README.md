@@ -171,6 +171,13 @@ godot --headless --fixed-fps 60 --script res://tests/determinism_test.gd
 
 Options après `--` : `seed=`, `fam0=`, `cls0=`, `fam1=`, `cls1=` (index dans `data/mechs.json`).
 
+## Version 1.22 : jusqu'à 5 mechas
+
+- **En ligne à 5** (IP, LAN, Radmin) : un hôte et jusqu'à 4 invités, chacun pour soi.
+- **Solo à 5** : toi contre 4 IA (MECHAS : 5 dans le hangar).
+- L'écran scindé reste limité à 4 joueurs. Le mode 2 contre 2 ne concerne que les parties à 4.
+- 5e couleur (jaune) et un 5e point d'apparition sûr sur chaque arène.
+
 ## Version 1.21
 
 - **L'hôte ne se ferme plus** quand un invité est refusé (mauvaise version, partie pleine) ou quitte le hangar : le joueur est simplement retiré et les autres renumérotés. Seul un départ pendant un match arrête la partie.
