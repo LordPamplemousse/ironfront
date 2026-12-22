@@ -23,6 +23,14 @@ var pads := []
 
 var _m := {}
 
+## Arènes : 0 Fonderie 7, 1 Pont suspendu, 2 Hangar 9, 3 Toit 404.
+const NAMES := ["FONDERIE 7", "PONT SUSPENDU", "HANGAR 9", "TOIT 404"]
+const DESCS := ["Ruines de beton, tours et murs de course", "Au-dessus du vide : une chute = detruit",
+	"Allees etroites, passerelles : corps a corps", "Pluie, neons, bord du toit mortel"]
+var layout := 0
+## Une chute dans le vide détruit le mecha (pont, toit).
+var void_fall := false
+
 
 func _ready() -> void:
 	var env := WorldEnvironment.new()
@@ -45,18 +53,369 @@ func _ready() -> void:
 	_m.crate = PS1.material(Color(0.44, 0.43, 0.42), "concrete", 0.0, 1.5)
 	_m.molten = PS1.material(Color(1.0, 0.45, 0.08), "metal", 2.2)
 	_m.pad = PS1.material(Color(0.4, 1.0, 0.5), "metal", 1.8)
+	_m.steel = PS1.material(Color(0.32, 0.33, 0.36), "metal", 0.0, 2.0)
+	_m.neon_p = PS1.material(Color(1.0, 0.2, 0.7), "metal", 2.0)
+	_m.neon_c = PS1.material(Color(0.2, 0.9, 1.0), "metal", 2.0)
+	_m.window = PS1.material(Color(1.0, 0.8, 0.45), "metal", 1.2)
+	_m.dark = PS1.material(Color(0.12, 0.12, 0.14), "concrete", 0.0, 2.0)
 
-	_floor()
-	_walls()
-	_crucible()
-	_forge(-1)
-	_canal(1)
-	_towers()
-	_spawn_covers()
-	_run_walls()
-	_skyline()
-	_ruins()
+	match layout:
+		1:
+			e.background_color = Color(0.03, 0.035, 0.05)
+			_bridge()
+		2:
+			e.background_color = Color(0.04, 0.04, 0.045)
+			_hangar()
+		3:
+			e.background_color = Color(0.05, 0.03, 0.07)
+			_roof()
+		_:
+			_floor()
+			_walls()
+			_crucible()
+			_forge(-1)
+			_canal(1)
+			_towers()
+			_spawn_covers()
+			_run_walls()
+			_skyline()
+			_ruins()
+			_dust()
+
+
+# ================================================================ carcasses
+
+## Épaves des mechas détruits pendant la manche : couvert solide (tirs et mechas).
+var wrecks := []
+
+
+## Hauteur du sol sous un point (-INF : le vide).
+func ground_y(p: Vector3) -> float:
+	var best := -INF
+	for b in boxes:
+		var t: Transform3D = b[0]
+		var h: Vector3 = b[1]
+		var lp := t.affine_inverse() * p
+		var top := t.origin.y + h.y
+		if absf(lp.x) <= h.x and absf(lp.z) <= h.z and top < p.y + 1.0 and top > best:
+			best = top
+	return best
+
+
+func add_wreck(p: Vector3, yaw: float, col: Color) -> void:
+	var gy := ground_y(p + Vector3.UP * 0.5)
+	if gy == -INF or p.y - gy > 6.0:
+		return
+	var base := Vector3(p.x, gy, p.z)
+	var holder := Node3D.new()
+	add_child(holder)
+	holder.position = base
+	holder.rotation.y = yaw
+	var burnt := PS1.material(col.darkened(0.65), "metal", 0.0, 1.0)
+	var black := PS1.material(Color(0.08, 0.07, 0.07), "metal")
+	PS1.part(holder, "box", Vector3(3.0, 1.4, 2.4), Vector3(0, 0.7, 0), burnt, Vector3(0, 0, 8))
+	PS1.part(holder, "box", Vector3(2.0, 0.9, 1.8), Vector3(0.3, 1.7, 0.1), black, Vector3(-12, 20, 0))
+	PS1.part(holder, "box", Vector3(0.6, 1.6, 0.6), Vector3(-1.2, 0.9, 0.9), burnt, Vector3(30, 0, 50))
+	PS1.part(holder, "box", Vector3(0.7, 0.5, 1.8), Vector3(1.3, 0.25, -0.9), black, Vector3(0, 35, 0))
+	PS1.part(holder, "box", Vector3(1.1, 0.15, 1.1), Vector3(0, 2.2, 0.0), _m.molten)
+	# fumée et braises pour toute la manche
+	var cp := CPUParticles3D.new()
+	var qm := BoxMesh.new()
+	qm.size = Vector3.ONE * 0.5
+	var sm := StandardMaterial3D.new()
+	sm.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
+	sm.albedo_color = Color(0.12, 0.11, 0.1)
+	qm.material = sm
+	cp.mesh = qm
+	cp.amount = 18
+	cp.lifetime = 2.6
+	cp.direction = Vector3.UP
+	cp.spread = 15.0
+	cp.gravity = Vector3(0, 1.5, 0)
+	cp.initial_velocity_min = 1.0
+	cp.initial_velocity_max = 2.5
+	cp.scale_amount_min = 0.6
+	cp.scale_amount_max = 1.8
+	cp.position = Vector3(0, 2.2, 0)
+	holder.add_child(cp)
+	var sb := StaticBody3D.new()
+	sb.collision_layer = 1
+	sb.collision_mask = 0
+	var cs := CollisionShape3D.new()
+	var bs := BoxShape3D.new()
+	bs.size = Vector3(3.0, 2.2, 2.6)
+	cs.shape = bs
+	sb.add_child(cs)
+	add_child(sb)
+	sb.position = base + Vector3(0, 1.1, 0)
+	sb.rotation.y = yaw
+	var entry := [sb.transform, bs.size * 0.5, (bs.size * 0.5).length()]
+	boxes.append(entry)
+	wrecks.append([holder, sb, entry])
+
+
+func clear_wrecks() -> void:
+	for w in wrecks:
+		boxes.erase(w[2])
+		w[0].queue_free()
+		w[1].free()
+	wrecks.clear()
+
+
+## Y a-t-il un sol sous ce point (pour l'IA, au bord du vide) ?
+func floor_at(p: Vector3) -> bool:
+	for b in boxes:
+		var t: Transform3D = b[0]
+		var h: Vector3 = b[1]
+		var lp := t.affine_inverse() * p
+		if absf(lp.x) <= h.x and absf(lp.z) <= h.z and t.origin.y + h.y < p.y + 1.5 and t.origin.y + h.y > p.y - 6.0:
+			return true
+	return false
+
+
+# ================================================================ PONT SUSPENDU
+
+## Long tablier au-dessus d'un gouffre industriel, une traverse au centre,
+## deux plateformes latérales. Garde-corps bas avec des trous : un gros coup
+## peut envoyer l'adversaire dans le vide.
+func _bridge() -> void:
+	void_fall = true
+	spawns = [Vector3(0, 1, 40), Vector3(0, 1, -40)]
+	spawns4 = [Vector3(0, 1, 40), Vector3(0, 1, -40), Vector3(32, 1, 0), Vector3(-32, 1, 0)]
+	# tablier principal (nord-sud) et traverse (est-ouest)
+	_block(Vector3(0, -0.5, 0), Vector3(14, 1, 92), _m.floor)
+	_block(Vector3(0, -0.5, 0), Vector3(74, 1, 10), _m.floor)
+	for s in [-1, 1]:
+		# plateformes latérales
+		_block(Vector3(s * 32, -0.5, 0), Vector3(16, 1, 18), _m.metal)
+		_deco(Vector3(s * 32, 0.02, 0), Vector3(16, 0.04, 0.4), _m.hazard)
+		_pad(Vector3(s * 36, 0.05, 6), 1.4, Vector3(-s * 6.0, 32.0, 0))
+		# garde-corps bas, avec des trous
+		for z in range(-42, 43, 12):
+			if absf(z) < 6:
+				continue
+			_block(Vector3(s * 6.6, 0.45, z), Vector3(0.6, 0.9, 7.0), _m.steel)
+		for x in [14, 24]:
+			_block(Vector3(s * x, 0.45, s * 4.6), Vector3(6.0, 0.9, 0.6), _m.steel)
+		# pylônes et haubans
+		for z in [-26, 26]:
+			_block(Vector3(s * 8.5, 9.0, z), Vector3(2.0, 22.0, 2.0), _m.wall)
+			_deco(Vector3(s * 8.5, -20.0, z), Vector3(2.4, 20.0, 2.4), _m.wall)
+			_deco(Vector3(s * 8.5, 19.6, z), Vector3(2.6, 0.6, 2.6), _m.lamp)
+			for k in 4:
+				var a := Vector3(s * 8.5, 19.0, z)
+				var b := Vector3(s * 7.0, 0.5, z + (k - 1.5) * 7.0)
+				_cable(a, b)
+		# murs de course suspendus au-dessus du vide : raccourcis
+		_run_wall(Vector3(s * 13.0, -1.0, s * 18.0), Vector3(1.0, 7.0, 16.0))
+	# couverts sur le tablier
+	for z in [-30, -14, 14, 30]:
+		_block(Vector3(signf(z) * 2.5, 0.8, z), Vector3(4, 1.6, 1.2), _m.rust)
+	_block(Vector3(0, 1.0, 0), Vector3(4, 2, 4), _m.crate)
+	_deco(Vector3(0, 2.02, 0), Vector3(4.2, 0.05, 0.4), _m.hazard)
+	for z in range(-40, 41, 8):
+		_deco(Vector3(0, 0.02, z), Vector3(0.4, 0.04, 3.0), _m.hazard)
+	# le gouffre : cheminées et lueurs loin en dessous
+	for i in 14:
+		var a := i * TAU / 14.0
+		var r := 46.0 + (i % 3) * 14.0
+		var h := 30.0 + (i % 4) * 12.0
+		_deco(Vector3(cos(a) * r, -60.0 + h * 0.5, sin(a) * r), Vector3(7, h, 7), _m.wall)
+		_deco(Vector3(cos(a) * r, -60.0 + h + 0.3, sin(a) * r), Vector3(7.4, 0.6, 7.4), _m.lamp)
+	_deco(Vector3(0, -70, 0), Vector3(220, 1, 220), _m.molten)
 	_dust()
+
+
+func _cable(a: Vector3, b: Vector3) -> void:
+	var mid := (a + b) * 0.5
+	var mi := PS1.part(self, "box", Vector3(0.12, 0.12, a.distance_to(b)), mid, _m.rebar)
+	mi.look_at_from_position(mid, b, Vector3.UP if absf((b - a).normalized().y) < 0.99 else Vector3.RIGHT)
+
+
+# ================================================================ HANGAR 9
+
+## Hangar fermé et étroit : allées entre des portiques de maintenance,
+## passerelles le long des murs, plafond bas. Corps à corps garanti.
+func _hangar() -> void:
+	spawns = [Vector3(0, 1, 18), Vector3(0, 1, -18)]
+	spawns4 = [Vector3(-28, 1, 16), Vector3(28, 1, -16), Vector3(28, 1, 16), Vector3(-28, 1, -16)]
+	var hx := 34.0
+	var hz := 22.0
+	var fl := MeshInstance3D.new()
+	var pm := PlaneMesh.new()
+	pm.size = Vector2(hx * 2, hz * 2)
+	pm.subdivide_width = 12
+	pm.subdivide_depth = 8
+	pm.material = _m.floor
+	fl.mesh = pm
+	add_child(fl)
+	_collider(Vector3(0, -0.5, 0), Vector3(hx * 2 + 4, 1, hz * 2 + 4))
+	var h := 14.0
+	for s in [-1, 1]:
+		_block(Vector3(0, h / 2, s * (hz + 0.5)), Vector3(hx * 2 + 2, h, 1), _m.wall)
+		_block(Vector3(s * (hx + 0.5), h / 2, 0), Vector3(1, h, hz * 2 + 2), _m.wall)
+		_deco(Vector3(0, 0.4, s * (hz - 0.3)), Vector3(hx * 2, 0.8, 0.4), _m.hazard)
+		# grande porte fermée au fond
+		_deco(Vector3(s * (hx - 0.1), 5.0, 0), Vector3(0.3, 10.0, 16.0), _m.steel)
+		for z in range(-6, 7, 3):
+			_deco(Vector3(s * (hx - 0.3), 5.0, z), Vector3(0.2, 10.0, 0.3), _m.hazard)
+		# passerelles le long des murs longs, avec rampes
+		_block(Vector3(0, 5.0, s * (hz - 2.5)), Vector3(36, 0.6, 5), _m.steel)
+		_deco(Vector3(0, 5.32, s * (hz - 5.0)), Vector3(36, 0.08, 0.3), _m.hazard)
+		# rampes aux deux bouts de la passerelle
+		for e in [-1, 1]:
+			var rz: float = -e * 21.0
+			var rp: Vector3 = Vector3(e * 24.5, 2.45, s * (hz - 2.5))
+			PS1.part(self, "box", Vector3(14.2, 0.5, 5), rp, _m.rust, Vector3(0, 0, rz))
+			_collider(rp, Vector3(14.2, 0.5, 5), Vector3(0, 0, rz))
+	# plafond bas (collision : on ne sort pas par le haut)
+	_collider(Vector3(0, h + 0.5, 0), Vector3(hx * 2 + 4, 1, hz * 2 + 4))
+	_deco(Vector3(0, h, 0), Vector3(hx * 2, 0.4, hz * 2), _m.dark)
+	for x in range(-28, 29, 8):
+		_deco(Vector3(x, h - 0.6, 0), Vector3(0.6, 0.8, hz * 2), _m.steel)
+		for z in [-12, 0, 12]:
+			_deco(Vector3(x, h - 1.4, z), Vector3(1.6, 0.3, 0.8), _m.lamp)
+	# portiques de maintenance : deux rangées, allées étroites entre elles
+	for x in [-20, -8, 8, 20]:
+		for s in [-1, 1]:
+			var c := Vector3(x, 0, s * 8.0)
+			_block(c + Vector3(-2.2, 4.0, 0), Vector3(0.8, 8.0, 0.8), _m.steel)
+			_block(c + Vector3(2.2, 4.0, 0), Vector3(0.8, 8.0, 0.8), _m.steel)
+			_block(c + Vector3(0, 8.2, 0), Vector3(5.2, 0.6, 1.6), _m.steel)
+			_deco(c + Vector3(0, 7.8, 0), Vector3(5.0, 0.2, 0.3), _m.hazard)
+			# carcasse de mecha en maintenance
+			_deco(c + Vector3(0, 3.2, 0), Vector3(2.4, 2.4, 1.8), _m.rust)
+			_deco(c + Vector3(0, 4.8, 0.1), Vector3(1.0, 0.9, 1.0), _m.metal)
+			_deco(c + Vector3(-0.6, 1.0, 0), Vector3(0.6, 2.0, 0.7), _m.metal)
+			_deco(c + Vector3(0.6, 1.0, 0), Vector3(0.6, 2.0, 0.7), _m.metal)
+			_collider(c + Vector3(0, 2.4, 0), Vector3(2.6, 4.8, 2.0))
+	# piles de caisses : couverts et murs de saut
+	for p in [Vector3(-14, 0, 0), Vector3(14, 0, 0), Vector3(0, 0, 4), Vector3(0, 0, -4)]:
+		_block(p + Vector3(0, 1.0, 0), Vector3(2.5, 2.0, 2.5), _m.crate)
+	_block(Vector3(-27, 1.5, 0), Vector3(3, 3, 6), _m.crate)
+	_block(Vector3(27, 1.5, 0), Vector3(3, 3, 6), _m.crate)
+	# mur de course central
+	_run_wall(Vector3(0, 0, 0), Vector3(14.0, 6.0, 1.0))
+
+
+# ================================================================ TOIT 404
+
+## Toit d'une tour, la nuit, sous la pluie : néons, climatiseurs, château
+## d'eau, héliport. Le bord du toit est mortel.
+func _roof() -> void:
+	void_fall = true
+	spawns = [Vector3(0, 1, 30), Vector3(0, 1, -30)]
+	spawns4 = [Vector3(-26, 1, 26), Vector3(26, 1, -26), Vector3(26, 1, 26), Vector3(-26, 1, -26)]
+	var hs := 36.0
+	var fl := MeshInstance3D.new()
+	var pm := PlaneMesh.new()
+	pm.size = Vector2(hs * 2, hs * 2)
+	pm.subdivide_width = 12
+	pm.subdivide_depth = 12
+	pm.material = _m.dark
+	fl.mesh = pm
+	add_child(fl)
+	_collider(Vector3(0, -0.5, 0), Vector3(hs * 2, 1, hs * 2))
+	# façade de la tour sous le toit (on la voit en tombant)
+	_deco(Vector3(0, -40.5, 0), Vector3(hs * 2 - 0.5, 80, hs * 2 - 0.5), _m.wall)
+	for y in range(-6, -78, -6):
+		for s in [-1, 1]:
+			for k in range(-30, 31, 6):
+				if (k + y) % 4 == 0:
+					_deco(Vector3(k, y, s * (hs - 0.2)), Vector3(2.4, 1.6, 0.3), _m.window)
+					_deco(Vector3(s * (hs - 0.2), y, k), Vector3(0.3, 1.6, 2.4), _m.window)
+	# parapet bas avec des brèches
+	for s in [-1, 1]:
+		for k in range(-30, 31, 12):
+			_block(Vector3(k, 0.6, s * (hs - 0.4)), Vector3(8.0, 1.2, 0.8), _m.wall)
+			_block(Vector3(s * (hs - 0.4), 0.6, k), Vector3(0.8, 1.2, 8.0), _m.wall)
+	# héliport central
+	PS1.part(self, "cyl", Vector3(8.0, 0.2, 0), Vector3(0, 0.05, 0), _m.steel)
+	_deco(Vector3(0, 0.16, 0), Vector3(0.8, 0.05, 6.0), _m.hazard)
+	_deco(Vector3(-2.0, 0.16, 0), Vector3(0.8, 0.05, 6.0), _m.hazard)
+	_deco(Vector3(2.0, 0.16, 0), Vector3(0.8, 0.05, 6.0), _m.hazard)
+	_deco(Vector3(0, 0.16, 0), Vector3(4.0, 0.05, 0.8), _m.hazard)
+	# climatiseurs : couverts
+	for p in [Vector3(-16, 0, 10), Vector3(16, 0, -10), Vector3(-10, 0, -18), Vector3(10, 0, 18), Vector3(-22, 0, -4), Vector3(22, 0, 4)]:
+		_block(p + Vector3(0, 1.1, 0), Vector3(4.5, 2.2, 3.0), _m.steel)
+		PS1.part(self, "cyl", Vector3(1.0, 0.2, 0), p + Vector3(0, 2.3, 0), _m.dark)
+	# château d'eau sur pieds : plateforme haute, tremplin dessous
+	for p in [Vector3(-22, 0, 22), Vector3(22, 0, -22)]:
+		for dx in [-2.5, 2.5]:
+			for dz in [-2.5, 2.5]:
+				_block(p + Vector3(dx, 4.5, dz), Vector3(0.6, 9.0, 0.6), _m.steel)
+		_block(p + Vector3(0, 9.3, 0), Vector3(7, 0.6, 7), _m.steel)
+		PS1.part(self, "cyl", Vector3(3.0, 5.0, 0), p + Vector3(0, 12.1, 0), _m.rust)
+		_pad(p + Vector3(signf(-p.x) * 5.0, 0.05, 0), 1.4, Vector3(signf(p.x) * 2.0, 32.0, 0))
+	# panneaux à néons : murs de course
+	for d in [[Vector3(-12, 0, 0), Vector3(1, 7, 14), _m.neon_p], [Vector3(12, 0, 0), Vector3(1, 7, 14), _m.neon_c],
+			[Vector3(0, 0, -14), Vector3(14, 6, 1), _m.neon_c], [Vector3(0, 0, 14), Vector3(14, 6, 1), _m.neon_p]]:
+		var base: Vector3 = d[0]
+		var sz: Vector3 = d[1]
+		_block(base + Vector3(0, sz.y / 2.0 + 0.8, 0), sz, _m.dark)
+		_collider(base + Vector3(0, 0.4, 0), Vector3(sz.x, 0.8, sz.z))
+		var long_x := sz.x > sz.z
+		for f in [-1, 1]:
+			var off := Vector3(0, 0, f * (sz.z / 2.0 + 0.03)) if long_x else Vector3(f * (sz.x / 2.0 + 0.03), 0, 0)
+			var strip := Vector3(sz.x - 0.6, 0.3, 0.05) if long_x else Vector3(0.05, 0.3, sz.z - 0.6)
+			for k in 3:
+				_deco(base + off + Vector3(0, 2.0 + k * 1.9, 0), strip, d[2])
+	# antenne
+	_block(Vector3(30, 9.0, 30), Vector3(1.0, 18.0, 1.0), _m.steel)
+	_deco(Vector3(30, 18.3, 30), Vector3(0.6, 0.6, 0.6), _m.neon_p)
+	# la ville en contrebas
+	for i in 26:
+		var a := i * TAU / 26.0 + 0.1
+		var r := 70.0 + (i % 4) * 16.0
+		var h := 40.0 + (i % 5) * 18.0
+		var c := Vector3(cos(a) * r, -70.0 + h * 0.5, sin(a) * r)
+		_deco(c, Vector3(12, h, 12), _m.dark)
+		for y in range(0, int(h) - 4, 6):
+			if (i + y) % 3 != 0:
+				_deco(c + Vector3(0, -h * 0.5 + y + 3.0, 0) - Vector3(cos(a), 0, sin(a)) * 6.1, Vector3(8, 1.2, 0.3) if absf(sin(a)) > 0.7 else Vector3(0.3, 1.2, 8), _m.window)
+		_deco(c + Vector3(0, h * 0.5 + 0.4, 0), Vector3(3, 0.8, 3), _m.neon_p if i % 2 == 0 else _m.neon_c)
+	_rain()
+
+
+func _rain() -> void:
+	var rmat := StandardMaterial3D.new()
+	rmat.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
+	rmat.albedo_color = Color(0.6, 0.7, 0.9, 0.6)
+	rmat.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA
+	var cp := CPUParticles3D.new()
+	var qm := BoxMesh.new()
+	qm.size = Vector3(0.03, 0.9, 0.03)
+	qm.material = rmat
+	cp.mesh = qm
+	cp.amount = 900
+	cp.lifetime = 1.2
+	cp.preprocess = 2.0
+	cp.emission_shape = CPUParticles3D.EMISSION_SHAPE_BOX
+	cp.emission_box_extents = Vector3(45, 1, 45)
+	cp.direction = Vector3(0.15, -1, 0)
+	cp.spread = 2.0
+	cp.gravity = Vector3.ZERO
+	cp.initial_velocity_min = 32.0
+	cp.initial_velocity_max = 38.0
+	cp.position = Vector3(0, 30.0, 0)
+	add_child(cp)
+	# éclaboussures au sol
+	var sp := CPUParticles3D.new()
+	var sm := BoxMesh.new()
+	sm.size = Vector3(0.12, 0.04, 0.12)
+	sm.material = rmat
+	sp.mesh = sm
+	sp.amount = 200
+	sp.lifetime = 0.25
+	sp.emission_shape = CPUParticles3D.EMISSION_SHAPE_BOX
+	sp.emission_box_extents = Vector3(36, 0, 36)
+	sp.direction = Vector3.UP
+	sp.spread = 40.0
+	sp.gravity = Vector3(0, -9.8, 0)
+	sp.initial_velocity_min = 1.0
+	sp.initial_velocity_max = 2.5
+	sp.position = Vector3(0, 0.1, 0)
+	add_child(sp)
 
 
 func _floor() -> void:

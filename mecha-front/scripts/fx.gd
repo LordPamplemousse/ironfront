@@ -4,6 +4,7 @@ extends Node3D
 
 var parts := [] # [MeshInstance3D, vel, life, max_life, size, gravity]
 var streaks := [] # [MeshInstance3D, life, max_life, épaisseur]
+var smokes := [] # [MeshInstance3D, vel, life, max_life, taille début, taille fin]
 var _box: BoxMesh
 var _mats := {}
 
@@ -35,6 +36,64 @@ func burst(pos: Vector3, col: Color, count: int, speed: float, size: float, life
 		var l := life * randf_range(0.6, 1.2)
 		mi.scale = Vector3.ONE * size
 		parts.append([mi, v, l, l, size, 12.0 if not glow else 4.0])
+
+
+## Fumée épaisse : gros blocs gris qui gonflent, montent et traînent.
+func smoke(pos: Vector3, vel: Vector3, col: Color, s0: float, s1: float, life: float) -> void:
+	if smokes.size() > 160:
+		return
+	var mi := MeshInstance3D.new()
+	mi.mesh = _box
+	mi.material_override = _mat(col, false)
+	mi.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+	add_child(mi)
+	mi.global_position = pos
+	mi.rotation = Vector3(randf() * TAU, randf() * TAU, randf() * TAU)
+	mi.scale = Vector3.ONE * s0
+	var l := life * randf_range(0.8, 1.2)
+	smokes.append([mi, vel, l, l, s0, s1])
+
+
+## Tir d'arme lourde : boule de feu en cône devant le canon, éclats de flamme,
+## fumée noire qui traîne, et poussière soulevée au sol sous le tireur.
+func muzzle_blast(pos: Vector3, dir: Vector3, power: float, ground := Vector3.INF) -> void:
+	var fw := dir.normalized() if dir.length() > 0.01 else Vector3.FORWARD
+	var side := fw.cross(Vector3.UP).normalized()
+	if side.length() < 0.1:
+		side = Vector3.RIGHT
+	var up := side.cross(fw).normalized()
+	var p := clampf(power / 6.0, 0.4, 2.0)
+	# cœur blanc et halo
+	_sphere(pos + fw * 0.4, 0.15 + 0.12 * p, Color(1, 0.95, 0.7), 0.05)
+	# boule de feu : gros blocs de flamme posés le long de l'axe du tir
+	for i in int(4 + 3 * p):
+		var along := randf_range(0.4, 2.6) * p
+		var off := (side * randf_range(-1, 1) + up * randf_range(-1, 1)) * 0.25 * along
+		var big := (0.22 + 0.16 * sin(PI * clampf(along / (2.6 * p), 0.0, 1.0))) * p
+		var cc := Color(1, 0.78, 0.3) if along < 0.8 * p else (Color(1, 0.5, 0.1) if randf() < 0.7 else Color(0.85, 0.22, 0.05))
+		stream(pos + fw * along + off, fw * randf_range(3.0, 7.0), cc, big, randf_range(0.08, 0.14))
+	# langue de feu en cône : jaune au centre, orange puis rouge sur les bords
+	var n := int(10 + 10 * p)
+	for i in n:
+		var spread := randf_range(0.0, 0.35)
+		var a := randf() * TAU
+		var d := (fw + (side * cos(a) + up * sin(a)) * spread).normalized()
+		var hot := spread < 0.15
+		var col := Color(1, 0.85, 0.4) if hot else (Color(1, 0.55, 0.12) if randf() < 0.6 else Color(0.9, 0.28, 0.06))
+		stream(pos + fw * randf_range(0.0, 0.5), d * randf_range(14.0, 26.0) * p, col, randf_range(0.12, 0.26) * p, randf_range(0.07, 0.14))
+	# pétales de flamme sur les côtés (frein de bouche)
+	for s in [-1.0, 1.0]:
+		streak(pos + fw * 0.2, (side * s + fw * 0.3).normalized(), 1.2 * p, Color(1, 0.7, 0.2), 0.08, 0.16 * p)
+	# fumée noire et grise qui reste devant le canon
+	for i in int(3 + 3 * p):
+		var c := Color(0.12, 0.11, 0.1) if randf() < 0.5 else Color(0.32, 0.3, 0.28)
+		smoke(pos + fw * randf_range(0.6, 2.2) * p, fw * randf_range(2.0, 5.0) + Vector3.UP * randf_range(0.6, 1.6) + side * randf_range(-1.0, 1.0), c, 0.35 * p, randf_range(1.2, 2.2) * p, randf_range(1.4, 2.4))
+	# poussière soulevée au sol par le souffle
+	if ground != Vector3.INF and p > 0.6:
+		for i in int(4 + 4 * p):
+			var a := randf() * TAU
+			var o := Vector3(cos(a), 0, sin(a))
+			smoke(ground + o * randf_range(0.6, 1.6) + Vector3.UP * 0.2, o * randf_range(3.0, 6.0) * p + Vector3.UP * 0.6, Color(0.55, 0.5, 0.42), 0.3, randf_range(1.0, 1.8) * p, randf_range(0.9, 1.5))
 
 
 ## Douille éjectée : grosse, lourde, garde sa taille et rebondit au sol.
@@ -242,11 +301,31 @@ func clear() -> void:
 	for s in streaks:
 		s[0].queue_free()
 	streaks.clear()
+	for s in smokes:
+		s[0].queue_free()
+	smokes.clear()
 
 
 func _process(delta: float) -> void:
 	if get_parent().get_parent().has_method("frozen") and get_parent().get_parent().frozen():
 		return
+	for i in range(smokes.size() - 1, -1, -1):
+		var sm = smokes[i]
+		sm[2] -= delta
+		if sm[2] <= 0.0:
+			sm[0].queue_free()
+			smokes.remove_at(i)
+			continue
+		var kk: float = 1.0 - sm[2] / sm[3]
+		sm[1] *= 1.0 - 2.5 * delta
+		sm[1].y += 0.8 * delta
+		sm[0].global_position += sm[1] * delta
+		sm[0].rotate_y(delta * 0.6)
+		# gonfle vite, puis se dissout (rétrécit) à la fin
+		var sz: float = lerpf(sm[4], sm[5], 1.0 - pow(1.0 - kk, 3.0))
+		if kk > 0.75:
+			sz *= (1.0 - kk) / 0.25
+		sm[0].scale = Vector3.ONE * sz
 	for i in range(streaks.size() - 1, -1, -1):
 		var s = streaks[i]
 		s[1] -= delta

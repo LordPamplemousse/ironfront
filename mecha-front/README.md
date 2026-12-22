@@ -171,6 +171,18 @@ godot --headless --fixed-fps 60 --script res://tests/determinism_test.gd
 
 Options après `--` : `seed=`, `fam0=`, `cls0=`, `fam1=`, `cls1=` (index dans `data/mechs.json`).
 
+## Version 1.5
+
+- **3 nouvelles arènes**, à choisir dans le hangar (en bas à gauche) : **Pont suspendu** et **Toit 404** (tomber dans le vide = mecha détruit), **Hangar 9** (étroit, passerelles). La Fonderie 7 reste.
+- **2 contre 2** : à 4 mechas, bouton MODE en bas à droite du hangar (J1 + J3 contre J2 + J4), en écran scindé comme en ligne. Pas de tir ami.
+- **Classement de fin de match** : destructions, pièces arrachées, parades parfaites, exécutions, dégâts, et un titre par joueur (Prédateur, Boucher, Mur, Bourreau, Artilleur, Fantôme, Ferraille).
+- **Carcasses** : un mecha détruit laisse son épave dans l'arène jusqu'à la fin de la manche ; elle sert de couvert.
+- **Peinture** : sous le mecha dans le hangar, choisir la peinture, le numéro et **3 stickers** (torse, épaule, jambe). Les autres joueurs les voient en ligne.
+- **Défis et stickers** : 12 défis (premier sang, 25 destructions, 30 pièces arrachées, 40 tirs à la tête, achever en glissade, en course murale, en plein vol, 20 parades parfaites, 5 exécutions, manches sans perdre de pièce, 10 victoires, 20 000 dégâts). Chacun débloque un sticker. Progression dans le menu **DEFIS**.
+- **Tutoriel** (menu principal) : 10 étapes en 2 minutes environ, avec les touches affichées.
+- **Menus à la manette** : le stick droit déplace un pointeur, A clique ; la croix marche toujours.
+- **Effets de tir** : boule de feu en cône à la bouche du canon, fumée noire qui traîne, poussière soulevée au sol.
+
 ## Version 1.4
 
 - **En ligne jusqu'à 4 joueurs** (chacun pour soi) : l'hôte clique HEBERGER, jusqu'à 3 joueurs le rejoignent (LAN ou IP). Le match se lance quand tout le monde est PRET. Une partie en cours refuse les nouveaux venus.

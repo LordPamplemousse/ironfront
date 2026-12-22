@@ -269,7 +269,7 @@ func _physics_process(delta: float) -> void:
 func _foes() -> Array:
 	var out := []
 	for m in game.mechs:
-		if is_instance_valid(m) and m != shooter and not m.dead:
+		if is_instance_valid(m) and m != shooter and not m.dead and not (is_instance_valid(shooter) and m.team == shooter.team):
 			out.append(m)
 	return out
 

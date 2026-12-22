@@ -128,6 +128,10 @@ var riposte_t := 0.0
 var aim_yaw := 0.0
 var aim_pitch := 0.0
 var ai_turn := 4.0
+var last_hit_by: Mech = null # dernier attaquant (classement : kills, chutes)
+var serial := "" # numéro peint (hangar), vide = celui de la classe
+var emblem_kind := [0, 0, 0] # stickers : torse, épaule gauche, jambe droite
+var team := 0 # équipe (chacun pour soi : son propre numéro)
 var locked := false # verrouillage manuel sur l'adversaire (3 s, puis 10 s de recharge)
 var lock_t := 0.0
 var lock_cd := 0.0
@@ -204,6 +208,15 @@ func setup(g, fam: String, klass: String, idx: int) -> void:
 	data = MechData.make(fam, klass)
 	mass = data.mass
 	player_index = idx
+	# peinture choisie au hangar (couleurs, numéro, emblème) : purement visuelle
+	if g.has_method("paint_of"):
+		var pt: Array = g.paint_of(idx, klass)
+		if pt[0] is Array:
+			data.color = pt[0][0]
+			data.color2 = pt[0][1]
+		serial = pt[1]
+		emblem_kind = pt[2] if typeof(pt[2]) == TYPE_ARRAY else [int(pt[2]), 0, 0]
+	team = idx
 	max_hp = data.hp
 	hp = max_hp
 	_rebuild_model()
@@ -214,6 +227,7 @@ func setup(g, fam: String, klass: String, idx: int) -> void:
 func reset_round(pos: Vector3, face: Vector3) -> void:
 	global_position = pos
 	velocity = Vector3.ZERO
+	last_hit_by = null
 	hp = max_hp
 	dead = false
 	state = "move"
@@ -289,6 +303,7 @@ func _rebuild_model() -> void:
 	model = Node3D.new()
 	add_child(model)
 	MechModel.build(self)
+	MechModel.stickers(self, emblem_kind)
 
 
 # ---------------------------------------------------------------- état des pièces
@@ -699,6 +714,7 @@ func parry_state(from: Mech) -> int:
 
 ## Parade parfaite : l'attaquant au corps à corps est sonné, longtemps.
 func perfect_parry(from: Mech, at: Vector3) -> void:
+	game.stat(self, "parries")
 	parried = true
 	riposte_t = 1.6
 	invuln = maxf(invuln, 0.2)
@@ -739,6 +755,8 @@ const MELEE_STATES := ["melee", "slam", "heavy", "throw", "dashstrike", "ram"]
 func take_hit(dmg: float, knock: Vector3, stun: float, from: Mech, at := Vector3.INF, dir := Vector3.ZERO, kind := "") -> bool:
 	if dead or invuln > 0.0:
 		return false
+	if from and from != self and from.team == team:
+		return false # pas de tir ami
 	var C: Dictionary = MechData.COMBAT
 	var broken := false
 	var ps := 0 if kind == "throw" else parry_state(from)
@@ -794,6 +812,9 @@ func take_hit(dmg: float, knock: Vector3, stun: float, from: Mech, at := Vector3
 		stun = 0.0
 	dmg *= 1.0 - armor()
 	hp -= dmg
+	if from and from != self:
+		last_hit_by = from
+		game.stat(from, "dmg", dmg)
 	if from and from.cloak_t > 0.0:
 		from.cloak_t = 0.0 # frapper fait tomber le camouflage
 	since_hit = 0.0
@@ -803,6 +824,8 @@ func take_hit(dmg: float, knock: Vector3, stun: float, from: Mech, at := Vector3
 	if dir != Vector3.ZERO:
 		hit_side = clampf(dir.rotated(Vector3.UP, -yaw).x, -1.0, 1.0)
 	var part := _pick_part(at, dir)
+	if part == "head" and from and from != self and not (from.state in MELEE_STATES) and kind == "":
+		game.challenge(from, "head") # défi : tirs à la tête
 	var pm: float = {"heavy": 1.4, "charged": 1.8, "throw": 1.3}.get(kind, 1.0)
 	if not blocking or part == "arm_r":
 		part_hp[part] -= dmg * PART_DMG * pm
@@ -907,6 +930,8 @@ func _break(part: String, knock: Vector3) -> void:
 	if part == "torso":
 		node_name = "chest"
 	_detach(part, node_name, knock)
+	if part != "torso" and is_instance_valid(last_hit_by) and last_hit_by != self:
+		game.stat(last_hit_by, "parts")
 	game.part_event(self, part)
 	match part:
 		"arm_r":
@@ -1188,7 +1213,12 @@ func _physics_process(delta: float) -> void:
 				break
 	if now_floor:
 		pass
-	if global_position.y < -25.0:
+	if game.arena.void_fall and global_position.y < -10.0 and not dead:
+		# chute dans le vide : mecha détruit (le dernier à l'avoir frappé l'emporte)
+		game.part_event(self, "fall")
+		hp = 0.0
+		_die(Vector3.ZERO)
+	elif global_position.y < -25.0 and not game.arena.void_fall:
 		global_position = Vector3(0, 6, 0)
 		velocity = Vector3.ZERO
 		take_hit(max_hp * 0.1, Vector3.ZERO, 0.0, null)
@@ -1774,6 +1804,7 @@ func _can_execute() -> bool:
 
 
 func _start_execute() -> void:
+	game.stat(self, "execs")
 	exec_target = target
 	exec_hits = 0
 	_set_state("execute")
@@ -2352,10 +2383,8 @@ func _weapons() -> void:
 	velocity += back * kick * (0.3 if legless() else 1.0)
 	if not is_on_floor():
 		velocity.y += kick * 0.35
-	game.fx.flash(mz, Color(1, 0.85, 0.5), 0.6 + kick * 0.06)
-	game.fx.burst(mz, Color(1, 0.8, 0.4), 6, 14.0, 0.22, 0.12)
-	if kick > 2.0:
-		game.fx.burst(mz, Color(0.35, 0.3, 0.3), 8, 3.0, 0.45, 0.7, false)
+	# boule de feu en cône, fumée noire qui traîne, poussière au sol
+	game.fx.muzzle_blast(mz, aim_dir(), kick, global_position if is_on_floor() else Vector3.INF)
 	# Grosse douille éjectée sur le côté
 	var side := aim_flat().cross(Vector3.UP).normalized()
 	game.fx.shell(mz - aim_flat() * 0.6, side * randf_range(4.0, 6.0) + Vector3.UP * randf_range(5.0, 7.0) + velocity * 0.5, cls == "brawler")
@@ -2397,6 +2426,8 @@ func _overheat_visual(delta: float) -> void:
 	if reactor_core != null and (not is_instance_valid(reactor_core) or reactor_core.get_parent() != reactor):
 		reactor_core = null
 		reactor_home = Vector3.INF
+	elif not is_instance_valid(reactor_core):
+		reactor_core = null
 	if reactor_home == Vector3.INF:
 		reactor_home = reactor.position
 	var want := 1.0 if overheat > 0.0 else 0.0
@@ -2405,10 +2436,10 @@ func _overheat_visual(delta: float) -> void:
 	reactor.position = reactor_home + Vector3(0, 0.25, -0.75) * reactor_out
 	reactor.rotation.x = -0.35 * reactor_out
 	if reactor_out <= 0.01:
-		if reactor_core:
+		if is_instance_valid(reactor_core):
 			reactor_core.visible = false
 		return
-	if reactor_core == null:
+	if not is_instance_valid(reactor_core):
 		# cœur incandescent : barres rouges qui apparaissent entre le dos et le réacteur
 		reactor_core = Node3D.new()
 		reactor.add_child(reactor_core)
@@ -2438,7 +2469,7 @@ func _overheat_visual(delta: float) -> void:
 func _foes_near(r: float) -> Array:
 	var out := []
 	for m: Mech in game.mechs:
-		if m != self and not m.dead and m.global_position.distance_to(global_position) < r:
+		if m != self and m.team != team and not m.dead and m.global_position.distance_to(global_position) < r:
 			out.append(m)
 	return out
 

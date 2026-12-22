@@ -250,3 +250,31 @@ func poll(delta: float) -> void:
 	heavy_held = heavy_held or heavy_pressed
 	if me.state == "slide":
 		slide_held = randf() < 0.8
+	_edge_guard()
+
+
+## Arène au-dessus du vide : ne pas foncer dans le gouffre.
+func _edge_guard() -> void:
+	var ar: Arena = me.game.arena
+	if ar == null or not ar.void_fall:
+		return
+	var p := me.global_position
+	var dir := me.wish_dir()
+	var on := me.is_on_floor()
+	var unsafe := dir.length() > 0.1 and not ar.floor_at(p + dir.normalized() * 4.0)
+	var falling := not on and not ar.floor_at(p) and me.velocity.y < 2.0
+	if unsafe or falling:
+		# repli vers le centre de l'arène
+		var home := -Vector3(p.x, 0, p.z)
+		if home.length() > 0.1:
+			home = home.normalized()
+			var fwd := me.aim_flat()
+			var right := fwd.cross(Vector3.UP)
+			move = Vector2(home.dot(right), -home.dot(fwd))
+		if dash_pressed and not ar.floor_at(p + me.wish_dir() * 8.0):
+			dash_pressed = false
+		slide_pressed = false
+		if falling:
+			jump_held = true
+			if me.velocity.y < -2.0 and me.can_dash():
+				dash_pressed = true

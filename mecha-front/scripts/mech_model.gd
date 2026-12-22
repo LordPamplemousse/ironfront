@@ -5,6 +5,127 @@ class_name MechModel
 const SERIALS := {"brawler": "07", "vanguard": "13", "heavy": "21", "striker": "34", "gunner": "42", "artillery": "56", "assault": "68"}
 
 
+## Emblème peint sur le plastron (choisi au hangar).
+const EMBLEMS := ["AUCUN", "ETOILE", "CRANE", "ECLAIR", "CIBLE", "CROCS",
+	# stickers gagnés par les défis (6 à 17, dans l'ordre des défis)
+	"GOUTTE", "CORNES", "CLE", "VISEUR", "VAGUE", "AILE", "FUSEE", "BOUCLIER", "HACHE", "DIAMANT", "COURONNE", "FLAMME"]
+## Premiers stickers, disponibles d'emblée.
+const FREE_STICKERS := 6
+
+
+## Stickers : un sur le torse, un sur l'épaule gauche, un sur la jambe droite.
+static func stickers(m: Mech, kinds: Array) -> void:
+	var slots := [m.chest, m.arm_l, m.leg_r]
+	for i in mini(kinds.size(), 3):
+		if slots[i] != null:
+			emblem(m, int(kinds[i]), slots[i], i)
+
+
+static func emblem(m: Mech, kind: int, host: Node3D = null, slot := 0) -> void:
+	if host == null:
+		host = m.chest
+	if kind <= 0 or host == null:
+		return
+	var box := Mech._local_aabb(host)
+	var e := Node3D.new()
+	e.name = "emblem"
+	host.add_child(e)
+	var s := clampf(minf(box.size.x, box.size.y) * 0.45, 0.32, 0.8)
+	match slot:
+		0: e.position = Vector3(box.get_center().x + box.size.x * 0.22, box.get_center().y + box.size.y * 0.12, box.end.z + 0.03)
+		1:
+			# épaule gauche : sur la face extérieure, en haut du bras
+			e.position = Vector3(box.position.x - 0.03, box.end.y - minf(box.size.y * 0.18, 0.6), box.get_center().z)
+			e.rotation_degrees = Vector3(0, -90, 0)
+			s = clampf(minf(box.size.z, box.size.y) * 0.4, 0.28, 0.6)
+		2:
+			# jambe droite : face avant de la cuisse
+			e.position = Vector3(box.get_center().x, box.end.y - minf(box.size.y * 0.25, 0.7), box.end.z + 0.03)
+			s = clampf(minf(box.size.x, box.size.y) * 0.5, 0.26, 0.55)
+	e.scale = Vector3.ONE * s
+	var white := _mat(m, Color(0.92, 0.9, 0.82), "metal", 0.15)
+	var red := _mat(m, Color(0.85, 0.12, 0.08), "metal", 0.3)
+	var black := _mat(m, Color(0.05, 0.05, 0.05), "metal", 0.0)
+	match kind:
+		1: # étoile
+			for a in [0, 60, 120]:
+				PS1.part(e, "box", Vector3(1.0, 0.22, 0.04), Vector3.ZERO, white, Vector3(0, 0, a))
+			PS1.part(e, "box", Vector3(0.35, 0.35, 0.05), Vector3.ZERO, red, Vector3(0, 0, 45))
+		2: # crâne
+			PS1.part(e, "box", Vector3(0.8, 0.7, 0.04), Vector3(0, 0.1, 0), white)
+			PS1.part(e, "box", Vector3(0.5, 0.3, 0.04), Vector3(0, -0.35, 0), white)
+			for x in [-0.18, 0.18]:
+				PS1.part(e, "box", Vector3(0.2, 0.2, 0.05), Vector3(x, 0.12, 0.01), black)
+			PS1.part(e, "box", Vector3(0.08, 0.12, 0.05), Vector3(0, -0.08, 0.01), black)
+		3: # éclair
+			PS1.part(e, "box", Vector3(0.2, 0.6, 0.04), Vector3(0.1, 0.28, 0), _mat(m, Color(1, 0.82, 0.1), "metal", 0.6), Vector3(0, 0, -25))
+			PS1.part(e, "box", Vector3(0.45, 0.16, 0.04), Vector3(0, 0, 0), _mat(m, Color(1, 0.82, 0.1), "metal", 0.6))
+			PS1.part(e, "box", Vector3(0.2, 0.6, 0.04), Vector3(-0.1, -0.28, 0), _mat(m, Color(1, 0.82, 0.1), "metal", 0.6), Vector3(0, 0, -25))
+		4: # cible
+			PS1.part(e, "cyl", Vector3(0.5, 0.04, 0), Vector3.ZERO, white, Vector3(90, 0, 0))
+			PS1.part(e, "cyl", Vector3(0.36, 0.05, 0), Vector3(0, 0, 0.005), red, Vector3(90, 0, 0))
+			PS1.part(e, "cyl", Vector3(0.2, 0.06, 0), Vector3(0, 0, 0.01), white, Vector3(90, 0, 0))
+			PS1.part(e, "cyl", Vector3(0.08, 0.07, 0), Vector3(0, 0, 0.015), red, Vector3(90, 0, 0))
+		5: # crocs
+			PS1.part(e, "box", Vector3(0.9, 0.16, 0.04), Vector3(0, 0.3, 0), white)
+			for x in [-0.3, 0.0, 0.3]:
+				PS1.part(e, "box", Vector3(0.16, 0.42, 0.04), Vector3(x, 0.05, 0), white, Vector3(0, 0, 0))
+				PS1.part(e, "box", Vector3(0.11, 0.11, 0.04), Vector3(x, -0.18, 0), white, Vector3(0, 0, 45))
+			PS1.part(e, "box", Vector3(0.9, 0.06, 0.05), Vector3(0, 0.3, 0.01), red)
+		6: # goutte de sang
+			PS1.part(e, "box", Vector3(0.5, 0.5, 0.04), Vector3(0, -0.12, 0), red, Vector3(0, 0, 45))
+			PS1.part(e, "box", Vector3(0.22, 0.4, 0.04), Vector3(0, 0.25, 0), red)
+			PS1.part(e, "box", Vector3(0.1, 0.14, 0.05), Vector3(-0.1, -0.1, 0.01), white)
+		7: # cornes
+			for sx in [-1.0, 1.0]:
+				PS1.part(e, "box", Vector3(0.16, 0.6, 0.04), Vector3(sx * 0.3, 0.15, 0), white, Vector3(0, 0, -sx * 30))
+				PS1.part(e, "box", Vector3(0.12, 0.3, 0.04), Vector3(sx * 0.48, 0.5, 0), white, Vector3(0, 0, sx * 15))
+			PS1.part(e, "box", Vector3(0.5, 0.35, 0.04), Vector3(0, -0.25, 0), red)
+		8: # clé de mécanicien
+			var y := _mat(m, Color(0.95, 0.7, 0.1), "metal", 0.3)
+			PS1.part(e, "box", Vector3(0.16, 0.8, 0.04), Vector3.ZERO, y, Vector3(0, 0, 40))
+			PS1.part(e, "box", Vector3(0.45, 0.2, 0.04), Vector3(0.28, 0.32, 0), y, Vector3(0, 0, 40))
+			PS1.part(e, "box", Vector3(0.12, 0.14, 0.05), Vector3(0.3, 0.38, 0.01), black, Vector3(0, 0, 40))
+		9: # viseur
+			PS1.part(e, "cyl", Vector3(0.42, 0.04, 0), Vector3.ZERO, red, Vector3(90, 0, 0))
+			PS1.part(e, "cyl", Vector3(0.32, 0.05, 0), Vector3(0, 0, 0.005), black, Vector3(90, 0, 0))
+			PS1.part(e, "box", Vector3(1.0, 0.07, 0.06), Vector3(0, 0, 0.01), red)
+			PS1.part(e, "box", Vector3(0.07, 1.0, 0.06), Vector3(0, 0, 0.01), red)
+		10: # vague (glisse)
+			var bl := _mat(m, Color(0.2, 0.6, 1.0), "metal", 0.6)
+			for k in 3:
+				PS1.part(e, "box", Vector3(0.9 - k * 0.15, 0.12, 0.04), Vector3(0.05 * k, 0.3 - k * 0.28, 0), bl, Vector3(0, 0, 12))
+		11: # aile (course murale)
+			for k in 4:
+				PS1.part(e, "box", Vector3(0.9 - k * 0.18, 0.13, 0.04), Vector3(-k * 0.08, 0.3 - k * 0.18, 0), white, Vector3(0, 0, 18 - k * 6))
+		12: # fusée (en l'air)
+			PS1.part(e, "box", Vector3(0.24, 0.6, 0.04), Vector3(0, 0.05, 0), white, Vector3(0, 0, -35))
+			PS1.part(e, "box", Vector3(0.16, 0.16, 0.04), Vector3(0.2, 0.32, 0), red, Vector3(0, 0, 10))
+			PS1.part(e, "box", Vector3(0.18, 0.3, 0.05), Vector3(-0.22, -0.3, 0), _mat(m, Color(1, 0.55, 0.1), "metal", 1.0), Vector3(0, 0, -35))
+		13: # bouclier (parade)
+			PS1.part(e, "box", Vector3(0.7, 0.55, 0.04), Vector3(0, 0.12, 0), white)
+			PS1.part(e, "box", Vector3(0.5, 0.5, 0.04), Vector3(0, -0.18, 0), white, Vector3(0, 0, 45))
+			PS1.part(e, "box", Vector3(0.12, 0.7, 0.05), Vector3(0, 0, 0.01), red)
+		14: # hache (exécution)
+			PS1.part(e, "box", Vector3(0.12, 0.9, 0.04), Vector3(0, -0.05, 0), _mat(m, Color(0.45, 0.3, 0.15), "metal", 0.0), Vector3(0, 0, -20))
+			PS1.part(e, "box", Vector3(0.45, 0.35, 0.05), Vector3(0.18, 0.3, 0.01), white, Vector3(0, 0, -20))
+			PS1.part(e, "box", Vector3(0.08, 0.35, 0.06), Vector3(0.38, 0.23, 0.02), red, Vector3(0, 0, -20))
+		15: # diamant (manche sans dommage)
+			var cy := _mat(m, Color(0.4, 0.95, 1.0), "metal", 0.9)
+			PS1.part(e, "box", Vector3(0.5, 0.5, 0.04), Vector3(0, -0.05, 0), cy, Vector3(0, 0, 45))
+			PS1.part(e, "box", Vector3(0.7, 0.12, 0.05), Vector3(0, 0.18, 0.01), white)
+		16: # couronne
+			var gd := _mat(m, Color(1, 0.8, 0.15), "metal", 0.6)
+			PS1.part(e, "box", Vector3(0.8, 0.26, 0.04), Vector3(0, -0.2, 0), gd)
+			for x in [-0.32, 0.0, 0.32]:
+				PS1.part(e, "box", Vector3(0.16, 0.32, 0.04), Vector3(x, 0.08, 0), gd)
+				PS1.part(e, "box", Vector3(0.09, 0.09, 0.05), Vector3(x, 0.28, 0.01), red, Vector3(0, 0, 45))
+		17: # flamme (dégâts)
+			PS1.part(e, "box", Vector3(0.5, 0.5, 0.04), Vector3(0, -0.15, 0), _mat(m, Color(0.95, 0.3, 0.05), "metal", 1.0), Vector3(0, 0, 45))
+			PS1.part(e, "box", Vector3(0.25, 0.55, 0.04), Vector3(0.05, 0.25, 0), _mat(m, Color(0.95, 0.3, 0.05), "metal", 1.0), Vector3(0, 0, -15))
+			PS1.part(e, "box", Vector3(0.25, 0.3, 0.05), Vector3(0, -0.15, 0.01), _mat(m, Color(1, 0.85, 0.2), "metal", 1.2), Vector3(0, 0, 45))
+
+
 static func _mat(m: Mech, col: Color, tex: String, em: float) -> ShaderMaterial:
 	var x := PS1.material(col, tex, em)
 	m.mats.append(x)
@@ -15,7 +136,7 @@ static func build(m: Mech) -> void:
 	var d := m.data
 	var fam: String = m.data.get("shape", m.id)
 	# Blindage peint et usé, avec numéro de série au pochoir sur la plaque principale
-	var serial: String = SERIALS.get(m.cls, "00")
+	var serial: String = m.serial if m.serial != "" else SERIALS.get(m.cls, "00")
 	var c1 := _mat(m, d.color, "plate:" + serial, 0.0)
 	var c2 := _mat(m, d.color2, "plate", 0.0)
 	var dark := _mat(m, Color(0.24, 0.23, 0.25), "joint", 0.0)
