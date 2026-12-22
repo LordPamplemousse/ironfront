@@ -59,6 +59,8 @@ var wallrun_t := 0.0
 var wallrun_side := 0.0 # -1 mur à gauche, 1 mur à droite (inclinaison visuelle)
 var coyote := 0.0
 var jump_buffer := 0.0
+var melee_buf := 0.0 # coup demandé un peu trop tôt : il part dès que possible
+var heavy_buf := 0.0
 var shot_cd := 0.0
 var special_cd := 0.0
 var combo := 0
@@ -247,6 +249,8 @@ func reset_round(pos: Vector3, face: Vector3) -> void:
 	hot_mag = false
 	shoot_prev = false
 	shoot_lock = false
+	melee_buf = 0.0
+	heavy_buf = 0.0
 	reload_fb = 0.0
 	held_part = ""
 	exec_target = null
@@ -752,8 +756,19 @@ func perfect_parry(from: Mech, at: Vector3) -> void:
 	parry_cd = MechData.COMBAT.parry_release_cd
 	if state == "parry":
 		_set_state("move")
-	game.hitstop(0.16)
-	game.shake_at(at, 0.5)
+	game.hitstop(0.18)
+	game.shake_at(at, 0.9)
+	var away := -facing()
+	velocity += away * 6.0 # le défenseur glisse en arrière sous le choc
+	hit_jerk = maxf(hit_jerk, 0.7)
+	game.punch_at(at, away + Vector3.UP * 0.2, 0.8)
+	for k in 6:
+		var sd := facing().cross(Vector3.UP) * (1.0 if k % 2 == 0 else -1.0)
+		game.fx.streak(at, (sd + Vector3.UP * (0.6 - k * 0.2)).normalized(), 4.0, Color(1, 0.95, 0.7), 0.2, 0.1)
+	game.sfx.play("guard", at, 6.0)
+	game.sfx.play("clack", at, 6.0)
+	if from:
+		from.hit_jerk = maxf(from.hit_jerk, 1.0)
 	game.fx.flash(at, Color(1, 1, 1), 1.6)
 	game.fx.ring(at, 3.0, Color(0.9, 0.95, 1.0), 0.25)
 	game.fx.burst(at, Color(1, 1, 0.85), 18, 14.0, 0.25, 0.25)
@@ -806,10 +821,15 @@ func take_hit(dmg: float, knock: Vector3, stun: float, from: Mech, at := Vector3
 				game.part_event(self, "guard_break")
 			else:
 				dmg *= C.guard_mult
-				knock *= 0.3
+				knock *= 0.45 # on encaisse en glissant en arrière
 				stun = 0.0
-				game.fx.burst(gp, Color(0.9, 0.9, 1.0), 6, 7.0, 0.15, 0.2)
-				game.sfx.play("guard", global_position)
+				hit_jerk = maxf(hit_jerk, 0.5)
+				game.fx.burst(gp, Color(0.9, 0.9, 1.0), 10, 9.0, 0.15, 0.2)
+				for k in 3:
+					game.fx.streak(gp, (facing().cross(Vector3.UP) * (k - 1.0) + Vector3.UP * 0.5).normalized(), 2.5, Color(1, 0.9, 0.6), 0.15, 0.08)
+				game.shake_at(gp, 0.45)
+				game.punch_at(gp, -facing(), 0.45)
+				game.sfx.play("guard", global_position, 3.0)
 	# Parade au bouclier (Vanguard) : seulement de face
 	if blocking and from and not lost.has("arm_r"):
 		var to_from := from.global_position - global_position
@@ -1170,6 +1190,10 @@ func _physics_process(delta: float) -> void:
 		wallrun_t = 0.0
 	if input.jump_pressed:
 		jump_buffer = BUFFER
+	if input.melee_pressed:
+		melee_buf = 0.2
+	if input.heavy_pressed:
+		heavy_buf = 0.2
 	blocking = cls == "vanguard" and input.shoot_held and can_act() and not lost.has("arm_r") and state in ["move", "slide"]
 
 	# Dégagement : un dash (ou une parade) casse l'étourdissement d'un coup normal
@@ -1348,6 +1372,8 @@ func _timers(delta: float) -> void:
 				game.fx.burst(fp, Color(1.0, 0.7, 0.3), 2, 4.0, 0.22, 0.12)
 				game.fx.burst(fp, data.glow, 1, 2.0, 0.3, 0.1)
 	jump_buffer -= delta
+	melee_buf = maxf(0.0, melee_buf - delta)
+	heavy_buf = maxf(0.0, heavy_buf - delta)
 	since_hit += delta
 	flash = maxf(0.0, flash - delta * 6.0)
 	recoil = maxf(0.0, recoil - delta * 4.0)
@@ -1506,6 +1532,12 @@ func _st_move(delta: float, on_floor: bool) -> void:
 		_start_slide(wish)
 		return
 	# Corps à corps : léger, lourd (maintenir = chargé), léger + lourd = projection
+	# Un appui fait juste avant la fin d'une action n'est pas perdu.
+	if melee_cd <= 0.0 and not input.melee_pressed and not input.heavy_pressed:
+		if melee_buf > 0.0:
+			input.melee_pressed = true
+		elif heavy_buf > 0.0:
+			input.heavy_pressed = true
 	if (input.melee_pressed or input.heavy_pressed) and melee_cd <= 0.0:
 		if input.melee_pressed and (input.heavy_pressed or input.heavy_held) and on_floor:
 			_start_throw()
@@ -1640,6 +1672,14 @@ func _st_slide(delta: float, on_floor: bool) -> void:
 
 func _st_parry(delta: float, on_floor: bool) -> void:
 	_apply_gravity(delta)
+	# riposte directe depuis la garde
+	if state_t > 0.1 and (input.melee_pressed or input.heavy_pressed) and melee_cd <= 0.0 and can_act():
+		parry_cd = MechData.COMBAT.parry_release_cd
+		if input.heavy_pressed:
+			_start_heavy()
+		else:
+			_start_melee("normal")
+		return
 	if guarding and input.parry_held and can_act():
 		# Parade maintenue : on avance lentement et l'énergie se vide
 		var v: Vector3 = wish_dir() * data.speed * 0.3
@@ -1671,6 +1711,11 @@ func _start_melee(kind: String) -> void:
 	_set_state("melee")
 	melee_hit = false
 	combo_queued = false
+	melee_buf = 0.0
+	heavy_buf = 0.0
+	# reflet sur l'arme au moment où elle se lève : le coup se lit avant de tomber
+	if game:
+		game.fx.flash(global_position + Vector3.UP * 3.0 - facing().cross(Vector3.UP) * 1.2, Color(1, 1, 0.9), 0.55)
 	var to_t := target.global_position - global_position if is_instance_valid(target) else Vector3.ZERO
 	to_t.y = 0
 	# Aimantation : si l'adversaire est à peu près devant et à portée d'élan,
@@ -1680,6 +1725,16 @@ func _start_melee(kind: String) -> void:
 	lunge = melee_track and dist_to_target() < reach + 2.0
 	slash_done = false
 	game.sfx.play("swing", global_position)
+
+
+## Plaques de blindage arrachées par un coup : visuel seulement.
+func _armor_shards(at: Vector3, dir: Vector3, n: int) -> void:
+	if game == null:
+		return
+	for k in n:
+		var v := dir * randf_range(5.0, 10.0) + Vector3(randf_range(-4, 4), randf_range(4, 9), randf_range(-4, 4))
+		var sz := Vector3(randf_range(0.25, 0.5), 0.07, randf_range(0.2, 0.45))
+		game.fx.casing(at, v, sz, Color(0.32, 0.31, 0.3).lerp(data.color, 0.5), 1.6)
 
 
 func _melee_range() -> float:
@@ -1729,6 +1784,22 @@ func _st_melee(delta: float, on_floor: bool) -> void:
 	if input.dash_pressed and can_dash() and state_t > 0.12 and spend(dash_cost()):
 		_start_dash(wish_dir())
 		return
+	# Une fois le coup parti, on n'est plus prisonnier de l'animation :
+	# parade, coup lourd ou saut l'interrompent.
+	if state_t >= hit_at + 0.03:
+		if input.parry_pressed and parry_cd <= 0.0 and spend(MechData.ENERGY.parry):
+			combo = 0
+			_set_state("parry")
+			return
+		if input.heavy_pressed and melee_kind == "normal":
+			combo = 0
+			_start_heavy()
+			return
+		if input.jump_pressed and on_floor and legs_lost() < 2:
+			combo = 0
+			jump_buffer = BUFFER
+			_set_state("move")
+			return
 	if state_t >= dur * (0.62 if combo_queued else 1.0):
 		if combo_queued and combo < 2:
 			combo += 1
@@ -1782,6 +1853,9 @@ func _melee_check(d: float, rng: float) -> void:
 		# le coup traverse : l'attaquant est freiné net au contact
 		velocity.x *= 0.35
 		velocity.z *= 0.35
+		game.punch_at(hit_pos, to.normalized() + Vector3.UP * 0.2, 0.9 if finisher else 0.5)
+		hit_jerk = maxf(hit_jerk, 0.45 if finisher else 0.3) # les articulations de l'attaquant encaissent aussi
+		_armor_shards(hit_pos, to.normalized(), 4 if finisher else 2)
 		game.fx.impact(hit_pos, to, data.glow, finisher)
 		game.fx.flash(hit_pos, data.glow, 1.3 if finisher else 0.9)
 		if finisher:
@@ -1896,6 +1970,13 @@ func _st_execute(delta: float) -> void:
 
 func _start_heavy() -> void:
 	_set_state("heavy")
+	melee_buf = 0.0
+	heavy_buf = 0.0
+	# coup lourd annoncé : lueur rouge et grondement pendant l'armement
+	if game:
+		game.fx.flash(global_position + Vector3.UP * 3.2 - facing().cross(Vector3.UP) * 1.3, Color(1, 0.25, 0.08), 1.1)
+		game.fx.ring(global_position + Vector3.UP * 0.3, 2.4, Color(1, 0.3, 0.1), 0.3)
+		game.sfx.play("charge", global_position, -8.0)
 	melee_kind = "heavy"
 	heavy_charge = 0.0
 	heavy_charging = false
@@ -1946,6 +2027,15 @@ func _st_heavy(delta: float, on_floor: bool) -> void:
 	if not melee_hit and st >= 0.06:
 		melee_hit = true
 		_heavy_check(d)
+	if heavy_landed and st >= 0.18:
+		if input.dash_pressed and can_dash() and spend(dash_cost()):
+			melee_cd = 0.15
+			_start_dash(wish_dir())
+			return
+		if input.parry_pressed and parry_cd <= 0.0 and spend(MechData.ENERGY.parry):
+			melee_cd = 0.15
+			_set_state("parry")
+			return
 	if st >= 0.06 + (C.heavy_recover if heavy_landed else C.heavy_whiff):
 		melee_cd = 0.15
 		_set_state("move")
@@ -1973,6 +2063,9 @@ func _heavy_check(d: float) -> void:
 	var hit_pos := target.random_hit_point(true)
 	if target.take_hit(dmg, knock, 0.7 + heavy_charge * 0.3, self, hit_pos, to.normalized(), "charged" if charged else "heavy"):
 		heavy_landed = true
+		game.punch_at(hit_pos, to.normalized() + Vector3.UP * 0.35, 1.3 + heavy_charge * 0.6)
+		hit_jerk = maxf(hit_jerk, 0.6)
+		_armor_shards(hit_pos, to.normalized(), 5 + int(heavy_charge * 4.0))
 		apply_effect(target, 1.0)
 		game.hitstop(0.2 + heavy_charge * 0.1)
 		game.shake_at(hit_pos, 1.1 + heavy_charge * 0.5)

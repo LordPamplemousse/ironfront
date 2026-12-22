@@ -11,7 +11,7 @@ const RESPAWN_TICKS := 180
 const P_COLORS := [Color(1.0, 0.6, 0.15), Color(0.3, 0.8, 1.0), Color(0.5, 1.0, 0.4), Color(1.0, 0.45, 0.85)]
 const DIFF_NAMES := ["FACILE", "NORMALE", "DIFFICILE"]
 const DIFF_LEVEL := [0.15, 0.55, 0.95]
-const GAME_VERSION := "1.13"
+const GAME_VERSION := "1.14"
 const MENU := ["solo", "versus", "online", "diff", "volume", "music", "sfx", "sens", "full", "controls", "quit", "options", "back", "p2", "p3", "p4"]
 ## Menu principal court ; les réglages sont dans un écran OPTIONS à part.
 const MAIN_IDS := ["solo", "range", "tuto", "versus", "online", "defis", "options", "controls", "quit"]
@@ -284,7 +284,7 @@ func _set_views(n: int) -> void:
 		cam.far = 160.0
 		vp.add_child(cam)
 		cam.current = true
-		views.append({"cont": c, "vp": vp, "cam": cam, "follow": i, "yaw": 0.0, "pos": Vector3.ZERO, "shake": 0.0, "kick": 0.0, "snap": true, "hurt": 0.0, "speed": 0.0, "roll": 0.0})
+		views.append({"cont": c, "vp": vp, "cam": cam, "follow": i, "yaw": 0.0, "pos": Vector3.ZERO, "shake": 0.0, "kick": 0.0, "snap": true, "hurt": 0.0, "speed": 0.0, "roll": 0.0, "punch": Vector3.ZERO})
 	_layout_views()
 
 
@@ -313,6 +313,10 @@ func _update_cams(delta: float) -> void:
 		v.shake = maxf(0.0, v.shake - delta * 2.5)
 		v.kick = maxf(0.0, v.kick - delta * 5.0)
 		var shake: Vector3 = Vector3(randf_range(-1, 1), randf_range(-1, 1), randf_range(-1, 1)) * v.shake * 0.5
+		# coup de caméra dans le sens de l'impact, qui revient vite (ressort amorti)
+		var pv: Vector3 = v.get("punch", Vector3.ZERO)
+		shake += pv
+		v.punch = pv.lerp(Vector3.ZERO, clampf(delta * 14.0, 0.0, 1.0))
 		if mode in ["title", "options", "split", "controls", "defis", "online"]:
 			var a := mode_t * 0.12
 			# caméra basse qui lève les yeux vers les colonnes de la méga-structure
@@ -464,6 +468,15 @@ func kick(m: Mech, amount: float) -> void:
 		if v.follow == i:
 			v.kick = maxf(v.kick, clampf(amount, 0.0, 1.0) * 1.0 + 0.3)
 			v.shake = maxf(v.shake, amount * 0.5)
+
+
+## Coup de caméra orienté : l'image encaisse dans le sens du coup (visuel seulement).
+func punch_at(pos: Vector3, dir: Vector3, amount: float) -> void:
+	for v in views:
+		if not v.has("punch"):
+			continue
+		var k := clampf(1.0 - mechs[v.follow].global_position.distance_to(pos) / 25.0, 0.0, 1.0) if v.follow < mechs.size() else 0.5
+		v.punch = v.punch + dir.normalized() * amount * k
 
 
 func shake_at(pos: Vector3, amount: float) -> void:

@@ -171,6 +171,14 @@ godot --headless --fixed-fps 60 --script res://tests/determinism_test.gd
 
 Options après `--` : `seed=`, `fam0=`, `cls0=`, `fam1=`, `cls1=` (index dans `data/mechs.json`).
 
+## Version 1.14 : ressenti du combat
+
+- **Impact** : chaque coup qui porte donne un coup de caméra dans son sens, arrache des plaques de blindage, et l'attaquant encaisse aussi (à-coup des articulations).
+- **Réactivité** : un coup léger ou lourd appuyé un peu trop tôt (fin de dash, fin de coup, récupération) n'est plus perdu, il part dès que possible (0,2 s de mémoire).
+- **Violence** : la parade parfaite fait claquer les blindages (gerbe d'étincelles, gros tremblement, le défenseur glisse en arrière, l'attaquant est secoué) ; la garde simple fait reculer et étinceler.
+- **Fluidité** : une fois le coup léger parti, on peut l'interrompre par une parade, un coup lourd ou un saut ; un coup lourd réussi s'annule en dash ou en parade ; on riposte directement depuis la garde tenue.
+- **Lisibilité** : le coup léger s'annonce par un reflet blanc sur l'arme, le coup lourd par une lueur rouge, un anneau au sol et un grondement pendant l'armement.
+
 ## Version 1.13 : menus
 
 - **Menu principal façon « SYSTEME »** : liste numérotée à gauche, fiche de l'entrée choisie à droite (ce qu'elle fait), état du poste (version, manettes branchées, stickers, arènes), bandeau du bas avec les boutons de la manette.
