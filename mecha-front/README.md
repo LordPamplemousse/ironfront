@@ -171,6 +171,15 @@ godot --headless --fixed-fps 60 --script res://tests/determinism_test.gd
 
 Options après `--` : `seed=`, `fam0=`, `cls0=`, `fam1=`, `cls1=` (index dans `data/mechs.json`).
 
+## Version 1.24 : Steam (Spacewar) jusqu'à 5 joueurs
+
+- **Installation** : télécharger `DEADFRAME.exe` **et** `DEADFRAME_steam.zip`, puis extraire le zip **dans le même dossier** que l'exe (deux dll, `steam_appid.txt` contenant 480 et la licence GodotSteam).
+- **Jouer** : Steam ouvert et connecté sur chaque PC. MULTIJOUEUR → « CREER UN SALON STEAM », puis « INVITER DES AMIS STEAM » (aussi depuis le hangar). Les amis acceptent l'invitation dans Steam. Jusqu'à 5 joueurs.
+- Steam (app 480, Spacewar, gratuite pour tout compte Steam) ne démarre qu'à l'ouverture du menu MULTIJOUEUR : le solo et l'écran scindé n'en dépendent pas.
+- Sans les fichiers Steam, le jeu marche comme avant (LAN, IP, Radmin).
+- **Hangar** : la peinture, le numéro et les stickers se voient en direct sur le mecha.
+- Extension GodotSteam 4.15 (licence MIT, voir `addons/godotsteam/license.txt`).
+
 ## Version 1.23 : « ATTENTE DE L'ADVERSAIRE » sans fin corrigé
 
 - **Commandes compactes** : 32 octets par image au lieu d'environ 95, envoyées en paquets d'environ 1 Ko. Avant, chaque paquet faisait près de 4 Ko : un VPN comme Radmin les découpait et les perdait, et la partie attendait sans fin.

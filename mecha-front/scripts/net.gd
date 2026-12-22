@@ -19,7 +19,7 @@ signal message(msg: Array)
 
 const PORT := 7777
 const LAN_PORT := 7778 # annonces des parties sur le réseau local
-const VERSION := 29 # protocole : les deux jeux doivent avoir le même
+const VERSION := 30 # protocole : les deux jeux doivent avoir le même
 const STEAM_APP_ID := 480
 const TIMEOUT := 15.0
 
@@ -85,6 +85,20 @@ var _outbox := [] # [heure d'envoi, données, fiable]
 
 func _ready() -> void:
 	process_mode = Node.PROCESS_MODE_ALWAYS
+	# lancé depuis une invitation Steam : il faut Steam tout de suite
+	if "+connect_lobby" in OS.get_cmdline_args():
+		init_steam()
+
+
+var steam_tried := false
+
+
+## Steam ne démarre qu'à l'entrée du menu multijoueur : en solo ou en écran
+## scindé, le jeu ne dépend jamais de Steam.
+func init_steam() -> void:
+	if steam_tried:
+		return
+	steam_tried = true
 	_init_steam()
 
 
@@ -99,7 +113,7 @@ func _init_steam() -> void:
 	var ok := false
 	var r = null
 	if steam.has_method("steamInitEx"):
-		r = steam.steamInitEx()
+		r = steam.steamInitEx(STEAM_APP_ID)
 	elif steam.has_method("steamInit"):
 		r = steam.steamInit()
 	match typeof(r):
@@ -132,7 +146,10 @@ func steam_host() -> void:
 	is_host = true
 	me = 0
 	status = "CREATION DU SALON STEAM..."
-	steam.createLobby(1, 2) # 1 = amis seulement, 2 joueurs
+	n_players = 1
+	_peer_idx.clear()
+	in_match = false
+	steam.createLobby(1, MAX_PLAYERS) # 1 = amis seulement
 
 
 func steam_invite() -> void:
@@ -157,7 +174,7 @@ func _on_lobby_created(result: int, id: int) -> void:
 		return
 	lobby_id = id
 	steam.setLobbyJoinable(id, true)
-	status = "SALON CREE : INVITEZ UN AMI"
+	status = "SALON CREE : INVITEZ VOS AMIS (JUSQU'A %d)" % (MAX_PLAYERS - 1)
 	steam_invite()
 
 
@@ -184,15 +201,20 @@ func _on_lobby_joined(id: int, _perm: int, _locked: bool, response: int) -> void
 func _on_lobby_chat_update(id: int, changed: int, _making: int, state: int) -> void:
 	if id != lobby_id or changed == steam.getSteamID():
 		return
-	if state == 1 and is_host and peer_steam_id == 0:
-		peer_steam_id = changed # un ami est entré dans le salon
-		status = "%s ARRIVE..." % str(steam.getFriendPersonaName(changed))
-	elif state != 1 and changed == peer_steam_id:
-		_lost("L'ADVERSAIRE A QUITTE LE SALON")
+	if state == 1:
+		if is_host:
+			status = "%s ARRIVE..." % str(steam.getFriendPersonaName(changed))
+		return
+	# quelqu'un a quitté le salon
+	if is_host:
+		_peer_gone(changed)
+	elif changed == peer_steam_id:
+		_lost("L'HOTE A QUITTE LE SALON")
 
 
 func _on_p2p_session_request(remote: int) -> void:
-	if remote == peer_steam_id or (is_host and peer_steam_id == 0):
+	# l'hôte accepte les membres de son salon, l'invité n'accepte que l'hôte
+	if is_host or remote == peer_steam_id:
 		steam.acceptP2PSessionWithUser(remote)
 
 
@@ -245,7 +267,7 @@ func _on_peer_left(pid: int) -> void:
 
 
 func _peer_gone(pid: int) -> void:
-	if transport != "enet":
+	if transport == "":
 		return
 	if not is_host:
 		_lost("L'HOTE EST PARTI")
@@ -355,8 +377,18 @@ func _send_raw(data: PackedByteArray, reliable: bool, target := 0, except := 0) 
 			_enet.set_target_peer(target if target != 0 else MultiplayerPeer.TARGET_PEER_BROADCAST)
 			_enet.put_packet(data)
 		"steam":
-			if steam_ok and peer_steam_id != 0:
-				steam.sendP2PPacket(peer_steam_id, data, 2 if reliable else 0, 0)
+			if not steam_ok:
+				return
+			var st := 2 if reliable else 0
+			if not is_host:
+				if peer_steam_id != 0:
+					steam.sendP2PPacket(peer_steam_id, data, st, 0)
+			elif target != 0:
+				steam.sendP2PPacket(target, data, st, 0)
+			else:
+				for sid in _peer_idx:
+					if int(sid) != except:
+						steam.sendP2PPacket(int(sid), data, st, 0)
 
 
 func send(msg: Array) -> void:
@@ -396,13 +428,24 @@ func _process(delta: float) -> void:
 					_ping_t = 0.5
 		"steam":
 			if steam_ok:
-				for _i in 64:
+				for _i in 128:
 					var size: int = steam.getAvailableP2PPacketSize(0)
 					if size <= 0:
 						break
 					var pk: Dictionary = steam.readP2PPacket(size, 0)
-					if int(pk.get("remote_steam_id", pk.get("steam_id_remote", 0))) == peer_steam_id or peer_steam_id == 0:
-						_receive(pk.get("data", PackedByteArray()), 0)
+					var sid := int(pk.get("remote_steam_id", pk.get("steam_id_remote", 0)))
+					if not is_host and sid != peer_steam_id:
+						continue
+					var p: PackedByteArray = pk.get("data", PackedByteArray())
+					var kind := _receive(p, sid)
+					if transport != "steam":
+						return
+					if is_host and kind in ["in", "hash", "pick"] and _peer_idx.size() > 1:
+						_send_raw(p, kind != "in", 0, sid)
+				# invité : se présente à l'hôte tant que la liaison n'est pas montée
+				if not is_host and not link_ok and peer_steam_id != 0 and _ping_t <= 0.0:
+					_send(["hello", VERSION], true)
+					_ping_t = 0.5
 	_ping_t -= delta
 	if link_ok:
 		_since_rx += minf(delta, 0.1)
@@ -430,10 +473,6 @@ func _receive(data: PackedByteArray, pid := 0) -> String:
 				return kind
 			if int(msg[1]) != VERSION:
 				_send_raw(var_to_bytes(["bye", "VERSIONS DIFFERENTES"]), true, pid)
-				return kind
-			if transport == "steam":
-				# Steam : salon à deux
-				_welcome(1, pid)
 				return kind
 			if _peer_idx.has(pid):
 				return kind
@@ -524,6 +563,9 @@ func close() -> void:
 		steam.leaveLobby(lobby_id)
 		if peer_steam_id != 0:
 			steam.closeP2PSessionWithUser(peer_steam_id)
+		for sid in _peer_idx:
+			if typeof(sid) == TYPE_INT and int(sid) > 1000:
+				steam.closeP2PSessionWithUser(int(sid))
 	lobby_id = 0
 	peer_steam_id = 0
 	_peer_idx.clear()

@@ -11,7 +11,7 @@ const RESPAWN_TICKS := 180
 const P_COLORS := [Color(1.0, 0.6, 0.15), Color(0.3, 0.8, 1.0), Color(0.5, 1.0, 0.4), Color(1.0, 0.45, 0.85), Color(1.0, 0.92, 0.3)]
 const DIFF_NAMES := ["FACILE", "NORMALE", "DIFFICILE"]
 const DIFF_LEVEL := [0.15, 0.55, 0.95]
-const GAME_VERSION := "1.23"
+const GAME_VERSION := "1.24"
 const MENU := ["solo", "versus", "online", "diff", "volume", "music", "sfx", "sens", "full", "controls", "quit", "options", "back", "p2", "p3", "p4"]
 ## Menu principal court ; les réglages sont dans un écran OPTIONS à part.
 const MAIN_IDS := ["solo", "range", "tuto", "versus", "online", "defis", "options", "controls", "quit"]
@@ -835,6 +835,7 @@ func _make_mechs(ids: Array, inputs: Array) -> void:
 		var m := Mech.new()
 		world.add_child(m)
 		m.setup(self, ids[i][0], ids[i][1], i)
+		m.set_meta("paint", str(paints[i]) if i < paints.size() else "")
 		m.input = inputs[i]
 		if team_mode():
 			m.team = i % 2
@@ -1295,7 +1296,8 @@ func _make_preview(full := false) -> void:
 	if not full and mechs.size() == ids.size() and mode == "select":
 		for i in ids.size():
 			var old: Mech = mechs[i]
-			if is_instance_valid(old) and old.cls == ids[i][1] and old.id == ids[i][0]:
+			# même classe et même peinture : on n'y touche pas
+			if is_instance_valid(old) and old.cls == ids[i][1] and old.id == ids[i][0] and str(old.get_meta("paint", "")) == str(paints[i]):
 				continue
 			var keep_pos: Vector3 = old.global_position if is_instance_valid(old) else Vector3(-1.7 + i * 3.4, 2.6, 0)
 			var keep_dir: Vector3 = old.look_dir if is_instance_valid(old) else Vector3(0, 0, 1)
@@ -1304,6 +1306,7 @@ func _make_preview(full := false) -> void:
 			var m := Mech.new()
 			world.add_child(m)
 			m.setup(self, ids[i][0], ids[i][1], i)
+			m.set_meta("paint", str(paints[i]))
 			m.input = PlayerInput.new()
 			if team_mode():
 				m.team = i % 2
@@ -1859,7 +1862,7 @@ func _mouse_click() -> void:
 		var pp := a.split(":")
 		var who := int(pp[1])
 		var k := int(pp[2])
-		if who >= 0 and who < 4 and not ready_p[who]:
+		if who >= 0 and who < 5 and not ready_p[who]:
 			var pt: Array = paints[who]
 			match k:
 				0: pt[0] = (int(pt[0]) + 1) % PAINTS.size()
@@ -2250,6 +2253,8 @@ func _action(a: String, p: int) -> void:
 						_start_range()
 					else:
 						_start_match()
+			elif a == "steam_invite":
+				net.steam_invite()
 			elif a in ["ar_up", "ar_down", "teams", "goal", "time"] and (not net_on or net.is_host):
 				if a == "teams":
 					teams = not teams
@@ -3092,6 +3097,8 @@ func _draw_select(size: Vector2) -> void:
 			wait += "   (D'AUTRES PEUVENT ENCORE REJOINDRE)"
 		_txt(Vector2(0, size.y - 40), wait, 8, Color(0.6, 1, 0.5), HORIZONTAL_ALIGNMENT_CENTER, size.x)
 		_txt(Vector2(size.x - 80, 12), "PING %d ms" % int(net.rtt * 1000.0), 7, Color(0.7, 0.8, 0.9), HORIZONTAL_ALIGNMENT_CENTER, 80)
+		if net.transport == "steam" and net.is_host and net.n_players < Net.MAX_PLAYERS:
+			_button(Rect2(size.x - 160, 22, 150, 13), "INVITER DES AMIS STEAM", "act:steam_invite", Color(0.5, 0.8, 1))
 	_button(Rect2(6, 6, 56, 13), "RETOUR", "act:back")
 	_fighter_count(size)
 
@@ -3696,6 +3703,7 @@ func _go_online() -> void:
 	if net_on:
 		net_on = false
 	net.close()
+	net.init_steam()
 	get_tree().paused = false
 	paused = false
 	_set_mode("online")
@@ -3886,18 +3894,18 @@ func _draw_online(size: Vector2) -> void:
 			_txt(Vector2(0, 146), "Meme reseau : cette adresse suffit. Par Internet : votre IP publique, et le port %d" % Net.PORT, 8, Color(0.7, 0.7, 0.75), HORIZONTAL_ALIGNMENT_CENTER, size.x)
 			_txt(Vector2(0, 157), "(UDP) ouvert sur votre box. Plus simple par Internet : le salon Steam.", 8, Color(0.7, 0.7, 0.75), HORIZONTAL_ALIGNMENT_CENTER, size.x)
 		if net.transport == "steam" and net.is_host and net.lobby_id != 0:
-			_button(Rect2(cx - 70, 120, 140, 18), "INVITER UN AMI STEAM", "act:steam_invite", Color(0.5, 0.8, 1))
+			_button(Rect2(cx - 70, 120, 140, 18), "INVITER DES AMIS STEAM", "act:steam_invite", Color(0.5, 0.8, 1))
 		_button(Rect2(cx - 50, size.y - 40, 100, 18), "ANNULER", "act:cancel")
 		return
 	var y := 56.0
 	# Steam
 	_txt(Vector2(0, y), "STEAM (SPACEWAR)", 11, Color(0.5, 0.8, 1), HORIZONTAL_ALIGNMENT_CENTER, size.x)
 	if net.steam_ok:
-		_button(Rect2(cx - 90, y + 6, 180, 16), "CREER UN SALON ET INVITER UN AMI", "act:steam_host", Color(0.5, 0.8, 1))
+		_button(Rect2(cx - 90, y + 6, 180, 16), "CREER UN SALON STEAM (JUSQU'A 5)", "act:steam_host", Color(0.5, 0.8, 1))
 		_txt(Vector2(0, y + 31), "Connecte : %s. Pour rejoindre : acceptez l'invitation d'un ami dans Steam." % net.steam_name, 7, Color(0.75, 0.75, 0.8), HORIZONTAL_ALIGNMENT_CENTER, size.x)
 	else:
-		_txt(Vector2(0, y + 12), "Indisponible : Steam doit etre ouvert, et cette version du jeu", 8, Color(0.6, 0.6, 0.65), HORIZONTAL_ALIGNMENT_CENTER, size.x)
-		_txt(Vector2(0, y + 22), "doit contenir l'extension Steam (voir le README).", 8, Color(0.6, 0.6, 0.65), HORIZONTAL_ALIGNMENT_CENTER, size.x)
+		var why := "Indisponible : ouvrez Steam et connectez-vous, puis relancez le jeu." if Engine.has_singleton("Steam") else "Indisponible : posez les fichiers Steam (dll + steam_appid.txt) a cote de DEADFRAME.exe."
+		_txt(Vector2(0, y + 16), why, 8, Color(0.6, 0.6, 0.65), HORIZONTAL_ALIGNMENT_CENTER, size.x)
 	# LAN : parties annoncées sur le réseau local
 	y = 102.0
 	_txt(Vector2(0, y), "RESEAU LOCAL (LAN)", 11, Color(0.6, 1, 0.5), HORIZONTAL_ALIGNMENT_CENTER, size.x)
