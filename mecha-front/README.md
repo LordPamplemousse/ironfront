@@ -171,6 +171,14 @@ godot --headless --fixed-fps 60 --script res://tests/determinism_test.gd
 
 Options après `--` : `seed=`, `fam0=`, `cls0=`, `fam1=`, `cls1=` (index dans `data/mechs.json`).
 
+## Version 1.40
+
+- **Une grosse arme à deux mains par classe** (la main gauche vient saisir l'arme, comme le sniper du Lancer) :
+  - corps à corps, tenue à deux mains même pendant les coups : **épée-tronçonneuse** géante du Titan, marteau-pilon du Brawler, espadon du Blade, lance d'estoc du Striker, nodachi du Ronin ;
+  - armes à feu : fusil d'assaut lourd (Gunner), lance-roquettes à quatre tubes (Artillery), fusil à baïonnette (Hybrid), minigun porté (Reaper), carabine de traque (Hunter), fusil à pompe à tambour (Scatter), canon flak (Breacher), lance-grenades à barillet (Warden), canon lourd (Heavy), fusil silencieux (Spectre).
+  - Le bouclier du Breacher est rangé dans son dos. Le jeu lui-même ne change pas (mêmes dégâts, même point de tir).
+- **Surchauffe et capacités** : l'onde sort maintenant du réacteur, dans le dos du mecha (jets en éventail, anneau qui s'éloigne vers l'arrière), au lieu d'une colonne vers le ciel.
+
 ## Version 1.39
 
 - **Moins pixelisé** : la 3D est maintenant rendue en pixels « moyens » par défaut. Nouveau réglage **PIXELS** dans les options : FIN, MOYEN ou FORT (l'ancien rendu).

@@ -469,9 +469,9 @@ static func _ac_kit(m: Mech, mt: Dictionary, leg_w: float, sh_x: float) -> void:
 				PS1.part(m.reactor, "cyl", Vector3(0.32, 0.5, 0), Vector3(x, 0.7, -0.1), mt.c2, Vector3(0, 0, 90))
 				PS1.part(m.reactor, "box", Vector3(0.14, 0.14, 0.9), Vector3(x, 1.15, 0.2), mt.dark)
 		"breacher":
-			# grand bouclier replié sur le bras gauche
-			PS1.part(m.arm_l, "box", Vector3(0.12, 1.8, 1.2), Vector3(-0.35, -1.0, 0.1), mt.c2)
-			PS1.part(m.arm_l, "box", Vector3(0.14, 0.1, 1.1), Vector3(-0.36, -0.6, 0.1), mt.glow)
+			# grand bouclier rangé dans le dos
+			PS1.part(m.reactor, "box", Vector3(1.3, 1.8, 0.14), Vector3(0, 0.6, -0.45), mt.c2)
+			PS1.part(m.reactor, "box", Vector3(1.2, 0.1, 0.16), Vector3(0, 1.0, -0.46), mt.glow)
 		"warden":
 			# casier à obus dans le dos
 			PS1.part(m.reactor, "box", Vector3(0.9, 0.8, 0.5), Vector3(0, 0.6, -0.25), mt.c2)
@@ -560,40 +560,15 @@ static func _shoulder(arm: Node3D, fam: String, mt: Dictionary) -> void:
 
 static func _melee_arm(m: Mech, a: Node3D, mt: Dictionary) -> void:
 	var w := 0.28 if m.id != "therm" else 0.38
-	if m.cls == "brawler":
+	if m.cls in ["brawler", "titan"]:
 		w *= 1.3
 	elif m.cls == "heavy":
-		w = 0.5
+		w = 0.42
 	PS1.part(a, "box", Vector3(w, 0.95, w), Vector3(0, -0.55, 0), mt.c1)
-	match m.cls:
-		"brawler":
-			_fist(a, w, mt)
-		"gunner":
-			PS1.part(a, "box", Vector3(w * 1.25, 0.45, w * 1.25), Vector3(0, -1.15, 0), mt.dark)
-			PS1.part(a, "box", Vector3(w * 1.1, 0.25, w * 1.3), Vector3(0, -1.45, 0.02), mt.c2)
-		"striker":
-			_sword(m, a, mt, 2.1, 0.16, -1.05, true)
-		"assault":
-			_sword(m, a, mt, 1.7, 0.26, -1.05, false)
-		"vanguard":
-			# espadon : lame large et épaisse, garde en croix
-			_sword(m, a, mt, 2.4, 0.42, -1.05, false)
-		"lancer":
-			# pas de lame : avant-bras de soutien qui tient le fût du fusil
-			PS1.part(a, "box", Vector3(w * 1.35, 0.4, w * 1.4), Vector3(0, -1.15, 0.05), mt.dark)
-			PS1.part(a, "box", Vector3(w * 1.1, 0.22, w * 1.6), Vector3(0, -1.42, 0.12), mt.c2)
-			PS1.part(a, "box", Vector3(w * 1.2, 0.06, 0.06), Vector3(0, -1.3, w * 0.9), mt.glow)
-		"heavy":
-			# poing-masse : bloc d'acier hydraulique
-			PS1.part(a, "box", Vector3(w * 1.5, 0.7, w * 1.5), Vector3(0, -1.3, 0), mt.dark)
-			PS1.part(a, "box", Vector3(w * 1.6, 0.12, w * 1.6), Vector3(0, -1.0, 0), mt.glow)
-			for x in [-0.2, 0.2]:
-				PS1.part(a, "cyl", Vector3(0.06, 0.5, 0), Vector3(x, -0.8, w * 0.6), mt.steel)
-		"artillery":
-			PS1.part(a, "box", Vector3(w * 1.6, 0.5, w * 1.6), Vector3(0, -1.2, 0), mt.dark)
-			PS1.part(a, "box", Vector3(w * 1.2, 0.1, w * 1.7), Vector3(0, -1.0, 0), mt.glow)
-		_:
-			_sword(m, a, mt, 1.0, 0.2, -1.05, false)
+	# main de soutien : elle vient saisir l'arme à deux mains
+	PS1.part(a, "box", Vector3(w * 1.3, 0.36, w * 1.35), Vector3(0, -1.15, 0.02), mt.dark)
+	PS1.part(a, "box", Vector3(w * 1.15, 0.2, w * 0.5), Vector3(0, -1.4, w * 0.45), mt.c2)
+	PS1.part(a, "box", Vector3(w * 1.2, 0.05, 0.05), Vector3(0, -1.05, w * 0.7), mt.glow)
 
 
 ## Lame montée sur l'avant-bras, pointe vers le bas (vers l'avant en garde) :
@@ -653,7 +628,8 @@ static func _gun_arm(m: Mech, a: Node3D, mt: Dictionary) -> void:
 		w = 0.4
 	PS1.part(a, "box", Vector3(w, 0.8, w), Vector3(0, -0.45, 0), mt.c1)
 	m.muzzle_len = 1.3
-	# Les armes font partie du bras (avant-bras-canon), jamais tenues en main.
+	if _two_hand(m, a, mt):
+		return
 	match m.cls:
 		"spectre":
 			# fusil à rafale fin, silencieux et viseur
@@ -684,6 +660,7 @@ static func _gun_arm(m: Mech, a: Node3D, mt: Dictionary) -> void:
 			PS1.part(a, "box", Vector3(0.3, 0.55, 0.36), Vector3(0, -0.95, -0.45), mt.dark)
 			# poignée avant : la main gauche vient la saisir
 			PS1.part(a, "box", Vector3(0.16, 0.3, 0.28), Vector3(-0.05, -1.35, -0.42), mt.c1)
+			a.set_meta("grip", Vector3(-0.1, -1.3, -0.45))
 			PS1.part(a, "box", Vector3(0.18, 0.42, 0.1), Vector3(0.22, -1.05, -0.2), mt.steel)
 			# lunette sur rail
 			PS1.part(a, "box", Vector3(0.1, 1.1, 0.06), Vector3(0, -1.1, 0.36), mt.dark)
@@ -826,6 +803,204 @@ static func _gun_arm(m: Mech, a: Node3D, mt: Dictionary) -> void:
 				for z in [-0.15, 0.15]:
 					PS1.part(a, "box", Vector3(0.14, 0.05, 0.14), Vector3(x, -1.56, z), mt.glow)
 			m.muzzle_len = 1.6
+
+
+## Main qui serre la poignée.
+static func _hand(a: Node3D, y: float, mt: Dictionary, z := 0.0) -> void:
+	PS1.part(a, "box", Vector3(0.34, 0.3, 0.34), Vector3(0, y, z), mt.dark)
+	PS1.part(a, "box", Vector3(0.36, 0.08, 0.2), Vector3(0, y - 0.05, z + 0.17), mt.c2)
+
+
+## Une seule grosse arme par classe, tenue à deux mains : la main gauche vient
+## saisir le point "grip" (méta du bras). grip_melee : elle la garde aussi
+## pendant les coups (arme de corps à corps). La bouche de tir (muzzle_len)
+## ne change pas : la simulation reste la même.
+static func _two_hand(m: Mech, a: Node3D, mt: Dictionary) -> bool:
+	var edge := _mat(m, Color(0.92, 0.94, 1.0), "metal", 0.35)
+	match m.cls:
+		"titan":
+			# énorme épée-tronçonneuse : moteur, poignée, guide-chaîne et dents
+			_hand(a, -0.95, mt)
+			PS1.part(a, "cyl", Vector3(0.11, 0.9, 0), Vector3(0, -1.3, 0), mt.c1)
+			PS1.part(a, "box", Vector3(0.75, 0.75, 0.9), Vector3(0, -1.95, 0.1), mt.dark)
+			PS1.part(a, "box", Vector3(0.78, 0.1, 0.92), Vector3(0, -1.7, 0.1), mt.glow)
+			PS1.part(a, "cyl", Vector3(0.1, 0.5, 0), Vector3(0.42, -1.85, -0.2), mt.steel, Vector3(0, 0, 90))
+			PS1.part(a, "cyl", Vector3(0.12, 0.25, 0), Vector3(0.7, -1.85, -0.2), mt.c2, Vector3(0, 0, 90))
+			var bl := 3.4
+			var top := -2.3
+			PS1.part(a, "box", Vector3(0.18, bl, 0.85), Vector3(0, top - bl * 0.5, 0.15), mt.steel)
+			PS1.part(a, "box", Vector3(0.2, bl * 0.8, 0.25), Vector3(0, top - bl * 0.45, 0.15), mt.dark)
+			PS1.part(a, "cyl", Vector3(0.43, 0.18, 0), Vector3(0, top - bl, 0.15), mt.steel, Vector3(0, 0, 90))
+			var n := int(bl / 0.28)
+			for k in n:
+				var y := top - 0.15 - k * 0.28
+				PS1.part(a, "box", Vector3(0.24, 0.14, 0.12), Vector3(0, y, 0.64), edge if k % 2 == 0 else mt.dark)
+				PS1.part(a, "box", Vector3(0.24, 0.14, 0.12), Vector3(0, y, -0.34), edge if k % 2 == 1 else mt.dark)
+			for k in 3:
+				PS1.part(a, "box", Vector3(0.22, 0.04, 0.6), Vector3(0, top - 0.6 - k * 1.0, 0.15), mt.glow)
+			a.set_meta("grip", Vector3(0, -1.5, 0))
+			a.set_meta("grip_melee", true)
+			m.muzzle_len = 2.1
+		"vanguard":
+			# espadon à deux mains : longue fusée, garde en croix, lame large
+			_hand(a, -0.95, mt)
+			PS1.part(a, "cyl", Vector3(0.08, 0.9, 0), Vector3(0, -1.35, 0), mt.c2)
+			PS1.part(a, "cyl", Vector3(0.14, 0.14, 0), Vector3(0, -0.85, 0), mt.dark)
+			_sword(m, a, mt, 3.0, 0.46, -1.85, false)
+			a.set_meta("grip", Vector3(0, -1.5, 0))
+			a.set_meta("grip_melee", true)
+			m.muzzle_len = 1.0
+		"striker":
+			# lance d'estoc : hampe et longue pointe
+			_hand(a, -0.95, mt)
+			PS1.part(a, "cyl", Vector3(0.07, 2.0, 0), Vector3(0, -1.6, 0), mt.c2)
+			for k in 3:
+				PS1.part(a, "cyl", Vector3(0.09, 0.06, 0), Vector3(0, -1.1 - k * 0.6, 0), mt.glow)
+			_sword(m, a, mt, 2.2, 0.18, -2.6, true)
+			a.set_meta("grip", Vector3(0, -1.75, 0))
+			a.set_meta("grip_melee", true)
+			m.muzzle_len = 1.5
+		"ronin":
+			# nodachi : longue poignée tressée, garde ronde, lame fine
+			_hand(a, -0.95, mt)
+			for k in 6:
+				PS1.part(a, "box", Vector3(0.14, 0.16, 0.14), Vector3(0, -1.1 - k * 0.15, 0), mt.dark if k % 2 == 0 else mt.c2, Vector3(0, 45 * (k % 2), 0))
+			PS1.part(a, "cyl", Vector3(0.26, 0.05, 0), Vector3(0, -2.0, 0.05), mt.steel)
+			_sword(m, a, mt, 3.1, 0.22, -2.05, true)
+			a.set_meta("grip", Vector3(0, -1.6, 0))
+			a.set_meta("grip_melee", true)
+			m.muzzle_len = 1.5
+		"brawler":
+			# marteau-pilon : manche, tête à pistons, canons de pompe dans la tête
+			_hand(a, -0.95, mt)
+			PS1.part(a, "cyl", Vector3(0.1, 1.9, 0), Vector3(0, -1.75, 0), mt.c2)
+			PS1.part(a, "box", Vector3(0.95, 0.85, 1.5), Vector3(0, -2.9, 0.15), mt.dark)
+			PS1.part(a, "box", Vector3(1.0, 0.12, 1.55), Vector3(0, -2.55, 0.15), mt.glow)
+			for z in [-0.35, 0.65]:
+				PS1.part(a, "cyl", Vector3(0.2, 0.5, 0), Vector3(0, -2.9, z), mt.steel, Vector3(90, 0, 0))
+			for x in [-0.15, 0.15]:
+				PS1.part(a, "cyl", Vector3(0.08, 0.3, 0), Vector3(x, -3.4, 0.15), mt.steel)
+			a.set_meta("grip", Vector3(0, -1.7, 0))
+			a.set_meta("grip_melee", true)
+			m.muzzle_len = 1.6
+		"reaper":
+			# mitrailleuse rotative portée : poignée de transport, poignée avant
+			PS1.part(a, "box", Vector3(0.55, 1.0, 0.6), Vector3(0, -1.15, 0), mt.dark)
+			PS1.part(a, "box", Vector3(0.12, 0.7, 0.12), Vector3(0, -1.15, 0.45), mt.steel)
+			PS1.part(a, "box", Vector3(0.35, 0.5, 0.35), Vector3(0.42, -1.05, -0.05), mt.c2)
+			for k in 6:
+				var an := k * TAU / 6.0
+				PS1.part(a, "cyl", Vector3(0.06, 1.4, 0), Vector3(cos(an) * 0.16, -2.35, sin(an) * 0.16), mt.steel)
+			for y in [-1.8, -2.6, -3.0]:
+				PS1.part(a, "cyl", Vector3(0.24, 0.08, 0), Vector3(0, y, 0), mt.dark)
+			PS1.part(a, "box", Vector3(0.16, 0.35, 0.2), Vector3(0, -1.8, -0.4), mt.c1)
+			a.set_meta("grip", Vector3(0, -1.8, -0.45))
+			m.muzzle_len = 2.35
+		"gunner":
+			# fusil d'assaut lourd : crosse, boîtier, chargeur, canon long
+			PS1.part(a, "box", Vector3(0.34, 0.8, 0.46), Vector3(0, 0.1, -0.05), mt.dark)
+			PS1.part(a, "box", Vector3(0.44, 1.2, 0.52), Vector3(0, -1.05, 0.02), mt.c2)
+			PS1.part(a, "box", Vector3(0.3, 0.6, 0.3), Vector3(0, -1.2, -0.42), mt.dark, Vector3(-15, 0, 0))
+			PS1.part(a, "box", Vector3(0.08, 0.8, 0.08), Vector3(0, -1.05, 0.32), mt.steel)
+			PS1.part(a, "box", Vector3(0.1, 0.12, 0.1), Vector3(0, -0.8, 0.38), mt.glow)
+			PS1.part(a, "box", Vector3(0.16, 0.3, 0.24), Vector3(0, -1.75, -0.32), mt.c1)
+			_barrel(a, mt, 0.1, -1.65, 1.5, 0.02)
+			a.set_meta("grip", Vector3(0, -1.8, -0.35))
+			m.muzzle_len = 2.35
+		"assault":
+			# fusil à baïonnette : fusil court et lame sous le canon
+			PS1.part(a, "box", Vector3(0.3, 0.7, 0.42), Vector3(0, 0.05, -0.05), mt.dark)
+			PS1.part(a, "box", Vector3(0.4, 1.1, 0.48), Vector3(0, -1.0, 0.02), mt.c2)
+			PS1.part(a, "box", Vector3(0.26, 0.45, 0.28), Vector3(0, -1.1, -0.38), mt.dark)
+			PS1.part(a, "box", Vector3(0.16, 0.3, 0.22), Vector3(0, -1.65, -0.3), mt.c1)
+			_barrel(a, mt, 0.09, -1.55, 1.1, 0.05, false)
+			PS1.part(a, "box", Vector3(0.05, 1.3, 0.16), Vector3(0, -2.5, -0.12), edge)
+			PS1.part(a, "prism", Vector3(0.05, 0.35, 0.16), Vector3(0, -3.3, -0.12), edge, Vector3(180, 0, 0))
+			a.set_meta("grip", Vector3(0, -1.7, -0.32))
+			m.muzzle_len = 2.3
+		"artillery":
+			# lance-roquettes d'épaule : quatre tubes, viseur, poignées
+			PS1.part(a, "box", Vector3(0.8, 3.2, 0.8), Vector3(0, -1.0, 0.1), mt.c2)
+			for x in [-0.2, 0.2]:
+				for z in [-0.1, 0.3]:
+					PS1.part(a, "cyl", Vector3(0.15, 0.08, 0), Vector3(x, -2.62, z), mt.dark)
+					PS1.part(a, "cyl", Vector3(0.09, 0.1, 0), Vector3(x, -2.66, z), mt.glow)
+			for y in [0.3, -1.0, -2.3]:
+				PS1.part(a, "box", Vector3(0.84, 0.12, 0.84), Vector3(0, y, 0.1), mt.dark)
+			PS1.part(a, "box", Vector3(0.1, 0.4, 0.25), Vector3(0.45, -1.2, 0.3), mt.steel)
+			PS1.part(a, "box", Vector3(0.18, 0.35, 0.22), Vector3(0, -1.6, -0.42), mt.c1)
+			a.set_meta("grip", Vector3(0, -1.65, -0.48))
+			m.muzzle_len = 1.6
+		"hunter":
+			# carabine de traque : lunette, antenne des drones
+			PS1.part(a, "box", Vector3(0.3, 0.7, 0.42), Vector3(0, 0.05, -0.05), mt.dark)
+			PS1.part(a, "box", Vector3(0.38, 1.0, 0.46), Vector3(0, -1.0, 0.02), mt.c1)
+			PS1.part(a, "box", Vector3(0.24, 0.45, 0.26), Vector3(0, -1.05, -0.36), mt.dark)
+			PS1.part(a, "cyl", Vector3(0.1, 0.7, 0), Vector3(0, -1.0, 0.42), mt.c2)
+			PS1.part(a, "box", Vector3(0.04, 0.6, 0.04), Vector3(0.22, -0.7, 0.3), mt.glow, Vector3(20, 0, 0))
+			PS1.part(a, "box", Vector3(0.16, 0.3, 0.22), Vector3(0, -1.6, -0.3), mt.c2)
+			_barrel(a, mt, 0.08, -1.5, 1.2, 0.05)
+			a.set_meta("grip", Vector3(0, -1.7, -0.32))
+			m.muzzle_len = 1.9
+		"tesla":
+			# fusil à pompe de combat : tambour, deux gros canons, pompe
+			PS1.part(a, "box", Vector3(0.3, 0.7, 0.42), Vector3(0, 0.05, -0.05), mt.dark)
+			PS1.part(a, "box", Vector3(0.46, 0.9, 0.5), Vector3(0, -0.95, 0.02), mt.c1)
+			PS1.part(a, "cyl", Vector3(0.32, 0.36, 0), Vector3(0, -1.1, -0.3), mt.c2, Vector3(90, 0, 0))
+			for x in [-0.12, 0.12]:
+				PS1.part(a, "cyl", Vector3(0.1, 1.4, 0), Vector3(x, -2.05, 0.08), mt.steel)
+				PS1.part(a, "cyl", Vector3(0.12, 0.1, 0), Vector3(x, -2.72, 0.08), mt.dark)
+			PS1.part(a, "box", Vector3(0.42, 0.4, 0.3), Vector3(0, -1.75, -0.1), mt.dark)
+			a.set_meta("grip", Vector3(0, -1.75, -0.32))
+			m.muzzle_len = 2.1
+		"breacher":
+			# canon flak porté : fût épais, bouche évasée, poignée latérale
+			PS1.part(a, "box", Vector3(0.6, 1.2, 0.65), Vector3(0, -1.1, 0), mt.c1)
+			PS1.part(a, "cyl", Vector3(0.26, 1.1, 0), Vector3(0, -2.2, 0), mt.steel)
+			PS1.part(a, "box", Vector3(0.75, 0.35, 0.75), Vector3(0, -2.85, 0), mt.dark)
+			PS1.part(a, "box", Vector3(0.78, 0.06, 0.78), Vector3(0, -2.7, 0), mt.glow)
+			PS1.part(a, "box", Vector3(0.14, 0.5, 0.14), Vector3(-0.45, -1.7, 0), mt.c2)
+			a.set_meta("grip", Vector3(-0.45, -1.75, 0))
+			m.muzzle_len = 1.9
+		"warden":
+			# lance-grenades à barillet : gros tambour, tube court et épais
+			PS1.part(a, "box", Vector3(0.3, 0.6, 0.42), Vector3(0, 0.05, -0.05), mt.dark)
+			PS1.part(a, "cyl", Vector3(0.4, 0.6, 0), Vector3(0, -1.1, 0), mt.c2)
+			for k in 6:
+				var an := k * TAU / 6.0
+				PS1.part(a, "cyl", Vector3(0.09, 0.62, 0), Vector3(cos(an) * 0.24, -1.1, sin(an) * 0.24), mt.dark)
+			PS1.part(a, "cyl", Vector3(0.24, 1.0, 0), Vector3(0, -1.9, 0), mt.steel)
+			PS1.part(a, "cyl", Vector3(0.27, 0.1, 0), Vector3(0, -2.4, 0), mt.glow)
+			PS1.part(a, "box", Vector3(0.16, 0.3, 0.22), Vector3(0, -1.65, -0.36), mt.c1)
+			a.set_meta("grip", Vector3(0, -1.7, -0.4))
+			m.muzzle_len = 1.8
+		"heavy":
+			# canon lourd porté à bras : fût énorme, frettes, frein de bouche
+			PS1.part(a, "cyl", Vector3(0.34, 1.0, 0), Vector3(0, -1.1, 0), mt.dark)
+			for k in 3:
+				PS1.part(a, "cyl", Vector3(0.36, 0.06, 0), Vector3(0, -0.8 - k * 0.3, 0), mt.steel)
+			_barrel(a, mt, 0.22, -1.6, 1.3, 0.0)
+			PS1.part(a, "box", Vector3(0.14, 0.45, 0.14), Vector3(-0.42, -1.6, 0), mt.c2)
+			PS1.part(a, "box", Vector3(0.3, 0.45, 0.3), Vector3(0.4, -1.0, -0.05), mt.c1)
+			a.set_meta("grip", Vector3(-0.42, -1.65, 0))
+			m.muzzle_len = 2.6
+		"spectre":
+			# fusil de bataille silencieux : long silencieux, lunette
+			PS1.part(a, "box", Vector3(0.26, 0.7, 0.38), Vector3(0, 0.05, -0.05), mt.dark)
+			PS1.part(a, "box", Vector3(0.32, 1.1, 0.4), Vector3(0, -1.0, 0.02), mt.c1)
+			PS1.part(a, "box", Vector3(0.2, 0.45, 0.24), Vector3(0, -1.05, -0.32), mt.dark)
+			PS1.part(a, "cyl", Vector3(0.08, 0.6, 0), Vector3(0, -1.0, 0.36), mt.c2)
+			PS1.part(a, "cyl", Vector3(0.07, 0.8, 0), Vector3(0, -1.95, 0.03), mt.steel)
+			PS1.part(a, "cyl", Vector3(0.13, 0.9, 0), Vector3(0, -2.75, 0.03), mt.dark)
+			PS1.part(a, "box", Vector3(0.14, 0.28, 0.2), Vector3(0, -1.6, -0.28), mt.c2)
+			PS1.part(a, "box", Vector3(0.06, 0.06, 0.06), Vector3(0, -0.7, 0.32), mt.glow)
+			a.set_meta("grip", Vector3(0, -1.7, -0.3))
+			m.muzzle_len = 2.3
+		"lancer":
+			return false
+		_:
+			return false
+	return true
 
 
 ## Détails mécaniques industriels : axes d'articulation, vérins, câbles,

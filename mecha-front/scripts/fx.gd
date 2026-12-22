@@ -505,8 +505,6 @@ func slash_arc(center: Vector3, fwd: Vector3, radius: float, col: Color) -> void
 
 ## Signature commune au déclenchement d'une capacité.
 func cast(pos: Vector3, col: Color, power := 1.0) -> void:
-	column(pos, 10.0 * power, 1.1 * power, col, 0.5)
-	column(pos, 12.0 * power, 0.35 * power, Color(1, 1, 0.95), 0.3)
 	shockwave(pos + Vector3.UP * 0.1, 5.5 * power, col, 0.45)
 	ring(pos + Vector3.UP * 0.25, 6.5 * power, Color(1, 1, 1), 0.3)
 	ring(pos + Vector3.UP * 1.4, 4.0 * power, col, 0.4)
@@ -534,3 +532,42 @@ func arc_burst(c: Vector3, radius: float, col: Color, n := 6) -> void:
 		var a := TAU * float(i) / float(n) + randf() * 0.5
 		var tip := c + Vector3(cos(a) * radius, randf_range(-0.8, 1.2), sin(a) * radius)
 		arc(c, tip, col)
+
+
+## Souffle qui sort du réacteur (dans le dos) : jets en éventail vers l'arrière,
+## anneau vertical et flash, au lieu d'une colonne vers le ciel.
+func reactor_blast(pos: Vector3, back: Vector3, col: Color, power := 1.0) -> void:
+	var b := Vector3(back.x, 0.0, back.z).normalized()
+	if b.length() < 0.1:
+		b = Vector3.BACK
+	var side := b.cross(Vector3.UP).normalized()
+	flash(pos, col, 2.5 * power)
+	for i in 12:
+		var a := TAU * float(i) / 12.0
+		var d := (b * 1.4 + side * cos(a) * 0.8 + Vector3.UP * sin(a) * 0.8).normalized()
+		streak(pos, d, (3.5 + randf() * 2.0) * power, col, 0.35, 0.16 * power)
+		if i % 3 == 0:
+			streak(pos, d, 2.5 * power, Color(1, 1, 0.95), 0.25, 0.07)
+	# anneau vertical qui s'élargit derrière le mecha
+	var mi := MeshInstance3D.new()
+	var tm := TorusMesh.new()
+	tm.inner_radius = 0.85
+	tm.outer_radius = 1.0
+	tm.rings = 12
+	tm.ring_segments = 4
+	mi.mesh = tm
+	var m := PS1.fx_material(col)
+	mi.material_override = m
+	add_child(mi)
+	mi.global_position = pos + b * 0.6
+	mi.look_at(pos + b * 2.0, Vector3.UP)
+	mi.rotate_object_local(Vector3.RIGHT, PI * 0.5)
+	mi.scale = Vector3(0.3, 1.0, 0.3)
+	var tw := create_tween()
+	tw.set_parallel(true)
+	tw.tween_property(mi, "scale", Vector3(4.5 * power, 1.0, 4.5 * power), 0.4).set_ease(Tween.EASE_OUT).set_trans(Tween.TRANS_CUBIC)
+	tw.tween_property(mi, "global_position", pos + b * 3.5 * power, 0.4)
+	tw.tween_method(func(al): m.set_shader_parameter("albedo", Color(col, al)), 1.0, 0.0, 0.4)
+	tw.chain().tween_callback(mi.queue_free)
+	for i in 10:
+		stream(pos, (b * 7.0 + side * randf_range(-4, 4) + Vector3.UP * randf_range(-2, 3)) * power, col, 0.16, 0.5)

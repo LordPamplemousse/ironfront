@@ -2627,7 +2627,8 @@ func _add_heat(v: float) -> void:
 			game.fx.flash(bp, Color(1, 0.35, 0.08), 4.0)
 			game.fx.ring(bp, 5.5, Color(1, 0.4, 0.1), 0.35)
 			game.fx.shockwave(global_position + Vector3.UP * 0.1, 6.0, Color(1, 0.3, 0.05), 0.45)
-			game.fx.column(bp, 9.0, 0.9, Color(1, 0.5, 0.15), 0.5)
+			var rpos: Vector3 = reactor.global_position + Vector3.UP * 0.4 if is_instance_valid(reactor) and not lost.has("reactor") else bp
+			game.fx.reactor_blast(rpos, -facing(), Color(1, 0.45, 0.12), 1.2)
 			# deux jets de vapeur crèvent les évents des épaules
 			var side := facing().rotated(Vector3.UP, PI * 0.5)
 			for sg in [-1.0, 1.0]:
@@ -2959,6 +2960,9 @@ func _special_fx() -> void:
 	var g := global_position
 	var col: Color = data.glow
 	var fx = game.fx
+	# l'énergie sort du réacteur, dans le dos
+	if is_instance_valid(reactor) and not lost.has("reactor") and id != "spectre":
+		fx.reactor_blast(reactor.global_position + Vector3.UP * 0.4, -facing(), col, 0.9)
 	match id:
 		"spectre":
 			# brouillage optique : anneaux de balayage qui montent, puis plus rien
@@ -3463,9 +3467,12 @@ func _process(delta: float) -> void:
 	# Lancer : le fusil de précision se tient à deux mains. Le bras droit ramène
 	# le fusil devant l'axe du corps, la main gauche saisit le fût sous le canon
 	# (en garde, en visée et au tir ; elle le lâche seulement pour frapper).
-	if cls == "lancer" and not lost.has("arm_l") and not lost.has("arm_r") and not state in ["melee", "heavy", "throw", "execute", "slam", "dead"]:
-		arm_r.rotation.z = lerpf(arm_r.rotation.z, -0.4, k)
-		var grip: Vector3 = arm_l.get_parent().to_local(arm_r.to_global(Vector3(-0.1, -1.3, -0.45)))
+	var in_strike: bool = state in ["melee", "heavy", "throw", "execute", "slam"]
+	var hung_now: bool = has_meta("garage_home") and not (input is DemoInput and (input as DemoInput).active)
+	if arm_r.has_meta("grip") and not hung_now and not dead and not lost.has("arm_l") and not lost.has("arm_r") and (not in_strike or arm_r.has_meta("grip_melee")):
+		if not in_strike:
+			arm_r.rotation.z = lerpf(arm_r.rotation.z, -0.4, k)
+		var grip: Vector3 = arm_l.get_parent().to_local(arm_r.to_global(arm_r.get_meta("grip")))
 		var to_grip := grip - arm_l.position
 		if to_grip.length() > 0.2:
 			var dir := to_grip.normalized()
