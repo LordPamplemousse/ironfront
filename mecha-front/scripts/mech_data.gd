@@ -46,7 +46,7 @@ static func frame_of(cls: String) -> String:
 const TTK := 1.5
 ## Rythme global : vitesse au sol, dash et saut (le saut garde sa hauteur,
 ## mais monte et retombe plus vite avec la gravité plus forte).
-const PACE := 1.3
+const PACE := 1.47
 const JUMP_PACE := 1.12
 
 
@@ -64,7 +64,7 @@ static func make(fam: String, cls: String) -> Dictionary:
 	d["hp"] = f.hp * c.hp * TTK
 	d["speed"] = f.speed * c.speed * PACE
 	if d.has("dash_speed"):
-		d["dash_speed"] = float(d.dash_speed) * 1.22
+		d["dash_speed"] = float(d.dash_speed) * 1.42
 	if d.has("jump"):
 		d["jump"] = float(d.jump) * JUMP_PACE
 	d["mass"] = f.mass * c.mass

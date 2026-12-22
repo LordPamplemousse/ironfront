@@ -11,7 +11,7 @@ const RESPAWN_TICKS := 180
 const P_COLORS := [Color(1.0, 0.6, 0.15), Color(0.3, 0.8, 1.0), Color(0.5, 1.0, 0.4), Color(1.0, 0.45, 0.85), Color(1.0, 0.92, 0.3)]
 const DIFF_NAMES := ["FACILE", "NORMALE", "DIFFICILE"]
 const DIFF_LEVEL := [0.15, 0.55, 0.95]
-const GAME_VERSION := "1.32"
+const GAME_VERSION := "1.33"
 const MENU := ["solo", "versus", "online", "diff", "volume", "music", "sfx", "sens", "full", "controls", "quit", "options", "back", "p2", "p3", "p4"]
 ## Menu principal court ; les réglages sont dans un écran OPTIONS à part.
 const MAIN_IDS := ["solo", "range", "tuto", "versus", "online", "defis", "options", "controls", "quit"]
@@ -2487,7 +2487,7 @@ func _draw_ui() -> void:
 			for i in pv.size():
 				var r := Rect2(pr.position.x + 4, pr.position.y + 4 + i * 18.0, pr.size.x - 8, 16)
 				var over := _hit(r, "pause:%d" % i)
-				if over and pad_ptr_t <= 0.0:
+				if over and pad_ptr_t <= 0.0 and not pad_used:
 					pause_i = i
 				var sel_i := i == pause_i
 				ui.draw_rect(r, MENU_ORANGE if sel_i else Color(0.06, 0.06, 0.07))
@@ -2723,7 +2723,7 @@ func _menu_list(size: Vector2, ids: Array, names: Dictionary, y0: float, title :
 			continue
 		var r := Rect2(pr.position.x + 4, pr.position.y + 4 + i * rh, pr.size.x - 8, rh - 2)
 		var over := _hit(r, "menu:%d" % i)
-		if over and menu_i != i and pad_ptr_t <= 0.0:
+		if over and menu_i != i and pad_ptr_t <= 0.0 and not pad_used:
 			menu_i = i
 		var sel_i := i == menu_i
 		if sel_i:

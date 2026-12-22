@@ -171,6 +171,11 @@ godot --headless --fixed-fps 60 --script res://tests/determinism_test.gd
 
 Options après `--` : `seed=`, `fam0=`, `cls0=`, `fam1=`, `cls1=` (index dans `data/mechs.json`).
 
+## Version 1.33
+
+- **Encore plus vite** : vitesse au sol +47 % et dash +42 % par rapport aux valeurs d'origine.
+- **Menu pause et titre à la manette** : la croix fonctionne même si la souris (cachée) est restée au-dessus de la liste. Avant, elle reprenait la sélection à chaque image.
+
 ## Version 1.32 : HUD
 
 - **Schéma du châssis** en bas à gauche, au-dessus de la chaleur : tête, torse, bras, réacteur et jambes de ton mecha (jamais celui de l'ennemi). Chaque pièce se vide et passe de la couleur du HUD au jaune puis au rouge selon ses dégâts, clignote quand elle va lâcher, et est barrée en rouge quand elle est arrachée. Blindage total en %.
