@@ -171,6 +171,13 @@ godot --headless --fixed-fps 60 --script res://tests/determinism_test.gd
 
 Options après `--` : `seed=`, `fam0=`, `cls0=`, `fam1=`, `cls1=` (index dans `data/mechs.json`).
 
+## Version 1.10
+
+- **Plus d'animation de marche** : les mechas flottent. Jambes groupées et légèrement fléchies qui traînent vers l'arrière avec la vitesse, châssis à un demi-mètre du sol avec un lent balancement.
+- **Recul dans l'axe** : au tir, le bras-canon ne se relève plus, il part en arrière d'un coup sec puis revient (plus fort pour les gros calibres).
+- **Rechargement parfait avec R2** : le R2 qui recharge ne tire plus ; le tir reprend quand on relâche puis réappuie.
+- **Souris masquée à la manette** : dès qu'on touche la manette, le curseur disparaît ; il revient quand on bouge vraiment la souris ou qu'on clique.
+
 ## Version 1.9
 
 - **Rechargement parfait avec la touche de tir** : quand le chargeur se vide, la barre de rechargement apparaît ; relâche TIR (R2 / clic gauche) puis réappuie quand le curseur est dans la zone claire. Ça marche aussi avec RECHARGER, comme avant. Rechargement instantané, +25 % de dégâts sur le chargeur, et le tir repart aussitôt.

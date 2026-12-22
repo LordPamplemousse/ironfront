@@ -71,6 +71,7 @@ var reload_t := 0.0
 ## Rechargement actif : appuyer sur RECHARGER pendant la zone claire de la barre
 const RELOAD_WIN := Vector2(0.42, 0.6)
 var reload_tried := false
+var shoot_lock := false # rechargement fait avec TIR : pas de tir avant d'avoir relâché
 var shoot_prev := false # TIR enfoncé à l'image précédente (tir réappuyé = rechargement actif)
 var held_part := "" # bras ennemi ramassé, à lancer avec ARME 2
 var hot_mag := false # chargeur « parfait » : +25 % de dégâts
@@ -245,6 +246,7 @@ func reset_round(pos: Vector3, face: Vector3) -> void:
 	reload_tried = false
 	hot_mag = false
 	shoot_prev = false
+	shoot_lock = false
 	reload_fb = 0.0
 	held_part = ""
 	exec_target = null
@@ -1298,6 +1300,8 @@ func _timers(delta: float) -> void:
 	# comme RECHARGER (R2, R2 : la barre apparaît, on réappuie au bon moment)
 	var shoot_tap: bool = input.shoot_held and not shoot_prev
 	shoot_prev = input.shoot_held
+	if shoot_lock and not input.shoot_held:
+		shoot_lock = false
 	# Rechargement manuel (chargeur pas plein, bras armé encore là)
 	if input.reload_pressed and reload_t <= 0.0 and ammo < data.mag and not lost.has("arm_r"):
 		ammo = 0
@@ -1307,6 +1311,8 @@ func _timers(delta: float) -> void:
 		game.sfx.play("clack", global_position)
 	elif (input.reload_pressed or shoot_tap) and reload_t > 0.0 and not reload_tried and jam_t <= 0.0:
 		reload_tried = true
+		if shoot_tap:
+			shoot_lock = true # ce R2 sert à recharger, pas à tirer
 		if reload_progress() >= RELOAD_WIN.x and reload_progress() <= RELOAD_WIN.y:
 			# rechargement parfait : instantané et chargeur renforcé
 			reload_t = 0.0
@@ -2287,7 +2293,7 @@ func _st_dashstrike(_delta: float) -> void:
 func _weapons() -> void:
 	if cls == "vanguard" or lost.has("arm_r"):
 		return
-	if not input.shoot_held or shot_cd > 0.0 or reload_t > 0.0 or not is_instance_valid(target):
+	if not input.shoot_held or shoot_lock or shot_cd > 0.0 or reload_t > 0.0 or not is_instance_valid(target):
 		return
 	if id == "therm" and overheat > 0.0:
 		return
@@ -2835,8 +2841,9 @@ func _process(delta: float) -> void:
 	walk_phase += delta * spd * PI / stride * (1.0 if local.z >= 0.0 else -1.0)
 	# Sustentation : les patins soufflent sous les pieds, poussière quand on file
 	var hovering := legs_lost() < 2 and not dead
-	if hovering and on_floor and game:
+	if not dead:
 		hover_t += delta
+	if hovering and on_floor and game:
 		if randf() < 0.35 + spd * 0.03:
 			for lg in [leg_l, leg_r]:
 				var fp: Vector3 = lg.global_position + Vector3.DOWN * 1.45
@@ -2844,15 +2851,17 @@ func _process(delta: float) -> void:
 		if spd > 6.0 and randf() < 0.5:
 			game.fx.burst(global_position + Vector3.UP * 0.05 - h.normalized() * 0.6, Color(0.5, 0.45, 0.4), 2, 2.5, 0.3, 0.35, false)
 	var gait := clampf(spd / 6.0, 0.0, 1.0) if on_floor else 0.0
-	# patinage : jambes fléchies, poussée lente et ample d'un pied puis de l'autre
-	var swing := sin(walk_phase * 0.5) * gait * 0.28
-	var body_y := sin(hover_t * 3.0) * 0.04 - 0.08 * gait
-	var leg_a_l := swing + 0.18 * gait
-	var leg_a_r := -swing + 0.18 * gait
-	var knee_l_a := 0.35 + 0.25 * gait + maxf(0.0, -swing) * 0.6
-	var knee_r_a := 0.35 + 0.25 * gait + maxf(0.0, swing) * 0.6
-	var arm_l_x := -0.2 + swing * 0.3
-	var arm_r_x := -1.45 - recoil * 0.9
+	# Sustentation pure : pas de foulée. Les jambes restent groupées, un peu
+	# fléchies, et traînent vers l'arrière avec la vitesse ; le châssis flotte.
+	var swing := 0.0
+	var drift := sin(hover_t * 1.7) * 0.03
+	var body_y := sin(hover_t * 2.2) * 0.07 - 0.05 * gait
+	var leg_a_l := 0.12 + 0.3 * gait + drift
+	var leg_a_r := 0.12 + 0.3 * gait - drift
+	var knee_l_a := 0.4 + 0.3 * gait
+	var knee_r_a := 0.4 + 0.3 * gait
+	var arm_l_x := -0.2 + sin(hover_t * 2.2 + 0.6) * 0.04
+	var arm_r_x := -1.45 - recoil * 0.06 # le canon ne se relève (presque) pas : il recule
 	var arm_r_z := 0.0
 	var arm_l_z := 0.0
 	var reload_twist := 0.0
@@ -3021,11 +3030,11 @@ func _process(delta: float) -> void:
 		roll = sin(Time.get_ticks_msec() * 0.03) * 0.2
 		lean_x = -0.3
 	# Démembrement : on boite, ou on rampe sur le torse
-	var model_y := 0.35 + 0.05 * sin(hover_t * 2.2) # en vol à quelques dizaines de cm
+	var model_y := 0.5 # en vol à un demi-mètre (le balancement est dans body_y)
 	match legs_lost():
 		1:
 			roll += 0.12 * (1.0 if lost.has("leg_r") else -1.0)
-			body_y -= 0.15 + absf(sin(walk_phase * 2.0)) * 0.12
+			body_y -= 0.15 + absf(sin(hover_t * 3.0)) * 0.06
 		2:
 			model_y = -1.15
 			lean_x = 0.35 + sin(walk_phase * 2.0) * 0.1
@@ -3064,6 +3073,11 @@ func _process(delta: float) -> void:
 	arm_r.rotation.x = lerpf(arm_r.rotation.x, arm_r_x - sway.x * 0.5, k)
 	arm_l.rotation.z = lerpf(arm_l.rotation.z, arm_l_z, k)
 	arm_r.rotation.z = lerpf(arm_r.rotation.z, arm_r_z, k)
+	# Recul dans l'axe : le bras-canon part en arrière d'un coup sec puis revient
+	if not arm_r.has_meta("rest"):
+		arm_r.set_meta("rest", arm_r.position)
+	var kick_back: float = recoil * recoil * clampf(data.recoil / 7.0, 0.5, 1.6) * 0.55
+	arm_r.position = arm_r.get_meta("rest") + Vector3(0, 0, -kick_back)
 
 	var arm_s := 1.45 if frenzy_t > 0.0 else 1.0
 	arm_l.scale = arm_l.scale.lerp(Vector3.ONE * arm_s, k)

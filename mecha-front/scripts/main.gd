@@ -11,7 +11,7 @@ const RESPAWN_TICKS := 180
 const P_COLORS := [Color(1.0, 0.6, 0.15), Color(0.3, 0.8, 1.0), Color(0.5, 1.0, 0.4), Color(1.0, 0.45, 0.85)]
 const DIFF_NAMES := ["FACILE", "NORMALE", "DIFFICILE"]
 const DIFF_LEVEL := [0.15, 0.55, 0.95]
-const GAME_VERSION := "1.9"
+const GAME_VERSION := "1.10"
 const MENU := ["solo", "versus", "online", "diff", "volume", "music", "sfx", "sens", "full", "controls", "quit", "options", "back", "p2", "p3", "p4"]
 ## Menu principal court ; les réglages sont dans un écran OPTIONS à part.
 const MAIN_IDS := ["solo", "range", "tuto", "versus", "online", "defis", "options", "controls", "quit"]
@@ -114,6 +114,7 @@ var fullscreen := true
 var k := 1.0
 var hits := [] # [Rect2, String action]
 var mouse_v := Vector2(-100, -100)
+var pad_used := false # la manette sert : le curseur de la souris est masqué
 var pad_ptr_t := 0.0 # pointeur à la manette (stick droit) visible quelques secondes
 var ui_size := Vector2(400, 225)
 
@@ -1563,7 +1564,7 @@ func _process(delta: float) -> void:
 			hp_show[i] = r if r > hp_show[i] else move_toward(hp_show[i], r, rd * 0.5)
 	# Souris capturée pendant le combat, libre dans les menus et la pause
 	var want_cap := mode in ["intro", "fight", "ko"] and not paused and quit_ask <= 0.0 and DisplayServer.window_is_focused()
-	var mm := Input.MOUSE_MODE_CAPTURED if want_cap else Input.MOUSE_MODE_VISIBLE
+	var mm := Input.MOUSE_MODE_CAPTURED if want_cap else (Input.MOUSE_MODE_HIDDEN if pad_used else Input.MOUSE_MODE_VISIBLE)
 	if Input.mouse_mode != mm and DisplayServer.get_name() != "headless":
 		Input.mouse_mode = mm
 	_update_cams(rd if paused else delta)
@@ -1642,10 +1643,17 @@ func _input(e: InputEvent) -> void:
 			return
 		_key(e.physical_keycode)
 	elif e is InputEventJoypadButton and e.pressed:
+		pad_used = true
 		_pad_button(e.device, e.button_index)
 	elif e is InputEventJoypadMotion:
+		if absf(e.axis_value) > 0.4:
+			pad_used = true
 		_pad_axis(e.device, e.axis, e.axis_value)
 	elif e is InputEventMouseMotion:
+		# la souris bouge vraiment (pas un tremblement) : son curseur revient
+		if pad_used and e.relative.length() > 3.0 and Input.mouse_mode != Input.MOUSE_MODE_CAPTURED:
+			pad_used = false
+			pad_ptr_t = 0.0
 		if Input.mouse_mode == Input.MOUSE_MODE_CAPTURED:
 			if net_on and net.local_input:
 				# en ligne : la souris pilote nos commandes locales (envoyées au réseau)
@@ -1658,6 +1666,7 @@ func _input(e: InputEvent) -> void:
 			mouse_v = e.position / k
 			_mouse_hover()
 	elif e is InputEventMouseButton and e.pressed and Input.mouse_mode != Input.MOUSE_MODE_CAPTURED:
+		pad_used = false
 		mouse_v = e.position / k
 		if e.button_index == MOUSE_BUTTON_LEFT:
 			_mouse_click()
