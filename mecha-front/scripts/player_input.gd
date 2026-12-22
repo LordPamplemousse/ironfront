@@ -223,7 +223,14 @@ static func pads_from_save(v) -> void:
 
 
 ## Nom d'un bouton de manette (Xbox / PlayStation).
-static func pad_label(c: int) -> String:
+static func pad_label(c: int, ps: Variant = null) -> String:
+	if ps is bool:
+		var pl: bool = ps
+		var named := {JOY_BUTTON_A: ["A", "CROIX"], JOY_BUTTON_B: ["B", "ROND"], JOY_BUTTON_X: ["X", "CARRE"], JOY_BUTTON_Y: ["Y", "TRIANGLE"],
+			JOY_BUTTON_LEFT_SHOULDER: ["LB", "L1"], JOY_BUTTON_RIGHT_SHOULDER: ["RB", "R1"], PAD_AXIS + JOY_AXIS_TRIGGER_LEFT: ["LT", "L2"],
+			PAD_AXIS + JOY_AXIS_TRIGGER_RIGHT: ["RT", "R2"], JOY_BUTTON_BACK: ["VIEW", "SHARE"], JOY_BUTTON_START: ["MENU", "OPTIONS"]}
+		if named.has(c):
+			return named[c][1 if pl else 0]
 	if c >= PAD_AXIS:
 		return "RT / R2" if c - PAD_AXIS == JOY_AXIS_TRIGGER_RIGHT else "LT / L2"
 	match c:

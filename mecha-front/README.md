@@ -171,6 +171,11 @@ godot --headless --fixed-fps 60 --script res://tests/determinism_test.gd
 
 Options après `--` : `seed=`, `fam0=`, `cls0=`, `fam1=`, `cls1=` (index dans `data/mechs.json`).
 
+## Version 1.13 : menus
+
+- **Menu principal façon « SYSTEME »** : liste numérotée à gauche, fiche de l'entrée choisie à droite (ce qu'elle fait), état du poste (version, manettes branchées, stickers, arènes), bandeau du bas avec les boutons de la manette.
+- **Écran COMMANDES refait** : un onglet par commande (J1 clavier + souris, J2 clavier droit, manettes 1 à 4), listes aérées, et **une manette dessinée** (symboles PlayStation ou lettres Xbox selon la manette branchée) où chaque bouton est relié à son action. Un clic sur un bouton de la manette ou sur une action, puis la nouvelle touche, pour la changer. Gauche / droite pour changer d'onglet.
+
 ## Version 1.12 : cartes pensées pour le gameplay
 
 Trois nouvelles arènes au-dessus du vide (une chute = mecha détruit), réglées sur les distances du jeu (saut + dash ≈ 14 m, course murale ≈ 1,6 s) :

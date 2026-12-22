@@ -11,7 +11,7 @@ const RESPAWN_TICKS := 180
 const P_COLORS := [Color(1.0, 0.6, 0.15), Color(0.3, 0.8, 1.0), Color(0.5, 1.0, 0.4), Color(1.0, 0.45, 0.85)]
 const DIFF_NAMES := ["FACILE", "NORMALE", "DIFFICILE"]
 const DIFF_LEVEL := [0.15, 0.55, 0.95]
-const GAME_VERSION := "1.12"
+const GAME_VERSION := "1.13"
 const MENU := ["solo", "versus", "online", "diff", "volume", "music", "sfx", "sens", "full", "controls", "quit", "options", "back", "p2", "p3", "p4"]
 ## Menu principal court ; les réglages sont dans un écran OPTIONS à part.
 const MAIN_IDS := ["solo", "range", "tuto", "versus", "online", "defis", "options", "controls", "quit"]
@@ -1729,6 +1729,20 @@ func _mouse_click() -> void:
 		lan_pick = a.substr(4)
 		_online_action("join_lan")
 		return
+	if a.begins_with("ctrltab:"):
+		ctrl_tab = int(a.substr(8))
+		bind_wait = []
+		sfx.play("menu")
+		return
+	if a.begins_with("padbtn:"):
+		# clic sur un bouton de la manette dessinée : on change la touche de son action
+		var code := int(a.substr(7))
+		for i in PlayerInput.PAD_ACTIONS:
+			if code in PlayerInput.PAD_BINDS[pad_tab].get(i, []):
+				bind_wait = [10 + pad_tab, i]
+				sfx.play("menu")
+				return
+		return
 	if a.begins_with("padtab:"):
 		pad_tab = int(a.substr(7))
 		bind_wait = []
@@ -2069,7 +2083,10 @@ func _action(a: String, p: int) -> void:
 				_set_mode("title")
 				sfx.play("menu")
 		"controls":
-			if a in ["ok", "back", "back_pad", "quit"]:
+			if bind_wait.is_empty() and a in ["left", "right"]:
+				ctrl_tab = (ctrl_tab + (1 if a == "right" else 5)) % 6
+				sfx.play("menu")
+			elif a in ["ok", "back", "back_pad", "quit"]:
 				bind_wait = []
 				_set_mode("title")
 				sfx.play("menu")
@@ -2345,15 +2362,29 @@ func _panel(r: Rect2, title := "") -> void:
 
 
 func _draw_title(size: Vector2) -> void:
-	ui.draw_rect(Rect2(0, 0, size.x, size.y), Color(0.01, 0.01, 0.015, 0.55))
+	ui.draw_rect(Rect2(0, 0, size.x, size.y), Color(0.01, 0.01, 0.015, 0.45))
+	# dégradé sombre à gauche, derrière la liste
+	for g in 12:
+		ui.draw_rect(Rect2(g * 20.0, 0, 20, size.y), Color(0, 0, 0, 0.5 * (1.0 - g / 12.0)))
 	_hazard_bands(size)
-	# logo : grésillement de temps en temps, comme un vieil écran d'atelier
 	var flick := sin(mode_t * 13.0) > 0.97 or fmod(mode_t, 4.3) < 0.06
 	if not flick:
-		_logo(size, 62.0, 46)
+		_logo(size, 58.0, 44)
+	_txt(Vector2(0, 72), "COMBAT DE MECHAS  -  PILOTES AUTORISES SEULEMENT", 7, Color(0.75, 0.5, 0.3), HORIZONTAL_ALIGNMENT_CENTER, size.x)
 	var names := {"solo": "SOLO", "tuto": "TUTORIEL", "range": "STAND DE TIR", "defis": "DEFIS", "versus": "ECRAN SCINDE", "online": "MULTIJOUEUR", "options": "OPTIONS", "controls": "COMMANDES", "quit": "QUITTER"}
-	_menu_list(size, MAIN_IDS, names, 100.0)
-	_txt(Vector2(size.x - 60, 17), "VERSION " + GAME_VERSION, 8, Color(0.7, 0.65, 0.75), HORIZONTAL_ALIGNMENT_RIGHT, 54)
+	_menu_list(size, MAIN_IDS, names, 98.0)
+	# fiche pilote sous la description : état du poste
+	var ir := Rect2(size.x - 200, 168, 172, 52)
+	_panel(ir, "")
+	var jl := Input.get_connected_joypads()
+	var won := 0
+	for c in CHALLENGES:
+		if int(prog.get(c[0], 0)) >= int(c[3]):
+			won += 1
+	var rows := [["VERSION", GAME_VERSION], ["MANETTES", str(jl.size())], ["STICKERS", "%d / %d" % [won, CHALLENGES.size()]], ["ARENES", str(Arena.NAMES.size())]]
+	for ri in rows.size():
+		_txt(Vector2(ir.position.x + 8, ir.position.y + 11 + ri * 10), rows[ri][0], 7, Color(0.55, 0.55, 0.6))
+		_txt(Vector2(ir.position.x + 8, ir.position.y + 11 + ri * 10), rows[ri][1], 7, Color(1, 0.75, 0.4), HORIZONTAL_ALIGNMENT_RIGHT, ir.size.x - 16)
 
 
 func _vis_menu() -> Array:
@@ -2364,47 +2395,90 @@ func _vis_menu() -> Array:
 
 ## Liste de gros boutons animée : le panneau s'ouvre comme un volet,
 ## les boutons glissent un par un, la sélection a des rayures qui défilent.
-func _menu_list(size: Vector2, ids: Array, names: Dictionary, y0: float) -> void:
-	var full := Rect2(size.x / 2 - 90, y0, 180, ids.size() * 21.0 + 6)
-	var open := _ease_out_ui(clampf(mode_t / 0.28, 0.0, 1.0))
-	var pr := Rect2(full.position.x, full.position.y + full.size.y * (1.0 - open) * 0.5, full.size.x, full.size.y * open)
-	_panel(pr)
+func _menu_list(size: Vector2, ids: Array, names: Dictionary, y0: float, title := "SYSTEME") -> void:
+	var rh := 15.0
+	var full := Rect2(28, y0, 190, ids.size() * rh + 8)
+	var open := _ease_out_ui(clampf(mode_t / 0.25, 0.0, 1.0))
+	var pr := Rect2(full.position.x, full.position.y, full.size.x * open, full.size.y)
+	_panel(pr, title if open >= 1.0 else "")
 	if open < 1.0:
-		# étincelles sur les bords du volet qui s'ouvre
-		for e in 2:
-			var yy := pr.position.y if e == 0 else pr.end.y
-			for kk in 4:
-				ui.draw_rect(Rect2(pr.position.x + randf() * pr.size.x, yy - 1, 2, 2), Color(1, 0.8, 0.4))
+		for kk in 4:
+			ui.draw_rect(Rect2(pr.end.x - 1, pr.position.y + randf() * pr.size.y, 2, 2), Color(1, 0.8, 0.4))
 		return
 	menu_i = clampi(menu_i, 0, ids.size() - 1)
 	for i in ids.size():
 		var id: String = ids[i]
-		var slide := _ease_out_ui(clampf((mode_t - 0.28 - i * 0.05) / 0.2, 0.0, 1.0))
+		var slide := _ease_out_ui(clampf((mode_t - 0.25 - i * 0.04) / 0.18, 0.0, 1.0))
 		if slide <= 0.0:
 			continue
-		var r := Rect2(pr.position.x + 4 - (1.0 - slide) * 40.0, pr.position.y + 4 + i * 21.0, pr.size.x - 8, 18)
-		_hit(r, "menu:%d" % i)
+		var r := Rect2(pr.position.x + 4, pr.position.y + 4 + i * rh, pr.size.x - 8, rh - 2)
+		var over := _hit(r, "menu:%d" % i)
+		if over and menu_i != i and pad_ptr_t <= 0.0:
+			menu_i = i
 		var sel_i := i == menu_i
-		ui.draw_rect(r, MENU_ORANGE if sel_i else Color(0.06, 0.06, 0.07, slide))
 		if sel_i:
-			# rayures de danger qui défilent dans la sélection
+			# barre orange qui se déploie, rayures de danger qui défilent
+			var w := r.size.x * _ease_out_ui(clampf(fmod(mode_t, 1000.0) * 6.0, 0.0, 1.0))
+			ui.draw_rect(Rect2(r.position, Vector2(w, r.size.y)), MENU_ORANGE)
 			var off := fmod(mode_t * 30.0, 12.0)
 			var x := r.position.x - 12.0 + off
 			while x < r.end.x:
 				var a := maxf(x, r.position.x)
 				var b := minf(x + 5.0, r.end.x)
 				if b > a:
-					ui.draw_rect(Rect2(a, r.position.y, b - a, 2), Color(0.1, 0.06, 0.02, 0.6))
-					ui.draw_rect(Rect2(a, r.end.y - 2, b - a, 2), Color(0.1, 0.06, 0.02, 0.6))
+					ui.draw_rect(Rect2(a, r.end.y - 1.5, b - a, 1.5), Color(0.1, 0.06, 0.02, 0.6))
 				x += 12.0
-			# petit curseur clignotant
 			if int(mode_t * 4) % 2 == 0:
-				ui.draw_colored_polygon(PackedVector2Array([Vector2(r.position.x - 8, r.position.y + 5), Vector2(r.position.x - 3, r.position.y + 9), Vector2(r.position.x - 8, r.position.y + 13)]), MENU_ORANGE)
-		_bevel(r, Color(1, 1, 1, 0.18), Color(0, 0, 0, 0.6), 1.0)
-		_txt(Vector2(r.position.x, r.position.y + 13.5), names[id], 13, Color(0.05, 0.04, 0.03) if sel_i else Color(0.92, 0.92, 0.92, slide), HORIZONTAL_ALIGNMENT_CENTER, r.size.x)
-	# ligne de balayage qui descend le panneau
+				ui.draw_colored_polygon(PackedVector2Array([Vector2(r.position.x - 9, r.position.y + 2), Vector2(r.position.x - 4, r.position.y + r.size.y * 0.5), Vector2(r.position.x - 9, r.end.y - 2)]), MENU_ORANGE)
+		elif i % 2 == 0:
+			ui.draw_rect(r, Color(1, 1, 1, 0.025))
+		var tc := Color(0.05, 0.04, 0.03) if sel_i else Color(0.9, 0.9, 0.9, slide)
+		_txt(Vector2(r.position.x + 3 - (1.0 - slide) * 30.0, r.position.y + 10), "%02d" % (i + 1), 7, Color(0.25, 0.12, 0.03) if sel_i else Color(0.5, 0.5, 0.55, slide))
+		_txt(Vector2(r.position.x + 18 - (1.0 - slide) * 30.0, r.position.y + 10.5), names[id], 11, tc)
+	# fiche à droite : ce que fait l'entrée choisie
+	var sel: String = ids[menu_i]
+	var desc: String = MAIN_DESC.get(sel, "")
+	if desc != "":
+		var ir := Rect2(size.x - 200, y0, 172, 58)
+		_panel(ir)
+		ui.draw_rect(Rect2(ir.position.x, ir.position.y, 3, ir.size.y), MENU_ORANGE)
+		_txt(Vector2(ir.position.x + 8, ir.position.y + 13), names[sel], 11, Color(1, 0.75, 0.4))
+		var lines := _wrap(desc, 36)
+		for li in lines.size():
+			_txt(Vector2(ir.position.x + 8, ir.position.y + 27 + li * 9), lines[li], 7, Color(0.85, 0.85, 0.88))
+	_nav_hint(size)
+	# ligne de balayage
 	var sy := pr.position.y + fmod(mode_t * 40.0, pr.size.y)
-	ui.draw_rect(Rect2(pr.position.x, sy, pr.size.x, 1), Color(1, 0.6, 0.2, 0.15))
+	ui.draw_rect(Rect2(pr.position.x, sy, pr.size.x, 1), Color(1, 0.6, 0.2, 0.12))
+
+
+## Coupe un texte en lignes d'au plus n caractères.
+func _wrap(t: String, n: int) -> Array:
+	var out := []
+	var cur := ""
+	for w in t.split(" "):
+		if cur.length() + w.length() + 1 > n and cur != "":
+			out.append(cur)
+			cur = w
+		else:
+			cur = w if cur == "" else cur + " " + w
+	if cur != "":
+		out.append(cur)
+	return out
+
+
+## Bandeau du bas : les commandes des menus, avec les boutons de la manette.
+func _nav_hint(size: Vector2) -> void:
+	var y := size.y - 14.0
+	ui.draw_rect(Rect2(0, y - 3, size.x, 17), Color(0, 0, 0, 0.55))
+	ui.draw_rect(Rect2(0, y - 3, size.x, 1), Color(1, 0.45, 0.08, 0.5))
+	var ps := _pad_is_ps(0)
+	var x := 28.0
+	for it in [[JOY_BUTTON_DPAD_UP, "CHOISIR"], [JOY_BUTTON_A, "VALIDER"], [JOY_BUTTON_B, "RETOUR"]]:
+		_pad_glyph(Vector2(x + 5, y + 5), it[0], ps, 5.0)
+		_txt(Vector2(x + 13, y + 8), it[1], 7, Color(0.8, 0.8, 0.84))
+		x += 70.0
+	_txt(Vector2(size.x - 220, y + 8), "SOURIS : CLIC   CLAVIER : FLECHES / ENTREE / ECHAP", 6, Color(0.55, 0.55, 0.6), HORIZONTAL_ALIGNMENT_RIGHT, 200)
 
 
 func _ease_out_ui(t: float) -> float:
@@ -2488,77 +2562,231 @@ func _draw_options(size: Vector2) -> void:
 
 func _draw_controls(size: Vector2) -> void:
 	_stripes(Rect2(0, 0, size.x, size.y), Color(0.13, 0.12, 0.14, 0.95))
-	_panel(Rect2(8, 32, size.x - 16, 172), "SYSTEME")
-	_button(Rect2(size.x - 214, 8, 100, 14), "PAR DEFAUT", "binds_reset")
-	var cw := (size.x - 20.0) / 3.0
-	for s in 2:
-		var x := 10.0 + s * cw
-		_txt(Vector2(x, 42), ["JOUEUR 1 (clavier + souris)", "JOUEUR 2 (clavier droit)"][s], 9, P_COLORS[s])
-		for i in PlayerInput.NAMES.size():
-			var r := Rect2(x, 45.0 + i * 8.2, cw - 8.0, 7.9)
-			var id := "bind:%d:%d" % [s, i]
-			var over := _hit(r, id)
-			var waiting: bool = bind_wait.size() == 2 and bind_wait[0] == s and bind_wait[1] == i
-			if waiting or over:
-				ui.draw_rect(r, MENU_ORANGE if over and not waiting else Color(1, 0.85, 0.3, 0.3))
-			var keys := []
-			for k in PlayerInput.SCHEMES[s][i]:
-				keys.append(PlayerInput.key_label(k))
-			var kt := " / ".join(keys)
-			if kt == "":
-				kt = "SOURIS" if (s == 0 and i >= 10 and i <= 13) else "-"
-			if waiting:
-				kt = "TOUCHE ?" if int(mode_t * 3) % 2 == 0 else ""
-			var tcol := Color(0.05, 0.04, 0.03) if over and not waiting else Color(0.92, 0.92, 0.92)
-			_txt(Vector2(r.position.x + 2, r.position.y + 6.5), PlayerInput.NAMES[i], 6, tcol)
-			# touche dans une petite pastille claire, façon icône de bouton
-			var kw := minf(6.0 + kt.length() * 3.4, cw - 72.0)
-			var kr := Rect2(r.position.x + 62, r.position.y + 0.6, kw, 6.8)
-			ui.draw_rect(kr, Color(0.85, 0.85, 0.82) if not waiting else Color(1, 0.85, 0.3))
-			_txt(Vector2(kr.position.x + 1, r.position.y + 6.3), kt, 6, Color(0.05, 0.05, 0.06), HORIZONTAL_ALIGNMENT_CENTER, kw - 2)
-	_txt(Vector2(0, 213), "Clic sur une action, puis la touche ou le bouton de manette", 6, Color(0.6, 0.6, 0.65), HORIZONTAL_ALIGNMENT_CENTER, size.x)
-	# --- manettes : un onglet par manette branchée, boutons modifiables
-	var x := 10.0 + 2 * cw
+	_txt(Vector2(28, 22), "COMMANDES", 18, Color(0.95, 0.95, 0.95))
+	ui.draw_rect(Rect2(28, 25, 96, 2), MENU_ORANGE)
+	_button(Rect2(size.x - 218, 8, 100, 14), "PAR DEFAUT", "binds_reset")
+	_button(Rect2(size.x - 112, 8, 100, 14), "RETOUR", "act:back")
+	# onglets : clavier J1, clavier J2, manettes 1 à 4
 	var jl := Input.get_connected_joypads()
-	pad_tab = clampi(pad_tab, 0, 3)
-	var tw := (cw - 8.0) / 4.0
-	for k in 4:
-		var on := k < jl.size()
-		var tr := Rect2(x + k * tw, 36, tw - 2.0, 9)
-		var tid := "padtab:%d" % k
-		var tover := _hit(tr, tid)
-		ui.draw_rect(tr, MENU_ORANGE if k == pad_tab else (Color(0.3, 0.3, 0.32) if tover else Color(0.16, 0.16, 0.18)))
-		_txt(Vector2(tr.position.x, tr.position.y + 7), "MANETTE %d" % (k + 1) if tw > 60.0 else "M%d" % (k + 1), 6,
-			Color(0.05, 0.04, 0.03) if k == pad_tab else (Color(0.9, 0.9, 0.92) if on else Color(0.45, 0.45, 0.5)), HORIZONTAL_ALIGNMENT_CENTER, tw - 2.0)
-	var pname := Input.get_joy_name(jl[pad_tab]).to_upper().substr(0, 26) if pad_tab < jl.size() else "NON BRANCHEE"
-	_txt(Vector2(x, 52), pname, 6, Color(0.7, 1, 0.5) if pad_tab < jl.size() else Color(0.6, 0.45, 0.4))
-	_txt(Vector2(x, 60), "STICK G deplacement   STICK D visee", 6, Color(0.6, 0.6, 0.65))
-	var binds: Dictionary = PlayerInput.PAD_BINDS[pad_tab]
-	var row := 0
-	for i in PlayerInput.PAD_ACTIONS:
-		var r := Rect2(x, 63.0 + row * 8.2, cw - 8.0, 7.9)
-		row += 1
-		var id := "bind:%d:%d" % [10 + pad_tab, i]
-		var over := _hit(r, id)
-		var waiting: bool = bind_wait.size() == 2 and bind_wait[0] == 10 + pad_tab and bind_wait[1] == i
-		if waiting or over:
-			ui.draw_rect(r, MENU_ORANGE if over and not waiting else Color(1, 0.85, 0.3, 0.3))
+	ctrl_tab = clampi(ctrl_tab, 0, 5)
+	var tabs := ["J1 CLAVIER + SOURIS", "J2 CLAVIER DROIT", "MANETTE 1", "MANETTE 2", "MANETTE 3", "MANETTE 4"]
+	var tx := 28.0
+	for t in tabs.size():
+		var on: bool = t < 2 or t - 2 < jl.size()
+		var tw := 92.0 if t < 2 else 58.0
+		var tr := Rect2(tx, 34, tw - 3.0, 12)
+		var over := _hit(tr, "ctrltab:%d" % t)
+		ui.draw_rect(tr, MENU_ORANGE if t == ctrl_tab else (Color(0.3, 0.3, 0.32) if over else Color(0.1, 0.1, 0.12)))
+		_bevel(tr, Color(1, 1, 1, 0.18), Color(0, 0, 0, 0.6), 1.0)
+		_txt(Vector2(tr.position.x, tr.position.y + 9), tabs[t], 7, Color(0.05, 0.04, 0.03) if t == ctrl_tab else (Color(0.9, 0.9, 0.92) if on else Color(0.45, 0.45, 0.5)), HORIZONTAL_ALIGNMENT_CENTER, tr.size.x)
+		tx += tw
+	var body := Rect2(28, 56, size.x - 56, size.y - 82)
+	_panel(body)
+	if ctrl_tab < 2:
+		_controls_keys(body, ctrl_tab)
+	else:
+		pad_tab = ctrl_tab - 2
+		_controls_pad(body, pad_tab)
+	_txt(Vector2(0, size.y - 18), "Clic sur une action (ou un bouton de la manette), puis la nouvelle touche.   < > : onglet", 7, Color(0.6, 0.6, 0.65), HORIZONTAL_ALIGNMENT_CENTER, size.x)
+
+
+## Une ligne d'action : nom à gauche, touche dans une pastille à droite.
+func _bind_row(r: Rect2, slot: int, i: int, label: String, glyph := -1) -> void:
+	var id := "bind:%d:%d" % [slot, i]
+	var over := _hit(r, id)
+	var waiting: bool = bind_wait.size() == 2 and bind_wait[0] == slot and bind_wait[1] == i
+	var hl: bool = pad_hl >= 0 and glyph == pad_hl
+	if over and glyph >= 0:
+		pad_hl_next = glyph
+	if waiting or over or hl:
+		ui.draw_rect(r, MENU_ORANGE if over and not waiting else Color(1, 0.85, 0.3, 0.3))
+	elif i % 2 == 0:
+		ui.draw_rect(r, Color(1, 1, 1, 0.03))
+	var tcol := Color(0.05, 0.04, 0.03) if over and not waiting else Color(0.92, 0.92, 0.92)
+	_txt(Vector2(r.position.x + 4, r.position.y + r.size.y - 3), PlayerInput.NAMES[i], 8, tcol)
+	var kt := label
+	if waiting:
+		kt = "APPUIE..." if int(mode_t * 3) % 2 == 0 else ""
+	var gx := r.position.x + r.size.x * 0.55
+	if glyph >= 0 and not waiting:
+		var is_dpad := glyph >= JOY_BUTTON_DPAD_UP and glyph <= JOY_BUTTON_DPAD_RIGHT
+		_pad_glyph(Vector2(gx + (6.0 if is_dpad else 14.0), r.position.y + r.size.y * 0.5), glyph, _pad_is_ps(pad_tab), 4.8)
+		if not is_dpad:
+			return
+		gx += 14.0
+	var kw := minf(8.0 + kt.length() * 4.2, r.end.x - gx - 4)
+	var kr := Rect2(gx, r.position.y + 1.5, kw, r.size.y - 3)
+	ui.draw_rect(kr, Color(0.85, 0.85, 0.82) if not waiting else Color(1, 0.85, 0.3))
+	_txt(Vector2(kr.position.x, kr.end.y - 2.2), kt, 7, Color(0.05, 0.05, 0.06), HORIZONTAL_ALIGNMENT_CENTER, kw)
+
+
+func _controls_keys(body: Rect2, sc: int) -> void:
+	var n := PlayerInput.NAMES.size()
+	var half := int(ceil(n / 2.0))
+	var cw := (body.size.x - 24.0) / 2.0
+	for i in n:
+		var col := i / half
+		var row := i % half
+		var r := Rect2(body.position.x + 8 + col * (cw + 8.0), body.position.y + 8 + row * 15.0, cw, 13)
 		var keys := []
-		for c in binds.get(i, []):
-			keys.append(PlayerInput.pad_label(c))
+		for kk in PlayerInput.SCHEMES[sc][i]:
+			keys.append(PlayerInput.key_label(kk))
 		var kt := " / ".join(keys)
 		if kt == "":
-			kt = "-"
-		if waiting:
-			kt = "BOUTON ?" if int(mode_t * 3) % 2 == 0 else ""
-		var tcol := Color(0.05, 0.04, 0.03) if over and not waiting else Color(0.92, 0.92, 0.92)
-		_txt(Vector2(r.position.x + 2, r.position.y + 6.5), PlayerInput.NAMES[i], 6, tcol)
-		var kw := minf(6.0 + kt.length() * 3.4, cw - 72.0)
-		var kr := Rect2(r.position.x + 62, r.position.y + 0.6, kw, 6.8)
-		ui.draw_rect(kr, Color(0.85, 0.85, 0.82) if not waiting else Color(1, 0.85, 0.3))
-		_txt(Vector2(kr.position.x + 1, r.position.y + 6.3), kt, 6, Color(0.05, 0.05, 0.06), HORIZONTAL_ALIGNMENT_CENTER, kw - 2)
-	_txt(Vector2(x, 63.0 + row * 8.2 + 6), "START pause   (MANETTE n = joueur n)", 6, Color(0.6, 0.6, 0.65))
-	_button(Rect2(size.x - 110, 8, 100, 14), "RETOUR", "act:back")
+			kt = "SOURIS" if (sc == 0 and i >= 10 and i <= 13) else "-"
+		_bind_row(r, sc, i, kt)
+
+
+## Écran d'une manette : liste des actions à gauche, manette dessinée à droite,
+## chaque bouton relié à ce qu'il fait.
+func _controls_pad(body: Rect2, pt: int) -> void:
+	var jl := Input.get_connected_joypads()
+	var ps := _pad_is_ps(pt)
+	var pname := Input.get_joy_name(jl[pt]).to_upper().substr(0, 30) if pt < jl.size() else "NON BRANCHEE"
+	_txt(Vector2(body.position.x + 8, body.position.y + 11), pname, 7, Color(0.7, 1, 0.5) if pt < jl.size() else Color(0.6, 0.45, 0.4))
+	pad_hl = pad_hl_next
+	pad_hl_next = -1
+	var binds: Dictionary = PlayerInput.PAD_BINDS[pt]
+	var row := 0
+	for i in PlayerInput.PAD_ACTIONS:
+		var r := Rect2(body.position.x + 6, body.position.y + 16 + row * 13.0, 168, 12)
+		row += 1
+		var codes: Array = binds.get(i, [])
+		var kt := PlayerInput.pad_label(codes[0], ps) if codes.size() > 0 else "-"
+		_bind_row(r, 10 + pt, i, kt, codes[0] if codes.size() > 0 else -1)
+	# la manette
+	var c := Vector2(body.position.x + 268, body.position.y + 90)
+	_draw_pad(c, ps, binds)
+	_txt(Vector2(c.x - 100, body.end.y - 6), "STICK G : DEPLACEMENT     STICK D : VISEE", 7, Color(0.6, 0.6, 0.65), HORIZONTAL_ALIGNMENT_CENTER, 200)
+
+
+## PlayStation (symboles) ou Xbox (lettres) d'après le nom de la manette.
+func _pad_is_ps(pt: int) -> bool:
+	var jl := Input.get_connected_joypads()
+	if pt >= jl.size():
+		return false
+	var n := Input.get_joy_name(jl[pt]).to_lower()
+	for w in ["ps", "dualshock", "dualsense", "sony", "wireless controller"]:
+		if n.contains(w):
+			return true
+	return false
+
+
+## Petite icône d'un bouton de manette.
+func _pad_glyph(at: Vector2, code: int, ps: bool, r: float) -> void:
+	var face := {JOY_BUTTON_A: [Color(0.35, 0.6, 1.0) if ps else Color(0.35, 0.85, 0.3), "A"],
+		JOY_BUTTON_B: [Color(1.0, 0.35, 0.35), "B"], JOY_BUTTON_X: [Color(1.0, 0.5, 0.8) if ps else Color(0.35, 0.55, 1.0), "X"],
+		JOY_BUTTON_Y: [Color(0.35, 0.9, 0.6) if ps else Color(1.0, 0.85, 0.25), "Y"]}
+	if code in face:
+		var col: Color = face[code][0]
+		ui.draw_circle(at, r, Color(0.08, 0.08, 0.1))
+		ui.draw_arc(at, r, 0, TAU, 14, col, 1.0)
+		if ps:
+			var q := r * 0.5
+			match code:
+				JOY_BUTTON_A:
+					ui.draw_line(at - Vector2(q, q), at + Vector2(q, q), col, 1.2)
+					ui.draw_line(at + Vector2(-q, q), at + Vector2(q, -q), col, 1.2)
+				JOY_BUTTON_B:
+					ui.draw_arc(at, q, 0, TAU, 12, col, 1.2)
+				JOY_BUTTON_X:
+					ui.draw_rect(Rect2(at - Vector2(q, q), Vector2(q, q) * 2.0), col, false, 1.2)
+				JOY_BUTTON_Y:
+					ui.draw_polyline(PackedVector2Array([at + Vector2(0, -q), at + Vector2(q, q * 0.8), at + Vector2(-q, q * 0.8), at + Vector2(0, -q)]), col, 1.2)
+		else:
+			_txt(Vector2(at.x - r, at.y + r * 0.6), face[code][1], int(r * 1.6), col, HORIZONTAL_ALIGNMENT_CENTER, r * 2.0)
+		return
+	if code >= JOY_BUTTON_DPAD_UP and code <= JOY_BUTTON_DPAD_RIGHT:
+		var d := {JOY_BUTTON_DPAD_UP: Vector2.UP, JOY_BUTTON_DPAD_DOWN: Vector2.DOWN, JOY_BUTTON_DPAD_LEFT: Vector2.LEFT, JOY_BUTTON_DPAD_RIGHT: Vector2.RIGHT}
+		var w := r * 0.55
+		ui.draw_rect(Rect2(at - Vector2(w, r), Vector2(w * 2, r * 2)), Color(0.25, 0.25, 0.28))
+		ui.draw_rect(Rect2(at - Vector2(r, w), Vector2(r * 2, w * 2)), Color(0.25, 0.25, 0.28))
+		var dv: Vector2 = d[code]
+		ui.draw_rect(Rect2(at + dv * r * 0.55 - Vector2(w, w), Vector2(w, w) * 2.0), Color(1, 0.75, 0.3))
+		return
+	var lab := PlayerInput.pad_label(code, ps)
+	var bw := maxf(r * 2.4, 4.0 + lab.length() * r * 0.9)
+	var br := Rect2(at - Vector2(bw * 0.5, r * 0.8), Vector2(bw, r * 1.6))
+	ui.draw_rect(br, Color(0.08, 0.08, 0.1))
+	ui.draw_rect(br, Color(0.75, 0.75, 0.8), false, 1.0)
+	_txt(Vector2(br.position.x, br.end.y - r * 0.35), lab, int(maxf(6.0, r * 1.3)), Color(0.9, 0.9, 0.92), HORIZONTAL_ALIGNMENT_CENTER, bw)
+
+
+## Manette dessinée, chaque bouton relié par un trait à son action.
+func _draw_pad(c: Vector2, ps: bool, binds: Dictionary) -> void:
+	var shell := Color(0.2, 0.2, 0.23)
+	var edge := Color(0.5, 0.5, 0.55)
+	# gâchettes et boutons de tranche
+	for sd in [-1, 1]:
+		ui.draw_rect(Rect2(c + Vector2(sd * 46 - 15, -50), Vector2(30, 9)), Color(0.28, 0.28, 0.3))
+		ui.draw_rect(Rect2(c + Vector2(sd * 46 - 16, -40), Vector2(32, 6)), Color(0.32, 0.32, 0.35))
+	# corps et poignées
+	for sd in [-1, 1]:
+		ui.draw_circle(c + Vector2(sd * 46, 20), 22, edge)
+		ui.draw_circle(c + Vector2(sd * 46, 20), 21, shell)
+	ui.draw_rect(Rect2(c + Vector2(-64, -35), Vector2(128, 52)), edge)
+	ui.draw_rect(Rect2(c + Vector2(-63, -34), Vector2(126, 50)), shell)
+	for sd in [-1, 1]:
+		ui.draw_circle(c + Vector2(sd * 46, 20), 21, shell)
+	ui.draw_rect(Rect2(c + Vector2(-14, -28), Vector2(28, 20)), Color(0.13, 0.13, 0.15))
+	# positions des boutons
+	var pos := {
+		JOY_BUTTON_Y: c + Vector2(42, -22), JOY_BUTTON_A: c + Vector2(42, -2), JOY_BUTTON_X: c + Vector2(32, -12), JOY_BUTTON_B: c + Vector2(52, -12),
+		JOY_BUTTON_DPAD_UP: c + Vector2(-42, -21), JOY_BUTTON_DPAD_DOWN: c + Vector2(-42, -3), JOY_BUTTON_DPAD_LEFT: c + Vector2(-51, -12), JOY_BUTTON_DPAD_RIGHT: c + Vector2(-33, -12),
+		JOY_BUTTON_LEFT_STICK: c + Vector2(-20, 10), JOY_BUTTON_RIGHT_STICK: c + Vector2(20, 10),
+		JOY_BUTTON_LEFT_SHOULDER: c + Vector2(-46, -37), JOY_BUTTON_RIGHT_SHOULDER: c + Vector2(46, -37),
+		PlayerInput.PAD_AXIS + JOY_AXIS_TRIGGER_LEFT: c + Vector2(-46, -46), PlayerInput.PAD_AXIS + JOY_AXIS_TRIGGER_RIGHT: c + Vector2(46, -46),
+		JOY_BUTTON_BACK: c + Vector2(-10, -24), JOY_BUTTON_START: c + Vector2(10, -24)}
+	# sticks
+	for sk in [JOY_BUTTON_LEFT_STICK, JOY_BUTTON_RIGHT_STICK]:
+		ui.draw_circle(pos[sk], 8, Color(0.08, 0.08, 0.1))
+		ui.draw_circle(pos[sk], 6, Color(0.3, 0.3, 0.33))
+	# actions par bouton
+	var acts := {}
+	for i in binds:
+		for code in binds[i]:
+			if not acts.has(code):
+				acts[code] = []
+			acts[code].append(PlayerInput.NAMES[i])
+	acts[JOY_BUTTON_START] = ["PAUSE"]
+	# étiquettes : colonne gauche et colonne droite, triées de haut en bas
+	var left := []
+	var right := []
+	for code in pos:
+		if not acts.has(code):
+			continue
+		(left if pos[code].x < c.x else right).append(code)
+	left.sort_custom(func(a, b): return pos[a].y < pos[b].y)
+	right.sort_custom(func(a, b): return pos[a].y < pos[b].y)
+	for side in 2:
+		var lst: Array = left if side == 0 else right
+		for k2 in lst.size():
+			var code: int = lst[k2]
+			var bp: Vector2 = pos[code]
+			var ly := c.y - 56.0 + k2 * (112.0 / maxf(1.0, lst.size() - 1.0)) if lst.size() > 1 else bp.y
+			var lx := c.x - 80.0 if side == 0 else c.x + 80.0
+			var hl: bool = pad_hl == code
+			var lc := Color(1, 0.75, 0.3) if hl else Color(0.6, 0.6, 0.65, 0.8)
+			ui.draw_line(bp, Vector2(lx + (6.0 if side == 0 else -6.0), ly), lc, 1.0)
+			var lab := " + ".join(acts[code])
+			var tw := 8.0 + lab.length() * 4.7
+			var tr := Rect2(lx - tw if side == 0 else lx, ly - 5.0, tw, 10)
+			var over := _hit(tr.grow(1), "padbtn:%d" % code)
+			if over:
+				pad_hl_next = code
+			ui.draw_rect(tr, MENU_ORANGE if over or hl else Color(0.04, 0.04, 0.05, 0.9))
+			ui.draw_rect(tr, lc, false, 1.0)
+			_txt(Vector2(tr.position.x, tr.end.y - 2.5), lab, 7, Color(0.05, 0.04, 0.03) if over or hl else Color(0.92, 0.92, 0.92), HORIZONTAL_ALIGNMENT_CENTER, tw)
+	# les boutons par-dessus
+	for code in pos:
+		if code == JOY_BUTTON_LEFT_STICK or code == JOY_BUTTON_RIGHT_STICK:
+			_txt(Vector2(pos[code].x - 6, pos[code].y + 2.5), "L3" if code == JOY_BUTTON_LEFT_STICK else "R3", 6, Color(0.8, 0.8, 0.85), HORIZONTAL_ALIGNMENT_CENTER, 12)
+		else:
+			_pad_glyph(pos[code], code, ps, 4.5)
+		if _hit(Rect2(pos[code] - Vector2(6, 6), Vector2(12, 12)), "padbtn:%d" % code) and acts.has(code):
+			pad_hl_next = code
+		if pad_hl == code:
+			ui.draw_arc(pos[code], 8, 0, TAU, 16, Color(1, 0.75, 0.3), 1.5)
 
 
 ## Écran de choix façon hangar : liste des mechas en boutons encadrés,
@@ -3255,6 +3483,9 @@ var hangar_size := Vector2.ZERO
 var hangar_spin := 0.0
 var hangar_discs := []
 var bind_wait := [] # [joueur, action] en attente d'une touche (joueur 10+n : manette n)
+var ctrl_tab := 0 # écran COMMANDES : onglet (0 J1, 1 J2, 2.. manettes)
+var pad_hl_next := -1
+var pad_hl := -1 # bouton de manette survolé dans l'écran COMMANDES
 var pad_tab := 0 # écran COMMANDES : manette affichée
 
 
