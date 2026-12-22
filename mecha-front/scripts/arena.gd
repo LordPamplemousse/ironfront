@@ -61,6 +61,13 @@ func _ready() -> void:
 	_m.neon_c = PS1.material(Color(0.2, 0.9, 1.0), "metal", 2.0)
 	_m.window = PS1.material(Color(1.0, 0.8, 0.45), "metal", 1.2)
 	_m.dark = PS1.material(Color(0.12, 0.12, 0.14), "concrete", 0.0, 2.0)
+	# Décor : texture calée sur le monde (même densité sur tous les blocs) et
+	# déformation affine réduite, pour garder le grain PS1 sans étirements.
+	var dens := {"floor": 0.5, "wall": 0.22, "metal": 0.25, "rust": 0.25, "rebar": 0.5, "rubble": 0.3, "hazard": 0.5, "crate": 0.3, "steel": 0.3, "dark": 0.22}
+	for k in dens:
+		var mm: ShaderMaterial = _m[k]
+		mm.set_shader_parameter("world_uv", dens[k])
+		mm.set_shader_parameter("affine", 0.3)
 
 	match layout:
 		1:
@@ -213,7 +220,7 @@ func _bridge() -> void:
 		for z in [-26, 26]:
 			_block(Vector3(s * 8.5, 9.0, z), Vector3(2.0, 22.0, 2.0), _m.wall)
 			_deco(Vector3(s * 8.5, -20.0, z), Vector3(2.4, 20.0, 2.4), _m.wall)
-			_deco(Vector3(s * 8.5, 19.6, z), Vector3(2.6, 0.6, 2.6), _m.lamp)
+			_cap(Vector3(s * 8.5, 19.6, z), 2.6)
 			for k in 4:
 				var a := Vector3(s * 8.5, 19.0, z)
 				var b := Vector3(s * 7.0, 0.5, z + (k - 1.5) * 7.0)
@@ -233,7 +240,7 @@ func _bridge() -> void:
 		var r := 46.0 + (i % 3) * 14.0
 		var h := 30.0 + (i % 4) * 12.0
 		_deco(Vector3(cos(a) * r, -60.0 + h * 0.5, sin(a) * r), Vector3(7, h, 7), _m.wall)
-		_deco(Vector3(cos(a) * r, -60.0 + h + 0.3, sin(a) * r), Vector3(7.4, 0.6, 7.4), _m.lamp)
+		_cap(Vector3(cos(a) * r, -60.0 + h + 0.3, sin(a) * r), 7.4)
 	_deco(Vector3(0, -70, 0), Vector3(220, 1, 220), _m.molten)
 	_dust()
 
@@ -256,8 +263,23 @@ func _plat(pos: Vector3, size: Vector3, mat: Material) -> void:
 	for f in [-1, 1]:
 		_deco(Vector3(pos.x, top, pos.z + f * (size.z / 2.0 - 0.25)), Vector3(size.x, 0.04, 0.5), _m.hazard)
 		_deco(Vector3(pos.x + f * (size.x / 2.0 - 0.25), top, pos.z), Vector3(0.5, 0.04, size.z), _m.hazard)
-	# dessous : poutres et béton qui pend, on le voit en tombant
-	_deco(pos - Vector3(0, size.y / 2.0 + 1.5, 0), Vector3(size.x * 0.7, 3.0, size.z * 0.7), _m.dark)
+	# Structure porteuse : longrines de rive, caissons, et un pilier effilé
+	# qui plonge dans le vide (les plateformes ne flottent plus).
+	var bot := pos.y - size.y / 2.0
+	for f in [-1, 1]:
+		_deco(Vector3(pos.x, bot - 0.45, pos.z + f * (size.z / 2.0 - 0.35)), Vector3(size.x, 0.9, 0.7), _m.steel)
+		_deco(Vector3(pos.x + f * (size.x / 2.0 - 0.35), bot - 0.45, pos.z), Vector3(0.7, 0.9, size.z - 1.4), _m.steel)
+		# feux de rive sous la dalle
+		_deco(Vector3(pos.x, bot - 0.95, pos.z + f * (size.z / 2.0 - 0.35)), Vector3(size.x * 0.6, 0.12, 0.2), _m.lamp)
+	_deco(Vector3(pos.x, bot - 0.45, pos.z), Vector3(size.x - 1.4, 0.7, 0.6), _m.steel)
+	_deco(Vector3(pos.x, bot - 0.45, pos.z), Vector3(0.6, 0.7, size.z - 1.4), _m.steel)
+	var cw := minf(size.x, size.z) * 0.45
+	var y := bot - 1.0
+	for k in 4:
+		var hk := 7.0 + k * 3.0
+		_deco(Vector3(pos.x, y - hk * 0.5, pos.z), Vector3(cw, hk, cw), _m.dark)
+		y -= hk
+		cw *= 0.72
 
 
 ## Bloc tourné autour de l'axe vertical (poutres en biais, murs de course).
@@ -277,6 +299,8 @@ func _beam(a: Vector3, b: Vector3, w: float) -> void:
 	_collider(mid, Vector3(w, 0.8, d.length()), Vector3(rx, ry, 0))
 	# liseré de danger au milieu
 	PS1.part(self, "box", Vector3(0.3, 0.05, d.length()), mid + Vector3(0, 0.42, 0), _m.hazard, Vector3(rx, ry, 0))
+	# poutre en caisson : semelle plus large dessous
+	PS1.part(self, "box", Vector3(w + 0.5, 0.35, d.length() - 0.4), mid - Vector3(0, 0.6, 0), _m.dark, Vector3(rx, ry, 0))
 
 
 ## Mur de course tourné, suspendu au-dessus du vide.
@@ -297,7 +321,7 @@ func _abyss(n: int, r0: float) -> void:
 		var r := r0 + (i % 3) * 12.0
 		var h := 70.0 + (i % 4) * 10.0
 		_deco(Vector3(cos(a) * r, -h * 0.5 - 4.0, sin(a) * r), Vector3(6, h, 6), _m.wall)
-		_deco(Vector3(cos(a) * r, -12.0 - (i % 5) * 9.0, sin(a) * r), Vector3(6.4, 0.6, 6.4), _m.lamp)
+		_cap(Vector3(cos(a) * r, -12.0 - (i % 5) * 9.0, sin(a) * r), 6.4)
 	_skyline()
 	_dust()
 
@@ -649,9 +673,18 @@ func _walls() -> void:
 		_collider(Vector3(s * (half + 0.5), 40, 0), Vector3(1, 80, SIZE + 2))
 		_deco(Vector3(0, 0.4, s * (half - 0.3)), Vector3(SIZE, 0.8, 0.4), _m.hazard)
 		_deco(Vector3(s * (half - 0.3), 0.4, 0), Vector3(0.4, 0.8, SIZE), _m.hazard)
+		# pilastres de béton, corniche et lampes de chantier : un vrai mur porteur
 		for i in range(-4, 5):
-			_deco(Vector3(i * 10.0, 7.0, s * (half - 0.1)), Vector3(1.2, 0.5, 0.3), _m.lamp)
-			_deco(Vector3(s * (half - 0.1), 7.0, i * 10.0), Vector3(0.3, 0.5, 1.2), _m.lamp)
+			_deco(Vector3(i * 10.0, h / 2.0 + 0.6, s * (half - 0.1)), Vector3(1.6, h + 1.2, 0.5), _m.wall)
+			_deco(Vector3(s * (half - 0.1), h / 2.0 + 0.6, i * 10.0), Vector3(0.5, h + 1.2, 1.6), _m.wall)
+			_deco(Vector3(i * 10.0, 7.0, s * (half - 0.4)), Vector3(0.9, 0.35, 0.25), _m.lamp)
+			_deco(Vector3(s * (half - 0.4), 7.0, i * 10.0), Vector3(0.25, 0.35, 0.9), _m.lamp)
+			if i < 4:
+				# fente d'aération entre deux pilastres
+				_deco(Vector3(i * 10.0 + 5.0, 4.6, s * (half - 0.02)), Vector3(5.0, 0.5, 0.12), _m.dark)
+				_deco(Vector3(s * (half - 0.02), 4.6, i * 10.0 + 5.0), Vector3(0.12, 0.5, 5.0), _m.dark)
+		_deco(Vector3(0, h + 0.6, s * (half + 0.1)), Vector3(SIZE + 3, 1.2, 2.2), _m.wall)
+		_deco(Vector3(s * (half + 0.1), h + 0.6, 0), Vector3(2.2, 1.2, SIZE + 3), _m.wall)
 
 
 ## Le Creuset : plateforme centrale surélevée, rampes au nord et au sud,
@@ -717,7 +750,7 @@ func _towers() -> void:
 			_block(p + Vector3(0, 6.5, 0), Vector3(3.5, 13, 3.5), _m.wall)
 			_block(p + Vector3(0, 13.3, 0), Vector3(7, 0.6, 7), _m.metal)
 			_deco(p + Vector3(0, 13.65, 0), Vector3(7.2, 0.15, 0.3), _m.hazard)
-			_deco(p + Vector3(0, 12.6, 0), Vector3(3.7, 0.4, 3.7), _m.lamp)
+			_cap(p + Vector3(0, 12.6, 0), 3.7)
 			# tremplin au pied de la tour, côté centre de l'arène
 			var side := Vector3(-signf(x) * 4.2, 0.05, 0)
 			_pad(p + side, 1.5, Vector3(signf(x) * 2.6, 35.0, 0))
@@ -915,3 +948,14 @@ func _deco(pos: Vector3, size: Vector3, mat: Material) -> void:
 func _ramp(pos: Vector3, size: Vector3, rx: float, ry: float, mat: Material) -> void:
 	PS1.part(self, "box", size, pos, mat, Vector3(rx, ry, 0))
 	_collider(pos, size, Vector3(rx, ry, 0))
+
+
+
+## Sommet de pilier : dalle de béton sombre, corniche et quatre feux de
+## balisage aux coins (au lieu d'une dalle entièrement lumineuse).
+func _cap(p: Vector3, w: float) -> void:
+	_deco(p, Vector3(w, 0.5, w), _m.dark)
+	_deco(p + Vector3(0, -0.4, 0), Vector3(w + 0.3, 0.3, w + 0.3), _m.wall)
+	var o := w * 0.5 - 0.25
+	for c in [Vector3(o, 0.4, o), Vector3(-o, 0.4, o), Vector3(o, 0.4, -o), Vector3(-o, 0.4, -o)]:
+		_deco(p + c, Vector3(0.35, 0.3, 0.35), _m.lamp)

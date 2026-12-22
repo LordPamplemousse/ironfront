@@ -354,7 +354,7 @@ func speed_mult() -> float:
 	if frenzy_t > 0.0:
 		m *= 1.2
 	if fortress_t > 0.0:
-		m *= 0.6
+		m *= 0.8
 	if overheat > 0.0:
 		m *= 0.75
 	if blocking:
@@ -843,7 +843,7 @@ func take_hit(dmg: float, knock: Vector3, stun: float, from: Mech, at := Vector3
 			game.sfx.play("land", global_position)
 			at = muzzle()
 	if berserk_t > 0.0:
-		dmg *= 1.2
+		dmg *= 1.1
 	# Bouclier déployé (Breacher) : encaisse presque tout de face
 	if wall_t > 0.0 and from:
 		var tf := from.global_position - global_position
@@ -2744,7 +2744,7 @@ func _special() -> void:
 			game.fx.burst(hurt_center(), data.glow, 18, 5.0, 0.25, 0.4)
 			game.sfx.play("emp", global_position, -4.0)
 		"reaper":
-			berserk_t = 6.0
+			berserk_t = 7.0
 			game.fx.burst(global_position + Vector3.UP * 1.6, data.glow, 24, 8.0, 0.3, 0.5)
 			game.fx.ring(global_position + Vector3.UP * 0.3, 4.0, data.glow, 0.3)
 			game.sfx.play("charge", global_position, 4.0)
@@ -2825,8 +2825,8 @@ func _special() -> void:
 				game.fx.arc(c, target.hurt_center(), data.glow)
 				game.fx.arc(c, target.hurt_center(), Color(1, 1, 1))
 				if target.take_hit(50.0 * power_mult(), Vector3.UP * 4.0, 0.6, self):
-					target.jam_t = 3.5
-					target.dash_lock = 3.5
+					target.jam_t = 2.5
+					target.dash_lock = 2.5
 					game.hitstop(0.08)
 		"therm":
 			flame_t = 2.0
@@ -2834,7 +2834,7 @@ func _special() -> void:
 			game.sfx.play("charge", global_position)
 		"tank":
 			# Forteresse : le blindage se verrouille, plus rien ne l'ébranle
-			fortress_t = 5.0
+			fortress_t = 6.0
 			shout("FORTERESSE !")
 			game.fx.ring(global_position + Vector3.UP * 0.4, 5.0, data.glow, 0.35)
 			game.fx.ring(global_position + Vector3.UP * 2.0, 3.5, Color(1, 0.9, 0.4), 0.5)
@@ -2851,7 +2851,7 @@ func _special() -> void:
 			game.fx.streak(global_position + Vector3.UP * 3.0, Vector3.UP, 12.0, Color(1, 0.4, 0.2), 0.5, 0.25)
 			game.sfx.play("charge", global_position, 2.0)
 		"knight":
-			overdrive_t = 5.0
+			overdrive_t = 6.5
 			shout("SURCHARGE !")
 			game.fx.ring(global_position + Vector3.UP * 1.2, 4.0, data.glow, 0.3)
 			game.fx.burst(global_position + Vector3.UP * 1.6, data.glow, 20, 9.0, 0.25, 0.35)
@@ -3257,9 +3257,22 @@ func _process(delta: float) -> void:
 		arm_r.set_meta("rest", arm_r.position)
 	var kick_back: float = recoil * recoil * clampf(data.recoil / 7.0, 0.5, 1.6) * 0.55
 	arm_r.position = arm_r.get_meta("rest") + Vector3(0, 0, -kick_back)
-
 	var arm_s := 1.45 if frenzy_t > 0.0 else 1.0
 	arm_l.scale = arm_l.scale.lerp(Vector3.ONE * arm_s, k)
+	# Lancer : le fusil de précision se tient à deux mains. Le bras droit ramène
+	# le fusil devant l'axe du corps, la main gauche saisit le fût sous le canon
+	# (en garde, en visée et au tir ; elle le lâche seulement pour frapper).
+	if cls == "lancer" and not lost.has("arm_l") and not lost.has("arm_r") and not state in ["melee", "heavy", "throw", "execute", "slam", "dead"]:
+		arm_r.rotation.z = lerpf(arm_r.rotation.z, -0.4, k)
+		var grip: Vector3 = arm_l.get_parent().to_local(arm_r.to_global(Vector3(-0.1, -1.3, -0.45)))
+		var to_grip := grip - arm_l.position
+		if to_grip.length() > 0.2:
+			var dir := to_grip.normalized()
+			var b := Basis(Quaternion(Vector3.DOWN, dir))
+			# avant-bras télescopique : la main arrive pile sur la poignée avant
+			var reach := clampf(to_grip.length() / 1.45, 1.0, 1.4)
+			arm_l.basis = b * Basis.from_scale(Vector3(1.0, reach, 1.0))
+
 	# Clignotement : blanc quand touché, couleurs d'état sinon
 	var fc := Color(1, 1, 1, flash * 0.9)
 	if flash <= 0.0:

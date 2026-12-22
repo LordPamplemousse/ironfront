@@ -171,6 +171,13 @@ godot --headless --fixed-fps 60 --script res://tests/determinism_test.gd
 
 Options après `--` : `seed=`, `fam0=`, `cls0=`, `fam1=`, `cls1=` (index dans `data/mechs.json`).
 
+## Version 1.25 : équilibrage, arènes et armes
+
+- **Équilibrage** : 3 simulations de 120 duels (chaque classe contre toutes les autres). Avant : de 13 % (Reaper) à 73 % (Hunter) de victoires. Les plus forts sont affaiblis (Hunter, Striker, Lancer, Scatter, Gunner, Blade), les plus faibles renforcés (Reaper, Hybrid, Ronin, Warden, Heavy, Artillery, Brawler).
+- **Capacités** : Berserk du Reaper 7 s et seulement +10 % de dégâts reçus ; Surcharge du Hybrid 6,5 s ; Forteresse du Heavy 6 s et moins lente ; IEM du Striker 2,5 s au lieu de 3,5 ; recharge plus courte pour la réparation du Warden, le pas de l'ombre du Ronin et le lance-chaîne du Reaper ; drone du Hunter moins fort.
+- **Arènes** : textures calées sur le monde (plus d'étirements ni de bandes sur les grands blocs), déformation PS1 dosée, vrai béton banché (joints, trous de banches, coulures). Plateformes portées par des longrines et des piliers qui plongent dans le vide, murs à pilastres, fentes d'aération et corniche, poutres en caisson, sommets de piliers avec feux de balisage au lieu de dalles lumineuses.
+- **Armes** : épées avec garde, gorge, tranchant clair et pointe en biseau (espadon du Blade, estocs du Striker, épée du Hybrid) ; canons avec manchon ajouré et frein de bouche. Le **Lancer** n'a plus qu'une arme : un fusil de précision géant (crosse à l'épaule, lunette, chargeur, bipied, canon de 4 m), **tenu à deux mains** : la main gauche saisit la poignée avant en garde, en visée et au tir, et ne la lâche que pour frapper.
+
 ## Version 1.24 : Steam (Spacewar) jusqu'à 5 joueurs
 
 - **Installation** : un seul fichier, `DEADFRAME.zip` (46 Mo). L'extraire, puis lancer `DEADFRAME/DEADFRAME.exe`. Le dossier contient aussi les deux dll Steam, `steam_appid.txt` (480) et la licence GodotSteam : les laisser à côté de l'exe.

@@ -13,11 +13,16 @@ uniform float uv_scale = 1.0;
 uniform float emission = 0.0;
 uniform vec4 flash_color : source_color = vec4(1.0, 1.0, 1.0, 0.0);
 uniform vec2 snap_res = vec2(240.0, 135.0);
+// Décor : UV calculés depuis la position dans le monde (densité de texture
+// constante, plus d'étirement sur les grands blocs) et déformation affine dosée.
+uniform float world_uv = 0.0;
+uniform float affine = 1.0;
 uniform vec3 fog_color : source_color = vec3(0.05, 0.055, 0.07);
 uniform float fog_near = 18.0;
 uniform float fog_far = 130.0;
 
 varying vec3 affine_uv;
+varying vec2 persp_uv;
 varying vec3 light_col;
 varying float fog_k;
 
@@ -28,10 +33,20 @@ void vertex() {
 	clip.xy = floor(clip.xy * snap_res + 0.5) / snap_res;
 	clip.xyz *= clip.w;
 	POSITION = clip;
-	// Textures affines (pas de correction de perspective, comme la PS1).
-	affine_uv = vec3(UV * uv_scale * clip.w, clip.w);
-	// Éclairage Gouraud par sommet.
 	vec3 n = normalize((MODEL_MATRIX * vec4(NORMAL, 0.0)).xyz);
+	vec2 base_uv = UV * uv_scale;
+	if (world_uv > 0.0) {
+		vec3 wp = (MODEL_MATRIX * vec4(VERTEX, 1.0)).xyz;
+		vec3 an = abs(n);
+		if (an.y >= an.x && an.y >= an.z) base_uv = wp.xz;
+		else if (an.x >= an.z) base_uv = vec2(wp.z, -wp.y);
+		else base_uv = vec2(wp.x, -wp.y);
+		base_uv *= world_uv;
+	}
+	// Textures affines (pas de correction de perspective, comme la PS1).
+	affine_uv = vec3(base_uv * clip.w, clip.w);
+	persp_uv = base_uv;
+	// Éclairage Gouraud par sommet.
 	vec3 sun = normalize(vec3(0.45, 0.8, 0.35));
 	float d = max(dot(n, sun), 0.0);
 	float rim = max(dot(n, normalize(vec3(-0.6, 0.2, -0.7))), 0.0);
@@ -50,7 +65,7 @@ float bayer(vec2 p) {
 }
 
 void fragment() {
-	vec2 uv = affine_uv.xy / affine_uv.z;
+	vec2 uv = mix(persp_uv, affine_uv.xy / affine_uv.z, affine);
 	vec4 tx = texture(tex, uv);
 	// alpha de la texture = peinture : là où elle est écaillée, le métal nu apparaît
 	vec3 base = mix(tx.rgb * vec3(0.62, 0.6, 0.58), tx.rgb * albedo.rgb, tx.a);
@@ -111,6 +126,10 @@ static func texture(kind: String) -> Texture2D:
 		var tx := ImageTexture.create_from_image(_worn(kind))
 		_textures[kind] = tx
 		return tx
+	if kind == "concrete":
+		var cx := ImageTexture.create_from_image(_concrete())
+		_textures[kind] = cx
+		return cx
 	var s := 16
 	var img := Image.create(s, s, false, Image.FORMAT_RGB8)
 	var rng := RandomNumberGenerator.new()
@@ -320,3 +339,42 @@ static func _worn(kind: String) -> Image:
 				var on := ((x + y) / 2) % 2 == 0
 				img.set_pixel(x, y, Color(0.95, 0.75, 0.1, 0.0) if on else Color(0.1, 0.1, 0.1, 0.0))
 	return img
+
+
+## Béton banché 32x32 : deux panneaux de coffrage par côté, trous de banches,
+## grain doux et coulures sous les joints (une tuile = environ 4,5 m en jeu).
+static func _concrete() -> Image:
+	var s := 32
+	var img := Image.create(s, s, false, Image.FORMAT_RGB8)
+	var rng := RandomNumberGenerator.new()
+	rng.seed = 4041
+	var blot := []
+	for i in 6:
+		blot.append([rng.randi_range(0, s - 1), rng.randi_range(0, s - 1), rng.randf_range(2.0, 6.0), rng.randf_range(-0.07, 0.05)])
+	var streak := []
+	for x in s:
+		streak.append(rng.randf() < 0.18)
+	for y in s:
+		for x in s:
+			var v := 0.74 + rng.randf() * 0.05
+			# taches douces (béton coulé en plusieurs fois)
+			for b in blot:
+				var dx: float = minf(absf(x - b[0]), s - absf(x - b[0]))
+				var dy: float = minf(absf(y - b[1]), s - absf(y - b[1]))
+				var dd := sqrt(dx * dx + dy * dy)
+				if dd < float(b[2]):
+					v += float(b[3]) * (1.0 - dd / float(b[2]))
+			# coulures verticales qui partent des joints horizontaux
+			if streak[x] and (y % 16) < 9:
+				v -= 0.05 * (1.0 - float(y % 16) / 9.0)
+			# joints de coffrage
+			if x % 16 == 0 or y % 16 == 0:
+				v = 0.56
+			elif x % 16 == 1 or y % 16 == 1:
+				v += 0.05
+			# trous de banches
+			if (x % 16 == 4 or x % 16 == 12) and (y % 16 == 4 or y % 16 == 12):
+				v = 0.42
+			img.set_pixel(x, y, Color(v, v, v))
+	return img
+

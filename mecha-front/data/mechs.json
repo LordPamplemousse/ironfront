@@ -609,7 +609,7 @@
    "name": "HYBRID",
    "role": "Melange melee et distance",
    "arms": "Canon d'avant-bras + epee",
-   "hp": 0.9,
+   "hp": 1.035,
    "speed": 1.0,
    "dash_cost": 1.0,
    "mass": 1.0,
@@ -641,18 +641,18 @@
    "secondary_name": "TIR PERFORANT",
    "secondary_cd": 5.0,
    "frame": "knight",
-   "shot_dmg": 22.0,
+   "shot_dmg": 24.64,
    "secondary_dmg": 60.0,
    "style": "Polyvalent : epee et canon",
-   "desc": "Bon partout, excellent nulle part.\\nFusil gros calibre, epee rapide,\\nobus perforant pour finir a distance.",
+   "desc": "Bon partout, excellent nulle part.\nFusil gros calibre, epee rapide,\nobus perforant pour finir a distance.",
    "special_name": "SURCHARGE",
-   "special_desc": "5 s : degats +35%,\ntir 40% plus rapide."
+   "special_desc": "6,5 s : degats +35%,\ntir 40% plus rapide."
   },
   "vanguard": {
    "name": "BLADE",
    "role": "Epees, lames, parades",
    "arms": "Lames jumelles + bouclier",
-   "hp": 1.5,
+   "hp": 1.449,
    "speed": 1.26,
    "dash_cost": 0.9,
    "mass": 0.95,
@@ -731,7 +731,7 @@
    "name": "HEAVY",
    "role": "Coups devastateurs, blindage",
    "arms": "Bras-canon + poing-masse",
-   "hp": 1.0,
+   "hp": 1.12,
    "speed": 1.0,
    "dash_cost": 1.4,
    "mass": 1.0,
@@ -768,7 +768,7 @@
    "style": "Tank : lent, enorme, chaque coup compte",
    "desc": "Blindage maximal (-25% degats).\nCanon a obus explosifs.\nTres lourd : lent a lancer et a arreter.",
    "special_name": "FORTERESSE",
-   "special_desc": "5 s : -60% degats, ni sonne\nni repousse, mais plus lent."
+   "special_desc": "6 s : -60% degats, ni sonne\nni repousse, un peu plus lent."
   },
   "recon": {
    "name": "RECON",
@@ -842,7 +842,7 @@
    "secondary_name": "MINE",
    "secondary_cd": 5.0,
    "frame": "siege",
-   "shot_dmg": 85.0,
+   "shot_dmg": 94.605,
    "secondary_dmg": 105.0,
    "style": "Bombardier : pilonne de loin",
    "desc": "Mortiers en cloche : passent par-dessus\nles obstacles. Pose des mines\npour garder ses distances.",
@@ -853,7 +853,7 @@
    "name": "BRAWLER",
    "role": "Corps-a-corps : poings, projections",
    "arms": "Poings lourds + canon a pompe integre",
-   "hp": 1.0,
+   "hp": 1.05,
    "speed": 0.92,
    "dash_cost": 1.1,
    "mass": 1.25,
@@ -927,7 +927,7 @@
     "MELEE": 2,
     "TIR": 5
    },
-   "shot_dmg": 58.0,
+   "shot_dmg": 51.243,
    "secondary_dmg": 85.0,
    "frame": "mil",
    "style": "Soldat : feu nourri, explosifs",
@@ -939,7 +939,7 @@
    "name": "STRIKER",
    "role": "Duelliste ultra-rapide, 100 % corps a corps",
    "arms": "Lame d'estoc + lame d'avant-bras",
-   "hp": 1.2,
+   "hp": 1.17,
    "speed": 1.15,
    "dash_cost": 0.7,
    "mass": 0.8,
@@ -950,9 +950,9 @@
    "recoil": 7.0,
    "heat": 6.0,
    "melee_dmg": [
-    36.0,
-    36.0,
-    62.0
+    34.4,
+    34.4,
+    59.3
    ],
    "melee_speed": 1.45,
    "melee_range": 3.3,
@@ -976,13 +976,13 @@
    "style": "Duelliste : colle a l'adversaire, ne tire jamais",
    "desc": "Aucune arme a feu : deux lames.\nTIR = estoc rapide qui fonce.\nSes coups brouillent l'ennemi.",
    "special_name": "BROUILLAGE IEM",
-   "special_desc": "Paralyse et brouille 3,5 s :\nni dash, ni speciale, radar HS."
+   "special_desc": "Paralyse et brouille 2,5 s :\nni dash, ni speciale,\nni rechargement, radar HS."
   },
   "reaper": {
    "name": "REAPER",
    "role": "Faucheur",
    "arms": "Mitrailleuse rotative + lance-chaine",
-   "hp": 1.1,
+   "hp": 1.317,
    "speed": 1.0,
    "dash_cost": 1.0,
    "mass": 1.05,
@@ -1005,7 +1005,7 @@
    "throw_range": 3.2,
    "secondary": "chain",
    "secondary_name": "LANCE-CHAINE",
-   "secondary_cd": 6.0,
+   "secondary_cd": 5.0,
    "pref_range": 8.0,
    "bars": {
     "BLINDAGE": 3,
@@ -1013,13 +1013,13 @@
     "MELEE": 4,
     "TIR": 3
    },
-   "shot_dmg": 5.2,
+   "shot_dmg": 6.458,
    "secondary_dmg": 30.0,
    "frame": "reaper",
    "style": "Faucheur : arrose de pres, se jette sur sa proie",
    "desc": "Faucheur : arrose de pres, se jette sur sa proie",
    "special_name": "BERSERK",
-   "special_desc": "6 s : melee plus rapide et +40% degats, mais on encaisse +20%."
+   "special_desc": "7 s : melee plus rapide et +40% degats, mais on encaisse +10%."
   },
   "lancer": {
    "name": "LANCER",
@@ -1056,7 +1056,7 @@
     "MELEE": 2,
     "TIR": 5
    },
-   "shot_dmg": 75.0,
+   "shot_dmg": 67.5,
    "secondary_dmg": 85.0,
    "frame": "lancer",
    "style": "Tireur d'elite : chambre, vise, perce",
@@ -1068,7 +1068,7 @@
    "name": "HUNTER",
    "role": "Chasseur",
    "arms": "Missiles guides + drone",
-   "hp": 1.1,
+   "hp": 0.99,
    "speed": 1.0,
    "dash_cost": 1.0,
    "mass": 1.05,
@@ -1099,8 +1099,8 @@
     "MELEE": 2,
     "TIR": 4
    },
-   "shot_dmg": 32.0,
-   "secondary_dmg": 85.0,
+   "shot_dmg": 25.907,
+   "secondary_dmg": 75.0,
    "frame": "hunter",
    "style": "Chasseur : missiles guides, drones",
    "desc": "Chasseur : missiles guides, drones",
@@ -1142,7 +1142,7 @@
     "MELEE": 3,
     "TIR": 4
    },
-   "shot_dmg": 8.5,
+   "shot_dmg": 7.82,
    "secondary_dmg": 85.0,
    "frame": "tesla",
    "style": "Nettoyeur : chevrotines de pres, harponne",
@@ -1197,7 +1197,7 @@
    "name": "WARDEN",
    "role": "Gardien",
    "arms": "Obusier incendiaire + reparation",
-   "hp": 1.25,
+   "hp": 1.4,
    "speed": 1.0,
    "dash_cost": 1.0,
    "mass": 1.05,
@@ -1220,7 +1220,7 @@
    "throw_range": 3.2,
    "secondary": "repair",
    "secondary_name": "REPARATION",
-   "secondary_cd": 14.0,
+   "secondary_cd": 10.0,
    "pref_range": 16.0,
    "bars": {
     "BLINDAGE": 4,
@@ -1228,7 +1228,7 @@
     "MELEE": 2,
     "TIR": 4
    },
-   "shot_dmg": 46.0,
+   "shot_dmg": 54.648,
    "secondary_dmg": 85.0,
    "frame": "warden",
    "style": "Gardien : obus incendiaires, se repare",
@@ -1240,7 +1240,7 @@
    "name": "RONIN",
    "role": "Assassin",
    "arms": "Lames de jet + pas de l'ombre",
-   "hp": 0.95,
+   "hp": 1.092,
    "speed": 1.0,
    "dash_cost": 1.0,
    "mass": 1.05,
@@ -1263,7 +1263,7 @@
    "throw_range": 3.2,
    "secondary": "shadow",
    "secondary_name": "PAS DE L'OMBRE",
-   "secondary_cd": 6.0,
+   "secondary_cd": 5.0,
    "pref_range": 5.0,
    "bars": {
     "BLINDAGE": 2,
@@ -1271,7 +1271,7 @@
     "MELEE": 5,
     "TIR": 2
    },
-   "shot_dmg": 12.0,
+   "shot_dmg": 13.8,
    "secondary_dmg": 85.0,
    "frame": "ronin",
    "style": "Assassin : lames de jet, surgit dans le dos",
@@ -1283,7 +1283,7 @@
    "name": "TITAN",
    "role": "Colosse",
    "arms": "Cloueuse lourde + saut ecrasant",
-   "hp": 1.12,
+   "hp": 1.21,
    "speed": 0.8,
    "dash_cost": 1.0,
    "mass": 1.5,
