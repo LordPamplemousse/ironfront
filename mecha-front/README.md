@@ -171,6 +171,14 @@ godot --headless --fixed-fps 60 --script res://tests/determinism_test.gd
 
 Options après `--` : `seed=`, `fam0=`, `cls0=`, `fam1=`, `cls1=` (index dans `data/mechs.json`).
 
+## Version 1.6
+
+- **Objectif et durée réglables** dans le hangar (en bas à droite, l'hôte choisit en ligne) :
+  - OBJECTIF : 2, 3 ou 5 manches, ou **5 à 30 kills** (le mecha détruit réapparaît au bout de 3 s, loin de ses ennemis) ;
+  - TEMPS : illimité, 2, 3, 5, 8, 10 ou 15 minutes, avec chrono en haut de l'écran. À la fin du temps, le meilleur score gagne.
+- **Stand de tir** (menu principal) : sur le pont, trois cibles à 18, 35 et 60 m, la dernière se déplace. Compteur de dégâts, DPS sur 5 s, dernier coup, distance et cibles détruites. Les cibles détruites reviennent.
+- **Effets** : explosions refaites (boule de feu, colonne de fumée, éclats, poussière), éclairs d'impact plus petits pour que la mêlée reste lisible.
+
 ## Version 1.5
 
 - **3 nouvelles arènes**, à choisir dans le hangar (en bas à gauche) : **Pont suspendu** et **Toit 404** (tomber dans le vide = mecha détruit), **Hangar 9** (étroit, passerelles). La Fonderie 7 reste.

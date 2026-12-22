@@ -86,8 +86,8 @@ func muzzle_blast(pos: Vector3, dir: Vector3, power: float, ground := Vector3.IN
 		streak(pos + fw * 0.2, (side * s + fw * 0.3).normalized(), 1.2 * p, Color(1, 0.7, 0.2), 0.08, 0.16 * p)
 	# fumée noire et grise qui reste devant le canon
 	for i in int(3 + 3 * p):
-		var c := Color(0.12, 0.11, 0.1) if randf() < 0.5 else Color(0.32, 0.3, 0.28)
-		smoke(pos + fw * randf_range(0.6, 2.2) * p, fw * randf_range(2.0, 5.0) + Vector3.UP * randf_range(0.6, 1.6) + side * randf_range(-1.0, 1.0), c, 0.35 * p, randf_range(1.2, 2.2) * p, randf_range(1.4, 2.4))
+		var c := Color(0.2, 0.19, 0.18) if randf() < 0.5 else Color(0.38, 0.36, 0.34)
+		smoke(pos + fw * randf_range(0.6, 2.2) * p, fw * randf_range(2.0, 5.0) + Vector3.UP * randf_range(0.6, 1.6) + side * randf_range(-1.0, 1.0), c, 0.2 * p, randf_range(0.5, 0.9) * p, randf_range(1.2, 2.0))
 	# poussière soulevée au sol par le souffle
 	if ground != Vector3.INF and p > 0.6:
 		for i in int(4 + 4 * p):
@@ -124,15 +124,32 @@ func stream(pos: Vector3, vel: Vector3, col: Color, size: float, life: float) ->
 
 
 func explosion(pos: Vector3, radius: float, col: Color) -> void:
-	_sphere(pos, radius, col, 0.35)
-	_sphere(pos, radius * 0.6, Color(1, 0.95, 0.6), 0.2)
-	burst(pos, col, 18, radius * 4.0, 0.4, 0.6)
-	burst(pos, Color(0.25, 0.22, 0.22), 10, radius * 2.0, 0.6, 0.9, false)
+	_sphere(pos, radius * 0.4, Color(1, 0.95, 0.7), 0.08)
+	_sphere(pos, radius * 0.75, col, 0.2)
+	# boule de feu : gros blocs de flamme qui gonflent et montent
+	for i in int(8 + radius * 3.0):
+		var d := Vector3(randf_range(-1, 1), randf_range(-0.2, 1.0), randf_range(-1, 1)).normalized()
+		var cc := Color(1, 0.8, 0.3) if randf() < 0.25 else (Color(1, 0.45, 0.08) if randf() < 0.6 else Color(0.8, 0.18, 0.04))
+		stream(pos + d * radius * 0.3, d * randf_range(2.0, 6.0) * radius + Vector3.UP * 2.0, cc, randf_range(0.08, 0.15) * radius, randf_range(0.2, 0.35))
+	# colonne de fumée noire qui reste
+	for i in int(5 + radius * 2.0):
+		var o := Vector3(randf_range(-1, 1), 0, randf_range(-1, 1)) * radius * 0.5
+		var c2 := Color(0.16, 0.15, 0.15) if randf() < 0.5 else Color(0.34, 0.32, 0.3)
+		smoke(pos + o + Vector3.UP * randf_range(0.0, radius * 0.6), o * 0.8 + Vector3.UP * randf_range(2.0, 4.5), c2, radius * 0.15, radius * randf_range(0.35, 0.6), randf_range(1.8, 3.0))
+	# éclats incandescents et débris de béton
+	burst(pos, Color(1, 0.75, 0.3), 14, radius * 5.0, 0.16, 0.5)
+	burst(pos, Color(0.3, 0.28, 0.26), 10, radius * 3.0, 0.35, 1.0, false)
+	# poussière soulevée au sol
+	if pos.y < radius + 1.0:
+		for i in 8:
+			var a2 := TAU * i / 8.0
+			var o2 := Vector3(cos(a2), 0, sin(a2))
+			smoke(Vector3(pos.x, 0.3, pos.z) + o2 * radius * 0.4, o2 * radius * 2.2 + Vector3.UP * 0.5, Color(0.55, 0.5, 0.42), 0.3, radius * 0.5, 1.2)
 
 
 func flash(pos: Vector3, col: Color, radius: float) -> void:
-	_sphere(pos, radius, Color(1, 1, 0.9), 0.07)
-	_sphere(pos, radius * 1.6, col, 0.12)
+	_sphere(pos, radius * 0.8, Color(1, 1, 0.9), 0.06)
+	_sphere(pos, radius * 1.2, col, 0.09)
 	burst(pos, col, 6, 10.0, 0.18, 0.15)
 
 

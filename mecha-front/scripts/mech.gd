@@ -726,7 +726,7 @@ func perfect_parry(from: Mech, at: Vector3) -> void:
 		_set_state("move")
 	game.hitstop(0.16)
 	game.shake_at(at, 0.5)
-	game.fx.flash(at, Color(1, 1, 1), 3.5)
+	game.fx.flash(at, Color(1, 1, 1), 1.6)
 	game.fx.ring(at, 3.0, Color(0.9, 0.95, 1.0), 0.25)
 	game.fx.burst(at, Color(1, 1, 0.85), 18, 14.0, 0.25, 0.25)
 	game.sfx.play("parry", at)
@@ -1742,7 +1742,7 @@ func _melee_check(d: float, rng: float) -> void:
 		velocity.x *= 0.35
 		velocity.z *= 0.35
 		game.fx.impact(hit_pos, to, data.glow, finisher)
-		game.fx.flash(hit_pos, data.glow, 1.8 if finisher else 1.1)
+		game.fx.flash(hit_pos, data.glow, 1.3 if finisher else 0.9)
 		if finisher:
 			game.fx.ring(hit_pos, 2.5, data.glow, 0.25)
 			game.sfx.play("boom", hit_pos, -6.0)
@@ -1844,7 +1844,7 @@ func _st_execute(delta: float) -> void:
 		var dir := (exec_target.global_position - global_position)
 		dir.y = 0
 		game.hitstop(0.3)
-		game.fx.flash(at, Color(1, 0.9, 0.6), 4.0)
+		game.fx.flash(at, Color(1, 0.9, 0.6), 1.8)
 		game.sfx.play("hit_big", at, 6.0)
 		exec_target.part_hp["torso"] = 0.0
 		exec_target._break("torso", dir.normalized() * 14.0)
@@ -1935,7 +1935,7 @@ func _heavy_check(d: float) -> void:
 		apply_effect(target, 1.0)
 		game.hitstop(0.2 + heavy_charge * 0.1)
 		game.shake_at(hit_pos, 1.1 + heavy_charge * 0.5)
-		game.fx.flash(hit_pos, data.glow, 3.0 + heavy_charge * 2.0)
+		game.fx.flash(hit_pos, data.glow, 1.2 + heavy_charge * 0.8)
 		game.fx.ring(hit_pos, 3.0 + heavy_charge * 2.0, data.glow, 0.3)
 		game.fx.burst(hit_pos, data.glow, 20, 11.0, 0.3, 0.4)
 		game.fx.burst(hit_pos, Color(1, 1, 0.8), 10, 14.0, 0.15, 0.25)
@@ -2001,7 +2001,7 @@ func _st_throw(delta: float, on_floor: bool) -> void:
 			apply_effect(target, 1.0)
 			game.hitstop(0.22)
 			game.shake_at(at, 1.2)
-			game.fx.flash(at, data.glow, 3.0)
+			game.fx.flash(at, data.glow, 1.6)
 			game.fx.ring(target.global_position + Vector3.UP * 0.2, 3.5, data.glow, 0.3)
 			game.fx.burst(target.global_position, Color(0.6, 0.5, 0.45), 16, 9.0, 0.4, 0.5, false)
 			game.sfx.play("hit_big", at, 3.0)
@@ -2198,7 +2198,7 @@ func _st_ram(delta: float) -> void:
 					apply_effect(target, 1.0)
 					game.hitstop(0.16)
 					game.shake_at(at, 1.1)
-					game.fx.flash(at, data.glow, 2.5)
+					game.fx.flash(at, data.glow, 1.4)
 					game.fx.ring(at, 3.0, Color(1, 0.8, 0.5), 0.25)
 					game.sfx.play("hit_big", at)
 					game.sfx.play("boom", at, -6.0)
@@ -2232,7 +2232,7 @@ func _st_dashstrike(_delta: float) -> void:
 					apply_effect(target, 0.8)
 					game.hitstop(0.11)
 					game.shake_at(at, 0.7)
-					game.fx.flash(at, data.glow, 2.5)
+					game.fx.flash(at, data.glow, 1.4)
 					game.fx.arc(at - ds_dir * 3.0, at + ds_dir * 3.0, data.glow)
 					game.sfx.play("hit_big", at)
 	if state_t >= 0.24:

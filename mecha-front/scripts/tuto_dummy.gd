@@ -6,6 +6,8 @@ extends PlayerInput
 var game
 var me: Mech
 var swing_t := 1.5
+var strafe := false # stand de tir : cible mobile qui va et vient
+var t := 0.0
 
 
 func poll(delta: float) -> void:
@@ -26,6 +28,9 @@ func poll(delta: float) -> void:
 	heavy_pressed = false
 	secondary_pressed = false
 	reload_pressed = false
+	t += delta
+	if strafe:
+		move = Vector2(1.0 if fmod(t, 5.0) < 2.5 else -1.0, 0)
 	if me == null or not is_instance_valid(me.target):
 		return
 	aim_at = me.target.hurt_center()

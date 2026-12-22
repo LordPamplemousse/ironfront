@@ -3,13 +3,18 @@ extends Node
 
 const ROUND_TIME := 99.0
 const WINS_NEEDED := 2
+## Objectifs de match : manches gagnantes, ou nombre de destructions (avec réapparition).
+const GOALS := [["manches", 2], ["manches", 3], ["manches", 5], ["kills", 5], ["kills", 10], ["kills", 15], ["kills", 20], ["kills", 30]]
+## Durées de match en secondes (0 = illimité).
+const TIMES := [0, 120, 180, 300, 480, 600, 900]
+const RESPAWN_TICKS := 180
 const P_COLORS := [Color(1.0, 0.6, 0.15), Color(0.3, 0.8, 1.0), Color(0.5, 1.0, 0.4), Color(1.0, 0.45, 0.85)]
 const DIFF_NAMES := ["FACILE", "NORMALE", "DIFFICILE"]
 const DIFF_LEVEL := [0.15, 0.55, 0.95]
-const GAME_VERSION := "1.5"
+const GAME_VERSION := "1.6"
 const MENU := ["solo", "versus", "online", "diff", "volume", "music", "sfx", "sens", "full", "controls", "quit", "options", "back", "p2", "p3", "p4"]
 ## Menu principal court ; les réglages sont dans un écran OPTIONS à part.
-const MAIN_IDS := ["solo", "tuto", "versus", "online", "defis", "options", "controls", "quit"]
+const MAIN_IDS := ["solo", "range", "tuto", "versus", "online", "defis", "options", "controls", "quit"]
 ## ÉCRAN SCINDÉ : nombre de joueurs sur la même machine
 const SPLIT_IDS := ["p2", "p3", "p4", "back"]
 const OPT_IDS := ["volume", "music", "sfx", "sens", "full", "back"]
@@ -17,6 +22,7 @@ const SETTING_IDS := ["volume", "music", "sfx", "sens", "full"]
 const MAIN_DESC := {
 	"solo": "Un joueur contre l'IA.",
 	"tuto": "Apprendre les bases en 2 minutes.",
+	"range": "S'entrainer sur des cibles, avec le compteur de degats.",
 	"defis": "Relever des defis pour gagner des stickers.",
 	"versus": "Deux joueurs sur le meme ecran (clavier ou manettes).",
 	"online": "Combat en ligne : reseau local (LAN), adresse IP ou Steam.",
@@ -82,6 +88,10 @@ var hp_show := [1.0, 1.0, 1.0, 1.0]
 var chain := [0, 0, 0, 0]
 var chain_t := [0.0, 0.0, 0.0, 0.0]
 var last_winner := -1
+var goal_i := 0
+var time_i := 0
+var match_left := 0 # images restantes avant la fin du temps (0 = pas de limite)
+var respawn := [0, 0, 0, 0] # images avant réapparition (mode kills)
 var ko_ticks := 0
 var _axis_latch := {}
 # Simulation à pas fixe
@@ -160,6 +170,8 @@ func _load_settings() -> void:
 			for i in 4:
 				if typeof(pv[i]) == TYPE_ARRAY and pv[i].size() >= 3:
 					paints[i] = _paint_from(pv[i])
+		goal_i = clampi(int(c.get_value("match", "goal", 0)), 0, GOALS.size() - 1)
+		time_i = clampi(int(c.get_value("match", "time", 0)), 0, TIMES.size() - 1)
 		var pr = c.get_value("player", "challenges", null)
 		if typeof(pr) == TYPE_DICTIONARY:
 			for key in pr:
@@ -180,6 +192,8 @@ func _save_settings() -> void:
 	c.set_value("input", "pads", PlayerInput.pads_to_save())
 	c.set_value("player", "paints", paints)
 	c.set_value("player", "challenges", prog)
+	c.set_value("match", "goal", goal_i)
+	c.set_value("match", "time", time_i)
 	c.save("user://settings.cfg")
 
 
@@ -486,6 +500,14 @@ func on_hit(m: Mech, dmg: float) -> void:
 
 func on_mech_died(m: Mech) -> void:
 	sfx.play("ko")
+	if range_mode and mode == "fight":
+		# stand de tir : la cible détruite revient à sa place
+		var ri := mechs.find(m)
+		range_kills += 1 if ri > 0 else 0
+		get_tree().create_timer(1.2).timeout.connect(func():
+			if range_mode and is_instance_valid(m) and ri >= 0:
+				m.reset_round(RANGE_POS[ri], Vector3(0, 0, -1) if ri > 0 else Vector3(0, 0, 1)))
+		return
 	if tuto and mode == "fight":
 		# tutoriel : on remet le mecha détruit sur pied
 		get_tree().create_timer(1.5).timeout.connect(func():
@@ -504,6 +526,25 @@ func on_mech_died(m: Mech) -> void:
 		get_tree().create_timer(2.5).timeout.connect(_demo_reset)
 		return
 	if mode != "fight":
+		return
+	if kill_mode():
+		var mi := mechs.find(m)
+		var k: Mech = m.last_hit_by if is_instance_valid(m.last_hit_by) and m.last_hit_by != m else null
+		if k:
+			var ki := mechs.find(k)
+			wins[ki] += 1
+			if team_mode():
+				wins[(ki + 2) % 4] += 1
+			if wins[ki] >= wins_needed():
+				_finish_match(ki, "%d DESTRUCTIONS" % wins_needed())
+				return
+			message = "%s DETRUIT" % _pname(mi)
+			sub_message = "PAR %s" % _pname(ki)
+		else:
+			message = "%s DETRUIT" % _pname(mi)
+			sub_message = ""
+		msg_t = 1.5
+		respawn[mi] = RESPAWN_TICKS
 		return
 	# la manche se termine quand il ne reste qu'un mecha (ou une équipe) debout
 	var alive := []
@@ -532,6 +573,91 @@ func _demo_reset() -> void:
 var stats := [] # par mecha : kills, pièces arrachées, parades, exécutions, dégâts
 
 
+func kill_mode() -> bool:
+	return GOALS[goal_i][0] == "kills"
+
+
+func wins_needed() -> int:
+	return int(GOALS[goal_i][1])
+
+
+func _goal_txt() -> String:
+	return ("%d MANCHES" % wins_needed()) if not kill_mode() else ("%d KILLS" % wins_needed())
+
+
+func _time_txt() -> String:
+	return "ILLIMITE" if TIMES[time_i] == 0 else "%d MIN" % (TIMES[time_i] / 60)
+
+
+## Mode kills : le mecha détruit revient à l'endroit le plus éloigné de ses ennemis.
+func _respawn_tick() -> void:
+	for i in mechs.size():
+		if respawn[i] <= 0:
+			continue
+		respawn[i] -= 1
+		if respawn[i] > 0:
+			continue
+		var m: Mech = mechs[i]
+		var pool: Array = arena.spawns4 + arena.spawns
+		var best: Vector3 = pool[0]
+		var bd := -1.0
+		for sp in pool:
+			var near := 9999.0
+			for o in mechs:
+				if o != m and not o.dead and o.team != m.team:
+					near = minf(near, o.global_position.distance_to(sp))
+			if near > bd:
+				bd = near
+				best = sp
+		m.reset_round(best, -Vector3(best.x, 0, best.z).normalized())
+		m.invuln = 2.0
+		fx.ring(best, 4.0, Color(0.4, 0.8, 1.0), 0.5)
+		if i < views.size() or views.size() == 1:
+			pass
+		for v in views:
+			if v.follow == i:
+				v.snap = true
+
+
+## Fin du temps : le meilleur score gagne (puis le plus de destructions).
+func _time_up() -> void:
+	var best := -1
+	var tie := false
+	for i in mechs.size():
+		if best < 0:
+			best = i
+			continue
+		var a: int = wins[i] * 1000 + int(stats[i].kills)
+		var b: int = wins[best] * 1000 + int(stats[best].kills)
+		if team_mode():
+			a = (wins[i] + wins[(i + 2) % 4]) * 1000 + int(stats[i].kills + stats[(i + 2) % 4].kills)
+			b = (wins[best] + wins[(best + 2) % 4]) * 1000 + int(stats[best].kills + stats[(best + 2) % 4].kills)
+		if a > b:
+			best = i
+			tie = false
+		elif a == b and (not team_mode() or i % 2 != best % 2):
+			tie = true
+	fighting = false
+	_finish_match(-1 if tie else best, "TEMPS ECOULE")
+
+
+func _finish_match(w: int, msg: String) -> void:
+	fighting = false
+	last_winner = w
+	if w >= 0:
+		for wi in mechs.size():
+			if wi == w or (team_mode() and wi % 2 == w % 2):
+				challenge(mechs[wi], "win")
+	_set_mode("result")
+	message = ("%s GAGNE !" % _pname(w)) if w >= 0 else "EGALITE"
+	if team_mode() and w >= 0:
+		message = "EQUIPE %s GAGNE !" % ["A", "B"][w % 2]
+	sub_message = msg
+	msg_t = 999.0
+	sfx.play("fight")
+	hitstop(0.35)
+
+
 func _reset_stats() -> void:
 	stats = []
 	for i in 4:
@@ -540,6 +666,10 @@ func _reset_stats() -> void:
 
 func stat(m: Mech, key: String, v := 1.0) -> void:
 	var i := mechs.find(m)
+	if range_mode and i == 0 and key == "dmg":
+		range_log.append([Time.get_ticks_msec(), v])
+		range_total += v
+		range_last = v
 	if tuto and i == 0 and key == "dmg":
 		if m.state == "heavy":
 			tuto_c.heavy += 1
@@ -728,6 +858,10 @@ func _reset_positions() -> void:
 
 func _go_title() -> void:
 	tuto = false
+	if range_mode:
+		range_mode = false
+		n_fighters = range_saved[0]
+		arena_id = range_saved[1]
 	get_tree().paused = false
 	paused = false
 	if net_on:
@@ -778,7 +912,7 @@ func _next_sticker(cur: int) -> int:
 
 ## Un joueur humain d'ici fait avancer un défi (jamais l'IA ni le tutoriel).
 func challenge(m: Mech, key: String, v := 1.0) -> void:
-	if tuto or not is_instance_valid(m) or mode not in ["fight", "ko"]:
+	if tuto or range_mode or not is_instance_valid(m) or mode not in ["fight", "ko"]:
 		return
 	var i := mechs.find(m)
 	if i < 0 or (net_on and i != net_me) or (not net_on and not _is_human(i)):
@@ -845,6 +979,70 @@ func _draw_defis(size: Vector2) -> void:
 		ui.draw_rect(Rect2(r.position.x + 6, r.end.y - 5, pw * clampf(v / goal, 0.0, 1.0), 2), Color(1, 0.8, 0.2) if ok else MENU_ORANGE)
 		_txt(Vector2(r.position.x, r.position.y + 17), "%d / %d" % [mini(int(v), int(goal)), int(goal)], 6, Color(0.75, 0.75, 0.8), HORIZONTAL_ALIGNMENT_RIGHT, r.size.x - 5)
 	_button(Rect2(size.x - 110, 8, 100, 14), "RETOUR", "act:back")
+
+
+# ================================================================ stand de tir
+
+## Sur le pont suspendu : le joueur au bout, trois cibles à 18, 35 et 60 m (la dernière bouge).
+const RANGE_POS := [Vector3(0, 1, -40), Vector3(0, 1, -22), Vector3(-3, 1, -5), Vector3(0, 1, 20)]
+var range_mode := false
+var range_saved := [2, 0]
+var range_log := [] # [ms, dégâts]
+var range_total := 0.0
+var range_last := 0.0
+var range_kills := 0
+
+
+func _start_range() -> void:
+	range_saved = [n_fighters, arena_id]
+	n_fighters = 4
+	teams = false
+	arena_id = 1
+	ai_picks[1] = MechData.CLASSES.find("heavy")
+	ai_picks[2] = MechData.CLASSES.find("titan")
+	ai_picks[3] = MechData.CLASSES.find("striker")
+	ai_pick[1] = ai_picks[1]
+	_start_match()
+	range_log = []
+	range_total = 0.0
+	range_last = 0.0
+	range_kills = 0
+	message = "STAND DE TIR"
+	sub_message = "Cibles a 18, 35 et 60 m"
+	for i in 4:
+		var mm: Mech = mechs[i]
+		mm.team = 0 if i == 0 else 1
+		mm.reset_round(RANGE_POS[i], Vector3(0, 0, 1) if i == 0 else Vector3(0, 0, -1))
+		if i > 0:
+			var dm := TutoDummy.new()
+			dm.game = self
+			dm.me = mm
+			dm.scheme = -1
+			dm.strafe = i == 3
+			mm.input = dm
+	for v in views:
+		v.snap = true
+
+
+func _draw_range(size: Vector2) -> void:
+	var now := Time.get_ticks_msec()
+	var recent := 0.0
+	while not range_log.is_empty() and now - int(range_log[0][0]) > 5000:
+		range_log.pop_front()
+	for e in range_log:
+		recent += float(e[1])
+	var p: Mech = mechs[0]
+	var dist := p.dist_to_target() if is_instance_valid(p.target) else 0.0
+	var w := minf(size.x - 40.0, 300.0)
+	var r := Rect2((size.x - w) * 0.5, 34, w, 26)
+	ui.draw_rect(r, Color(0.02, 0.02, 0.03, 0.85))
+	ui.draw_rect(Rect2(r.position, Vector2(r.size.x, 2)), MENU_ORANGE)
+	var cells := [["DEGATS", "%d" % int(range_total)], ["DPS (5 s)", "%d" % int(recent / 5.0)], ["DERNIER COUP", "%d" % int(range_last)], ["CIBLE", "%d m" % int(dist)], ["DETRUITES", "%d" % range_kills]]
+	var cw := w / cells.size()
+	for k in cells.size():
+		_txt(Vector2(r.position.x + k * cw, r.position.y + 11), cells[k][0], 6, Color(0.7, 0.7, 0.74), HORIZONTAL_ALIGNMENT_CENTER, cw)
+		_txt(Vector2(r.position.x + k * cw, r.position.y + 22), cells[k][1], 10, MENU_ORANGE, HORIZONTAL_ALIGNMENT_CENTER, cw)
+	_txt(Vector2(0, r.end.y + 9), "ECHAP : MENU", 6, Color(0.6, 0.6, 0.64), HORIZONTAL_ALIGNMENT_CENTER, size.x)
 
 
 # ================================================================ tutoriel
@@ -1181,6 +1379,7 @@ func _start_match(seed := -1) -> void:
 		views[0].follow = net_me
 		wins = [0, 0, 0, 0]
 		_reset_stats()
+		_reset_clock()
 		round_n = 1
 		_start_round()
 		return
@@ -1210,8 +1409,14 @@ func _start_match(seed := -1) -> void:
 	_make_mechs(ids, inputs)
 	wins = [0, 0, 0, 0]
 	_reset_stats()
+	_reset_clock()
 	round_n = 1
 	_start_round()
+
+
+func _reset_clock() -> void:
+	match_left = TIMES[time_i] * TICK_RATE
+	respawn = [0, 0, 0, 0]
 
 
 func _start_round() -> void:
@@ -1223,7 +1428,7 @@ func _start_round() -> void:
 	timer = ROUND_TIME
 	fighting = false
 	_set_mode("intro")
-	message = "MANCHE %d" % round_n
+	message = "MANCHE %d" % round_n if not kill_mode() else "PREMIER A %d DESTRUCTIONS" % wins_needed()
 	sub_message = ""
 	msg_t = 99.0
 	sfx.play("ok")
@@ -1251,6 +1456,8 @@ func _physics_process(_delta: float) -> void:
 		net_stall = false
 	tick += 1
 	_tuto_tick(1.0 / TICK_RATE)
+	if range_mode and mode == "fight" and mechs.size() > 0 and mechs[0].hp < mechs[0].max_hp * 0.5:
+		mechs[0].hp = mechs[0].max_hp
 	if freeze > 0:
 		freeze -= 1
 		return
@@ -1264,24 +1471,21 @@ func _physics_process(_delta: float) -> void:
 				_set_mode("fight")
 		"fight":
 			_assign_targets()
-			# Pas de limite de temps : la manche se joue jusqu'à la destruction.
-			if false:
-				timer = 0.0
-				var r0 := mechs[0].hp / mechs[0].max_hp
-				var r1 := mechs[1].hp / mechs[1].max_hp
-				_end_round(-1 if is_equal_approx(r0, r1) else (0 if r0 > r1 else 1), "TEMPS ECOULE")
+			if kill_mode():
+				_respawn_tick()
+			# limite de temps du match (réglée dans le hangar)
+			if match_left > 0 and not tuto and not range_mode:
+				match_left -= 1
+				if match_left == 0:
+					match_left = -1
+					_time_up()
 		"ko":
 			ko_ticks += 1
 			if ko_ticks >= KO_TICKS:
-				if last_winner >= 0 and wins[last_winner] >= WINS_NEEDED:
-					for wi in mechs.size():
-						if wins[wi] >= WINS_NEEDED:
-							challenge(mechs[wi], "win")
-					_set_mode("result")
-					message = "%s GAGNE !" % _pname(last_winner)
-					sub_message = "ENTREE : REVANCHE    ECHAP : MENU"
-					msg_t = 999.0
-					sfx.play("fight")
+				if last_winner >= 0 and wins[last_winner] >= wins_needed():
+					_finish_match(last_winner, "ENTREE : REVANCHE    ECHAP : MENU")
+				elif match_left < 0:
+					_time_up()
 				else:
 					round_n += 1
 					_start_round()
@@ -1297,7 +1501,7 @@ func replay_frame(idx: int):
 
 ## Empreinte de l'état de la simulation (test de déterminisme).
 func state_dump() -> String:
-	var a := [tick, round_n, timer, freeze, rng.state, wins]
+	var a := [tick, round_n, timer, freeze, rng.state, wins, match_left, respawn]
 	for m in mechs:
 		a.append([m.global_position, m.velocity, m.hp, m.en, m.state, m.state_t, m.aim_yaw, m.aim_pitch, m.yaw, m.part_hp.values(), m.lost.keys(), m.ammo, m.stun_t, m.locked, m.lock_t, m.lock_cd])
 	for p in get_tree().get_nodes_in_group("projectile"):
@@ -1743,6 +1947,12 @@ func _action(a: String, p: int) -> void:
 				sfx.play("ok")
 				match id:
 					"solo":
+						range_mode = false
+						versus = false
+						n_fighters = 2
+						_go_select()
+					"range":
+						range_mode = true
 						versus = false
 						n_fighters = 2
 						_go_select()
@@ -1801,15 +2011,24 @@ func _action(a: String, p: int) -> void:
 					if _is_human(pp) and not ready_p[pp]:
 						all_ready = false
 				if all_ready:
-					_start_match()
-			elif a in ["ar_up", "ar_down", "teams"] and (not net_on or net.is_host):
+					if range_mode:
+						_start_range()
+					else:
+						_start_match()
+			elif a in ["ar_up", "ar_down", "teams", "goal", "time"] and (not net_on or net.is_host):
 				if a == "teams":
 					teams = not teams
+				elif a == "goal":
+					goal_i = (goal_i + 1) % GOALS.size()
+					_save_settings()
+				elif a == "time":
+					time_i = (time_i + 1) % TIMES.size()
+					_save_settings()
 				else:
 					arena_id = (arena_id + (1 if a == "ar_up" else Arena.NAMES.size() - 1)) % Arena.NAMES.size()
 				sfx.play("menu")
 				if net_on:
-					net.send(["arena", arena_id, teams])
+					net.send(["arena", arena_id, teams, goal_i, time_i])
 			elif a in ["nf_up", "nf_down"] and not net_on:
 				n_fighters = clampi(n_fighters + (1 if a == "nf_up" else -1), 2, 4)
 				sfx.play("menu")
@@ -1887,6 +2106,15 @@ func _draw_ui() -> void:
 		_: _draw_hud(size)
 	if tuto and mode in ["intro", "fight", "ko"]:
 		_draw_tuto(size)
+	if range_mode and mode in ["intro", "fight", "ko"]:
+		_draw_range(size)
+	if match_left > 0 and mode in ["intro", "fight", "ko"] and not tuto and not range_mode:
+		# chrono du match en haut au centre
+		var sec := int(ceil(match_left / float(TICK_RATE)))
+		var tc := Color(1, 0.3, 0.2) if sec <= 30 and int(mode_t * 3.0) % 2 == 0 else Color(1, 0.8, 0.45)
+		var cr := Rect2(size.x * 0.5 - 22, 2, 44, 13)
+		ui.draw_rect(cr, Color(0.02, 0.02, 0.03, 0.8))
+		_txt(Vector2(cr.position.x, cr.position.y + 11), "%d:%02d" % [sec / 60, sec % 60], 10, tc, HORIZONTAL_ALIGNMENT_CENTER, cr.size.x)
 	_draw_unlock_toast(size)
 	if msg_t > 0.0 and message != "" and mode not in ["title", "controls", "defis", "select", "online"]:
 		_banner(size, message, sub_message)
@@ -2031,7 +2259,7 @@ func _draw_title(size: Vector2) -> void:
 	var flick := sin(mode_t * 13.0) > 0.97 or fmod(mode_t, 4.3) < 0.06
 	if not flick:
 		_logo(size, 62.0, 46)
-	var names := {"solo": "SOLO", "tuto": "TUTORIEL", "defis": "DEFIS", "versus": "ECRAN SCINDE", "online": "MULTIJOUEUR", "options": "OPTIONS", "controls": "COMMANDES", "quit": "QUITTER"}
+	var names := {"solo": "SOLO", "tuto": "TUTORIEL", "range": "STAND DE TIR", "defis": "DEFIS", "versus": "ECRAN SCINDE", "online": "MULTIJOUEUR", "options": "OPTIONS", "controls": "COMMANDES", "quit": "QUITTER"}
 	_menu_list(size, MAIN_IDS, names, 100.0)
 	_txt(Vector2(size.x - 60, 17), "VERSION " + GAME_VERSION, 8, Color(0.7, 0.65, 0.75), HORIZONTAL_ALIGNMENT_RIGHT, 54)
 
@@ -2291,7 +2519,7 @@ func _draw_select(size: Vector2) -> void:
 	_stripes(Rect2(f0.end.x, f0.position.y, f1.position.x - f0.end.x, f0.size.y), sc)
 	_stripes(Rect2(f1.end.x, f0.position.y, size.x - f1.end.x, f0.size.y), sc)
 	# titre
-	_txt(Vector2(0, 21), "HANGAR", 20, Color(0.95, 0.95, 0.95), HORIZONTAL_ALIGNMENT_CENTER, size.x)
+	_txt(Vector2(0, 21), "STAND DE TIR" if range_mode else "HANGAR", 20, Color(0.95, 0.95, 0.95), HORIZONTAL_ALIGNMENT_CENTER, size.x)
 	ui.draw_rect(Rect2(size.x / 2 - 46, 25, 92, 2), Color(1, 0.45, 0.1))
 	for p in 2:
 		var s: Array = sel[p] if (p == 0 or versus) else ai_pick
@@ -2399,6 +2627,16 @@ func _match_opts(size: Vector2) -> void:
 			ui.draw_rect(b, MENU_ORANGE if over else Color(0.2, 0.2, 0.22))
 			_txt(Vector2(b.position.x, b.position.y + 9), "<" if side == 0 else ">", 9, Color.WHITE, HORIZONTAL_ALIGNMENT_CENTER, b.size.x)
 	_txt(Vector2(r.position.x, r.position.y - 3), Arena.DESCS[arena_id], 6, Color(0.7, 0.7, 0.72), HORIZONTAL_ALIGNMENT_CENTER, r.size.x)
+	# objectif et durée : une ligne en bas à droite
+	var can_set := not net_on or net.is_host
+	var gy := size.y - 20 if fighters() < 4 else size.y - 35
+	var labs := [["OBJECTIF : " + _goal_txt(), "act:goal"], ["TEMPS : " + _time_txt(), "act:time"]]
+	for k in 2:
+		var b := Rect2(size.x - 150 + k * 73, gy, 71, 13)
+		var ov := can_set and _hit(b, labs[k][1])
+		ui.draw_rect(b, MENU_ORANGE if ov else Color(0.02, 0.02, 0.03, 0.92))
+		ui.draw_rect(b, Color(0.36, 0.34, 0.37), false, 1.0)
+		_txt(Vector2(b.position.x, b.position.y + 9), labs[k][0], 6, Color(0.05, 0.04, 0.03) if ov else Color(1, 0.8, 0.45), HORIZONTAL_ALIGNMENT_CENTER, b.size.x)
 	if fighters() == 4:
 		var tr := Rect2(size.x - 150, size.y - 20, 144, 13)
 		var can := not net_on or net.is_host
@@ -2422,7 +2660,7 @@ func _draw_select_multi(size: Vector2) -> void:
 		_stripes(Rect2(xl, f0.position.y, fr.position.x - xl, f0.size.y), sc)
 		xl = fr.end.x
 	_stripes(Rect2(xl, f0.position.y, size.x - xl, f0.size.y), sc)
-	_txt(Vector2(0, 21), "HANGAR", 20, Color(0.95, 0.95, 0.95), HORIZONTAL_ALIGNMENT_CENTER, size.x)
+	_txt(Vector2(0, 21), "STAND DE TIR" if range_mode else "HANGAR", 20, Color(0.95, 0.95, 0.95), HORIZONTAL_ALIGNMENT_CENTER, size.x)
 	ui.draw_rect(Rect2(size.x / 2 - 46, 25, 92, 2), MENU_ORANGE)
 	var pads := Input.get_connected_joypads().size()
 	for p in nf:
@@ -2778,8 +3016,13 @@ func _cockpit(m: Mech, e: Mech, v: Dictionary, cam: Camera3D, x0: float, w: floa
 	if versus and not net_on and m.input is PlayerInput and (m.input as PlayerInput).pad >= 0:
 		who += " MANETTE %d" % (Input.get_connected_joypads().find((m.input as PlayerInput).pad) + 1)
 	_txt(Vector2(lx + 54, 25), "%s %s" % [who, m.data.name], 7, hc)
-	for kk in WINS_NEEDED:
-		ui.draw_rect(Rect2(lx + 54 + kk * 8, 28, 6, 4), hc if wins[i] > kk else Color(hc.r, hc.g, hc.b, 0.2))
+	if range_mode or tuto:
+		pass
+	elif kill_mode():
+		_txt(Vector2(lx + 54, 33), "KILLS %d / %d" % [wins[i], wins_needed()], 7, hc)
+	else:
+		for kk in wins_needed():
+			ui.draw_rect(Rect2(lx + 54 + kk * 8, 28, 6, 4), hc if wins[i] > kk else Color(hc.r, hc.g, hc.b, 0.2))
 	# --- chaleur : barre horizontale segmentée en bas à gauche (se remplit en chauffant)
 	var bw := minf(w * 0.3, 130.0)
 	var gx := x0 + 14.0
@@ -2945,7 +3188,7 @@ func _on_net_connected() -> void:
 	sfx.play("ok")
 	_go_select()
 	if net.is_host:
-		net.send(["arena", arena_id, teams])
+		net.send(["arena", arena_id, teams, goal_i, time_i])
 
 
 func _on_net_lost(reason: String) -> void:
@@ -2979,11 +3222,14 @@ func _on_net_message(msg: Array) -> void:
 			arena_id = clampi(int(msg[1]), 0, Arena.NAMES.size() - 1)
 			if msg.size() > 2:
 				teams = bool(msg[2])
+			if msg.size() > 4:
+				goal_i = clampi(int(msg[3]), 0, GOALS.size() - 1)
+				time_i = clampi(int(msg[4]), 0, TIMES.size() - 1)
 		"roster":
 			# un joueur de plus : tout le monde repasse « pas prêt »
 			ready_p = [false, false, false, false]
 			if net.is_host:
-				net.send(["arena", arena_id, teams])
+				net.send(["arena", arena_id, teams, goal_i, time_i])
 			if mode == "select":
 				_make_preview()
 				_send_pick()
@@ -3000,6 +3246,9 @@ func _on_net_message(msg: Array) -> void:
 				arena_id = int(msg[5])
 			if msg.size() > 6:
 				teams = bool(msg[6])
+			if msg.size() > 8:
+				goal_i = clampi(int(msg[7]), 0, GOALS.size() - 1)
+				time_i = clampi(int(msg[8]), 0, TIMES.size() - 1)
 			_start_match(int(msg[1]))
 		"steam_joining":
 			if mode != "online":
@@ -3018,7 +3267,7 @@ func _net_try_start() -> void:
 	var cl := []
 	for k in net.n_players:
 		cl.append(sel[k][1])
-	net.send(["start", seed, cl, net_delay, net.n_players, arena_id, teams])
+	net.send(["start", seed, cl, net_delay, net.n_players, arena_id, teams, goal_i, time_i])
 	_start_match(seed)
 
 
