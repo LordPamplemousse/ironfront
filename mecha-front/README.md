@@ -171,6 +171,13 @@ godot --headless --fixed-fps 60 --script res://tests/determinism_test.gd
 
 Options après `--` : `seed=`, `fam0=`, `cls0=`, `fam1=`, `cls1=` (index dans `data/mechs.json`).
 
+## Version 1.26 : impacts
+
+- **Chaque coup qui porte** (tir ou corps à corps) : gerbe d'étincelles, éclats de blindage de la couleur du mecha touché, traits de choc en éventail, flash, fumée, secousse et coup de caméra dans le sens du coup. Anneau de choc pour les coups de mêlée et les coups lourds.
+- **Gros calibres** (40 dégâts ou plus) : court arrêt sur image à l'impact.
+- **Tir** : étoile de bouche à quatre pointes et flash blanc, onde de choc pour les plus gros canons.
+- **Menus** : le nom de la classe sélectionnée n'est plus flou (le contour noir n'est plus dessiné sur les textes sombres).
+
 ## Version 1.25 : équilibrage, arènes et armes
 
 - **Équilibrage** : 3 simulations de 120 duels (chaque classe contre toutes les autres). Avant : de 13 % (Reaper) à 73 % (Hunter) de victoires. Les plus forts sont affaiblis (Hunter, Striker, Lancer, Scatter, Gunner, Blade), les plus faibles renforcés (Reaper, Hybrid, Ronin, Warden, Heavy, Artillery, Brawler).

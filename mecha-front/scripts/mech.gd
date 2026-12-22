@@ -676,6 +676,51 @@ func _push_other() -> void:
 	target.global_position -= nrm * over * 0.5
 
 
+## Étoile de bouche : quatre pointes de feu en croix autour du canon, flash
+## blanc et onde de choc pour les gros calibres (visuel seulement).
+func _muzzle_star(mz: Vector3, d: Vector3, kick: float) -> void:
+	if game == null:
+		return
+	var big := clampf(kick / 7.0, 0.5, 1.9)
+	var up := Vector3.UP if absf(d.y) < 0.9 else Vector3.RIGHT
+	var s1 := d.cross(up).normalized()
+	var s2 := d.cross(s1).normalized()
+	game.fx.flash(mz + d * 0.4, Color(1, 0.9, 0.7), 0.7 + big * 0.8)
+	game.fx.streak(mz + d * 0.5, d, 1.0 + big * 0.9, Color(1, 0.85, 0.45), 0.06, 0.05 + 0.02 * big)
+	for s in [s1, -s1, s2, -s2]:
+		game.fx.streak(mz, (s * 0.8 + d * 0.6).normalized(), 0.5 + big * 0.5, Color(1, 0.65, 0.25), 0.05, 0.04 + 0.02 * big)
+	if big > 1.0:
+		game.fx.ring(mz, 1.2 + big, Color(1, 0.8, 0.5), 0.18)
+
+
+## Impact d'un coup qui porte : gerbe d'étincelles, éclats de blindage qui
+## volent, traits de choc, flash, fumée, et la caméra encaisse (visuel seulement).
+func _impact_fx(at: Vector3, dir: Vector3, dmg: float, from: Mech, kind: String) -> void:
+	if game == null:
+		return
+	var p := at if at != Vector3.INF else hurt_center()
+	var d := dir
+	if d == Vector3.ZERO and from:
+		d = p - from.hurt_center()
+	d = d.normalized() if d.length() > 0.01 else -facing()
+	var melee: bool = from != null and from.state in MELEE_STATES
+	var big := clampf(dmg / 55.0, 0.25, 1.6) * (1.3 if melee else 1.0)
+	# étincelles brûlantes, projetées surtout vers l'arrière du coup
+	game.fx.burst(p - d * 0.3, Color(1, 0.82, 0.4), int(6 + 12 * big), 12.0 + 10.0 * big, 0.07, 0.28)
+	# éclats de blindage (couleur du mecha touché)
+	game.fx.burst(p, data.color.darkened(0.25), int(2 + 5 * big), 6.0 + 4.0 * big, 0.14 + 0.1 * big, 0.8, false)
+	# traits de choc en éventail
+	for i in int(3 + big * 3):
+		var r := (-d + Vector3(randf_range(-0.8, 0.8), randf_range(-0.4, 0.9), randf_range(-0.8, 0.8))).normalized()
+		game.fx.streak(p, r, 0.8 + big * 1.4, Color(1, 0.9, 0.65), 0.1, 0.05 + 0.03 * big)
+	game.fx.flash(p, Color(1, 0.85, 0.55), 0.45 + big * 0.7)
+	game.fx.smoke(p, Vector3.UP * 1.2 - d * 1.5, Color(0.24, 0.23, 0.23), 0.3, 0.9 + big * 0.8, 0.7)
+	if melee or kind in ["heavy", "charged", "throw"]:
+		game.fx.ring(p, 1.6 + big * 1.5, Color(1, 1, 1), 0.16)
+	game.shake_at(p, 0.12 + 0.3 * big)
+	game.punch_at(p, d + Vector3.UP * 0.15, 0.15 + 0.35 * big)
+
+
 func can_act() -> bool:
 	return not dead and stun_t <= 0.0 and game.fighting
 
@@ -906,6 +951,10 @@ func take_hit(dmg: float, knock: Vector3, stun: float, from: Mech, at := Vector3
 			state = "move"
 		combo = 0
 	game.on_hit(self, dmg)
+	_impact_fx(at, dir, dmg, from, kind)
+	# gros calibres : court arrêt sur image (compté en images de simulation)
+	if from and not (from.state in MELEE_STATES) and dmg >= 40.0 and kind == "":
+		game.hitstop(0.045)
 	if part_hp[part] <= 0.0 and not lost.has(part) and hp > 0.0:
 		_break(part, knock)
 	if hp <= 0.0 and not dead:
@@ -2543,6 +2592,7 @@ func _weapons() -> void:
 		velocity.y += kick * 0.35
 	# boule de feu en cône, fumée noire qui traîne, poussière au sol
 	game.fx.muzzle_blast(mz, aim_dir(), kick, global_position if is_on_floor() else Vector3.INF)
+	_muzzle_star(mz, aim_dir(), kick)
 	# Grosse douille éjectée sur le côté
 	var side := aim_flat().cross(Vector3.UP).normalized()
 	if not cls in ["tesla", "warden"]:
