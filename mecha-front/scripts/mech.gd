@@ -3422,6 +3422,15 @@ func _process(delta: float) -> void:
 		knee_r_a = -knee_r_a * 0.6
 	leg_l.rotation.x = lerpf(leg_l.rotation.x, -leg_a_l - rt, k)
 	leg_r.rotation.x = lerpf(leg_r.rotation.x, -leg_a_r - rt, k)
+	# Hangar : suspendu aux chaînes, inerte (jambes ballantes, tête basse)
+	var hung: bool = has_meta("garage_home") and not (input is DemoInput and (input as DemoInput).active)
+	if hung:
+		leg_a_l = 0.04 + sin(hover_t * 0.9) * 0.03
+		leg_a_r = -0.02 + sin(hover_t * 0.9 + 1.0) * 0.03
+		knee_l_a = 0.12
+		knee_r_a = 0.16
+		guard_k = 0.0
+		side_tilt = 0.0
 	var tilt := side_tilt if state == "move" else 0.0
 	leg_l.rotation.z = lerpf(leg_l.rotation.z, -0.04 * guard_k + tilt, k)
 	leg_r.rotation.z = lerpf(leg_r.rotation.z, 0.04 * guard_k + tilt, k)
@@ -3433,6 +3442,12 @@ func _process(delta: float) -> void:
 		arm_r_x = -0.6 if cls == "lancer" else -0.22
 		arm_l_x = -0.15
 		arm_l_z = -0.06
+	if has_meta("garage_home") and not (input is DemoInput and (input as DemoInput).active):
+		# pendu : bras qui tombent droits le long du corps
+		arm_r_x = 0.05
+		arm_l_x = 0.05
+		arm_l_z = 0.05
+		arm_r_z = -0.05
 	# les bras ballottent avec l'inertie
 	arm_l.rotation.x = lerpf(arm_l.rotation.x, arm_l_x - sway.x * 0.9, k)
 	arm_r.rotation.x = lerpf(arm_r.rotation.x, arm_r_x - sway.x * 0.5, k)

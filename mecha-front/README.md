@@ -171,6 +171,11 @@ godot --headless --fixed-fps 60 --script res://tests/determinism_test.gd
 
 Options après `--` : `seed=`, `fam0=`, `cls0=`, `fam1=`, `cls1=` (index dans `data/mechs.json`).
 
+## Version 1.38
+
+- **Hangar** : les mechas pendent inertes à leurs chaînes, bras le long du corps et jambes ballantes. La démonstration des attaques ne se lance qu'avec le bouton **VOIR LES ATTAQUES** (ou A / Entrée), et s'arrête de la même façon.
+- **Surchauffe plus impressionnante** : explosion de vapeur, flash et onde de choc au sol, colonne de chaleur, deux jets de vapeur qui crèvent les épaules, secousse. Pendant la surchauffe, ailettes de refroidissement rouges, lueur rouge qui éclaire le mecha et le sol, jets de vapeur par à-coups, arcs et braises.
+
 ## Version 1.37
 
 - **Nouvel écran HANGAR** dans le menu principal : un grand hangar industriel où les mechas pendent à de grosses chaînes. On choisit une classe dans la liste (ou PRECEDENT / SUIVANT, croix de la manette) : sa fiche affiche stats, armes, dégâts, combo, arme 2, spéciale et leurs temps de recharge, et le mecha fait la démonstration de ses attaques en boucle sur un mannequin (tir, combo léger, coup lourd, arme 2, spéciale).

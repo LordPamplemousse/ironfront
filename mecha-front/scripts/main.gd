@@ -11,7 +11,7 @@ const RESPAWN_TICKS := 180
 const P_COLORS := [Color(1.0, 0.6, 0.15), Color(0.3, 0.8, 1.0), Color(0.5, 1.0, 0.4), Color(1.0, 0.45, 0.85), Color(1.0, 0.92, 0.3)]
 const DIFF_NAMES := ["FACILE", "NORMALE", "DIFFICILE"]
 const DIFF_LEVEL := [0.15, 0.55, 0.95]
-const GAME_VERSION := "1.37"
+const GAME_VERSION := "1.38"
 const MENU := ["solo", "versus", "online", "diff", "volume", "music", "sfx", "sens", "full", "controls", "quit", "options", "back", "p2", "p3", "p4"]
 ## Menu principal court ; les réglages sont dans un écran OPTIONS à part.
 const MAIN_IDS := ["solo", "range", "tuto", "versus", "online", "garage", "defis", "options", "controls", "quit"]
@@ -2325,6 +2325,10 @@ func _action(a: String, p: int) -> void:
 				_garage_pick(garage_i + 1)
 			elif a in ["back", "back_pad", "quit"]:
 				_leave_garage()
+			elif a in ["gar_demo", "ok"] and garage_demo:
+				garage_demo.active = not garage_demo.active
+				garage_demo.t = 0.0
+				sfx.play("ok")
 		"defis":
 			if a in ["ok", "back", "back_pad", "quit"]:
 				_set_mode("title")
@@ -4400,7 +4404,8 @@ func _garage_spawn() -> void:
 	for i in range(1, 4):
 		mechs[i].target = dummy
 	garage_demo = me.input
-	garage_demo.active = true
+	garage_demo.active = false
+	garage_demo.t = 0.0
 	fighting = true
 
 
@@ -4439,7 +4444,7 @@ func _garage_tick() -> void:
 	if me and garage_demo:
 		me.special_cd = 0.0
 		me.sec_cd = 0.0
-		if garage_demo.t > 9.6:
+		if garage_demo.t > 9.6 or not garage_demo.active:
 			me.ammo = int(me.data.mag)
 
 
@@ -4509,12 +4514,13 @@ func _draw_garage(size: Vector2) -> void:
 	var sd := str(d.get("special_desc", "")).split("\n")
 	for li in sd.size():
 		_txt(Vector2(x + 6, yy + 90 + li * 8), sd[li], 6, Color(0.8, 0.8, 0.85))
-	# démonstration en cours
+	# démonstration à la demande : sinon le mecha pend, inerte
 	if garage_demo:
-		var st := garage_demo.step_name()
-		if st != "":
-			var br := Rect2(size.x * 0.5 - 70, size.y - 40, 140, 16)
-			_plate(br, MENU_ORANGE, 5.0)
-			_txt(Vector2(br.position.x, br.position.y + 12), "DEMO : " + st, 9, MENU_ORANGE, HORIZONTAL_ALIGNMENT_CENTER, br.size.x)
+		var br := Rect2(size.x * 0.5 - 70, size.y - 40, 140, 16)
+		if garage_demo.active:
+			var st := garage_demo.step_name()
+			_button(br, ("DEMO : " + st) if st != "" else "ARRETER LA DEMO", "act:gar_demo", MENU_ORANGE)
+		else:
+			_button(br, "VOIR LES ATTAQUES", "act:gar_demo", MENU_ORANGE)
 	_button(Rect2(size.x * 0.5 - 158, size.y - 40, 72, 16), "< PRECEDENT", "gar:%d" % ((garage_i + n - 1) % n))
 	_button(Rect2(size.x * 0.5 + 86, size.y - 40, 72, 16), "SUIVANT >", "gar:%d" % ((garage_i + 1) % n))
