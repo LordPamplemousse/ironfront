@@ -171,6 +171,11 @@ godot --headless --fixed-fps 60 --script res://tests/determinism_test.gd
 
 Options après `--` : `seed=`, `fam0=`, `cls0=`, `fam1=`, `cls1=` (index dans `data/mechs.json`).
 
+## Version 1.39
+
+- **Moins pixelisé** : la 3D est maintenant rendue en pixels « moyens » par défaut. Nouveau réglage **PIXELS** dans les options : FIN, MOYEN ou FORT (l'ancien rendu).
+- **Hangar** : le mecha choisi est face à toi quand il pend ; il se tourne vers le mannequin pendant la démonstration.
+
 ## Version 1.38
 
 - **Hangar** : les mechas pendent inertes à leurs chaînes, bras le long du corps et jambes ballantes. La démonstration des attaques ne se lance qu'avec le bouton **VOIR LES ATTAQUES** (ou A / Entrée), et s'arrête de la même façon.

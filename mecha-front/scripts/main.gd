@@ -11,14 +11,14 @@ const RESPAWN_TICKS := 180
 const P_COLORS := [Color(1.0, 0.6, 0.15), Color(0.3, 0.8, 1.0), Color(0.5, 1.0, 0.4), Color(1.0, 0.45, 0.85), Color(1.0, 0.92, 0.3)]
 const DIFF_NAMES := ["FACILE", "NORMALE", "DIFFICILE"]
 const DIFF_LEVEL := [0.15, 0.55, 0.95]
-const GAME_VERSION := "1.38"
-const MENU := ["solo", "versus", "online", "diff", "volume", "music", "sfx", "sens", "full", "controls", "quit", "options", "back", "p2", "p3", "p4"]
+const GAME_VERSION := "1.39"
+const MENU := ["solo", "versus", "online", "diff", "volume", "music", "sfx", "sens", "full", "controls", "quit", "options", "back", "p2", "p3", "p4", "pixels"]
 ## Menu principal court ; les réglages sont dans un écran OPTIONS à part.
 const MAIN_IDS := ["solo", "range", "tuto", "versus", "online", "garage", "defis", "options", "controls", "quit"]
 ## ÉCRAN SCINDÉ : nombre de joueurs sur la même machine
 const SPLIT_IDS := ["p2", "p3", "p4", "back"]
-const OPT_IDS := ["volume", "music", "sfx", "sens", "full", "back"]
-const SETTING_IDS := ["volume", "music", "sfx", "sens", "full"]
+const OPT_IDS := ["volume", "music", "sfx", "sens", "pixels", "full", "back"]
+const SETTING_IDS := ["volume", "music", "sfx", "sens", "pixels", "full"]
 const MAIN_DESC := {
 	"solo": "Un joueur contre l'IA.",
 	"tuto": "Apprendre les bases en 2 minutes.",
@@ -36,10 +36,12 @@ const MAIN_DESC := {
 	"sfx": "Volume des effets : tirs, impacts, menus.",
 	"sens": "Sensibilite de la visee a la souris et au stick.",
 	"full": "Plein ecran ou fenetre (F11).",
+	"pixels": "Taille des pixels de la 3D : fin, moyen ou fort (PS1).",
 	"back": "Revenir au menu principal.",
 }
 const VIRTUAL_H := 270.0 # l'interface est pensée en 480x270 puis agrandie (texte net)
-const SHRINK := 3 # la 3D est rendue en basse résolution (look PS1)
+const SHRINK_NAMES := ["FIN", "MOYEN", "FORT"]
+var SHRINK := 2 # la 3D est rendue en basse résolution (look PS1) : 1 fin, 2 moyen, 3 fort
 
 var world: Node3D
 var arena: Arena
@@ -169,6 +171,7 @@ func _load_settings() -> void:
 		music_vol = int(c.get_value("audio", "music", 6))
 		sfx_vol = int(c.get_value("audio", "sfx", 8))
 		sens = int(c.get_value("input", "sens", 5))
+		SHRINK = clampi(int(c.get_value("video", "pixels", 2)), 1, 3)
 		fullscreen = bool(c.get_value("video", "fullscreen", true))
 		ip_text = str(c.get_value("net", "ip", ""))
 		if int(c.get_value("input", "binds_v", 0)) == 2: # v2 : boutons de souris inclus
@@ -194,6 +197,7 @@ func _save_settings() -> void:
 	c.set_value("audio", "music", music_vol)
 	c.set_value("audio", "sfx", sfx_vol)
 	c.set_value("input", "sens", sens)
+	c.set_value("video", "pixels", SHRINK)
 	c.set_value("video", "fullscreen", fullscreen)
 	c.set_value("net", "ip", ip_text)
 	c.set_value("input", "binds", PlayerInput.binds_to_save())
@@ -1950,6 +1954,10 @@ func _change_setting(id: String, d: int) -> void:
 		"music": music_vol = clampi(music_vol + d, 0, 10)
 		"sfx": sfx_vol = clampi(sfx_vol + d, 0, 10)
 		"sens": sens = clampi(sens + d, 1, 10)
+		"pixels":
+			SHRINK = clampi(SHRINK + d, 1, 3)
+			for v in views:
+				v.cont.stretch_shrink = SHRINK
 		"full": fullscreen = not fullscreen
 	_apply_settings()
 	_save_settings()
@@ -2600,6 +2608,7 @@ func _menu_label(id: String) -> String:
 		"music": return "MUSIQUE : < %d / 10 >" % music_vol
 		"sfx": return "EFFETS : < %d / 10 >" % sfx_vol
 		"sens": return "SENSIBILITE VISEE : < %d / 10 >" % sens
+		"pixels": return "PIXELS : < %s >" % SHRINK_NAMES[SHRINK - 1]
 		"full": return "PLEIN ECRAN : %s" % ("OUI" if fullscreen else "NON")
 		"controls": return "COMMANDES"
 		"quit": return "QUITTER"
@@ -2867,7 +2876,7 @@ func _draw_options(size: Vector2) -> void:
 	var pr := Rect2(size.x / 2 - 150, 52, 300, OPT_IDS.size() * 24.0 + 8)
 	_panel(pr, "OPTIONS")
 	menu_i = clampi(menu_i, 0, OPT_IDS.size() - 1)
-	var labels := {"diff": "DIFFICULTE IA", "volume": "VOLUME GENERAL", "music": "MUSIQUE", "sfx": "EFFETS", "sens": "VISEE", "full": "PLEIN ECRAN", "back": "RETOUR"}
+	var labels := {"diff": "DIFFICULTE IA", "volume": "VOLUME GENERAL", "music": "MUSIQUE", "sfx": "EFFETS", "sens": "VISEE", "pixels": "PIXELS", "full": "PLEIN ECRAN", "back": "RETOUR"}
 	for i in OPT_IDS.size():
 		var id: String = OPT_IDS[i]
 		var r := Rect2(pr.position.x + 4, pr.position.y + 4 + i * 24.0, pr.size.x - 8, 20)
@@ -2887,6 +2896,7 @@ func _draw_options(size: Vector2) -> void:
 			"music": val = "%d / 10" % music_vol
 			"sfx": val = "%d / 10" % sfx_vol
 			"sens": val = "%d / 10" % sens
+			"pixels": val = SHRINK_NAMES[SHRINK - 1]
 			"full": val = "OUI" if fullscreen else "NON"
 		var mi := MENU.find(id)
 		var ax := r.end.x - 136
@@ -4442,6 +4452,10 @@ func _garage_tick() -> void:
 				m.part_hp[pp] = m.max_hp * float(MechData.PARTS[pp][0])
 	var me: Mech = mechs[0] if mechs.size() > 0 else null
 	if me and garage_demo:
+		# pendu : face à la caméra ; en démo : tourné vers le mannequin
+		var dir := Vector3(1, 0, 0) if garage_demo.active else Vector3(0.3, 0, 1).normalized()
+		me.look_dir = dir
+		me.yaw = atan2(dir.x, dir.z)
 		me.special_cd = 0.0
 		me.sec_cd = 0.0
 		if garage_demo.t > 9.6 or not garage_demo.active:
