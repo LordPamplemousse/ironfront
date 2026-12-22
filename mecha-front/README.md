@@ -171,6 +171,12 @@ godot --headless --fixed-fps 60 --script res://tests/determinism_test.gd
 
 Options après `--` : `seed=`, `fam0=`, `cls0=`, `fam1=`, `cls1=` (index dans `data/mechs.json`).
 
+## Version 1.1
+
+- **16e classe : Spectre** (infiltrateur) : fusil à rafale, fumigène qui brouille la visée des ennemis, Camouflage (5 s quasi invisible, premier coup +50 %).
+- Correctifs : l'IA du Lancer garde sa charge jusqu'au tir, l'arc du Tesla est visible même hors de portée.
+- Équilibrage des 16 classes d'après 120 matchs simulés.
+
 ## Version 1.0
 
 - **15 classes** : 8 nouvelles, chacune avec sa propre arme, son arme 2 et sa spéciale.
