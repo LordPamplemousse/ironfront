@@ -11,7 +11,7 @@ const RESPAWN_TICKS := 180
 const P_COLORS := [Color(1.0, 0.6, 0.15), Color(0.3, 0.8, 1.0), Color(0.5, 1.0, 0.4), Color(1.0, 0.45, 0.85), Color(1.0, 0.92, 0.3)]
 const DIFF_NAMES := ["FACILE", "NORMALE", "DIFFICILE"]
 const DIFF_LEVEL := [0.15, 0.55, 0.95]
-const GAME_VERSION := "1.51"
+const GAME_VERSION := "1.52"
 const MENU := ["solo", "versus", "online", "diff", "volume", "music", "sfx", "sens", "full", "controls", "quit", "options", "back", "p2", "p3", "p4", "pixels"]
 ## Menu principal court ; les réglages sont dans un écran OPTIONS à part.
 const MAIN_IDS := ["play", "train", "garage", "system", "quit"]
@@ -86,7 +86,20 @@ const PAINTS := [["ORIGINE", null],
 	["SECURITE", [Color(0.95, 0.55, 0.08), Color(0.15, 0.15, 0.15)]],
 	["OR", [Color(0.8, 0.62, 0.2), Color(0.25, 0.2, 0.12)]]]
 ## Peinture de chaque joueur : [palette, numéro, sticker torse, sticker épaule, sticker jambe]
-var paints := [[0, -1, 0, 0, 0], [0, -1, 0, 0, 0], [0, -1, 0, 0, 0], [0, -1, 0, 0, 0], [0, -1, 0, 0, 0]]
+## [palette, numéro, sticker torse, sticker épaule, sticker jambe, couleur 1, couleur 2, néons]
+## (couleurs : -1 = celles de la palette)
+var paints := [[0, -1, 0, 0, 0, -1, -1, 0], [0, -1, 0, 0, 0, -1, -1, 0], [0, -1, 0, 0, 0, -1, -1, 0], [0, -1, 0, 0, 0, -1, -1, 0], [0, -1, 0, 0, 0, -1, -1, 0]]
+## Nuancier de l'atelier
+const SWATCH := [["GRIS", Color(0.5, 0.52, 0.55)], ["ANTHRACITE", Color(0.2, 0.21, 0.24)], ["NOIR", Color(0.08, 0.08, 0.1)],
+	["BLANC", Color(0.85, 0.86, 0.85)], ["SABLE", Color(0.72, 0.6, 0.38)], ["KAKI", Color(0.42, 0.44, 0.26)],
+	["OLIVE", Color(0.3, 0.38, 0.2)], ["ROUILLE", Color(0.5, 0.25, 0.12)], ["ROUGE", Color(0.6, 0.1, 0.08)],
+	["ORANGE", Color(0.95, 0.5, 0.1)], ["JAUNE", Color(0.95, 0.8, 0.15)], ["BLEU", Color(0.15, 0.3, 0.6)],
+	["MARINE", Color(0.1, 0.14, 0.28)], ["CYAN", Color(0.1, 0.6, 0.7)], ["VIOLET", Color(0.4, 0.2, 0.55)], ["ROSE", Color(0.85, 0.35, 0.6)]]
+const GLOWS := [["ORIGINE", null], ["CYAN", Color(0.2, 0.85, 1.0)], ["ROUGE", Color(1.0, 0.15, 0.1)], ["VERT", Color(0.3, 1.0, 0.35)],
+	["AMBRE", Color(1.0, 0.6, 0.1)], ["VIOLET", Color(0.7, 0.3, 1.0)], ["ROSE", Color(1.0, 0.3, 0.75)], ["BLANC", Color(0.95, 0.95, 1.0)]]
+const ATELIER_ROWS := ["PALETTE", "COULEUR 1", "COULEUR 2", "NEONS", "NUMERO", "STICKER TORSE", "STICKER EPAULE", "STICKER JAMBE", "TERMINER"]
+var atelier_p := -1 # joueur dont l'atelier est ouvert
+var atelier_i := 0
 var teams := false # 4 mechas : 2 contre 2 (J1 + J3 contre J2 + J4)
 var hud_px := Vector2.ZERO # décalage (pixels) de la vue en cours de dessin
 var events := [["", 0.0], ["", 0.0], ["", 0.0], ["", 0.0], ["", 0.0]] # message de démembrement par joueur
@@ -1393,15 +1406,26 @@ func paint_of(i: int, cls: String) -> Array:
 		return [null, "", 0]
 	var pt: Array = paints[i]
 	var num: String = "%02d" % int(pt[1]) if int(pt[1]) >= 0 else ""
-	return [PAINTS[int(pt[0]) % PAINTS.size()][1], num, [int(pt[2]), int(pt[3]), int(pt[4])]]
+	var cols = PAINTS[int(pt[0]) % PAINTS.size()][1]
+	var c1i := int(pt[5]) if pt.size() > 7 else -1
+	var c2i := int(pt[6]) if pt.size() > 7 else -1
+	if c1i >= 0 or c2i >= 0:
+		var base: Array = cols if cols is Array else [MechData.make(MechData.frame_of(cls), cls).color, MechData.make(MechData.frame_of(cls), cls).color2]
+		cols = [SWATCH[c1i][1] if c1i >= 0 else base[0], SWATCH[c2i][1] if c2i >= 0 else base[1]]
+	var glow = GLOWS[int(pt[7]) % GLOWS.size()][1] if pt.size() > 7 else null
+	return [cols, num, [int(pt[2]), int(pt[3]), int(pt[4])], glow]
 
 
 func _paint_from(v: Array) -> Array:
 	var e := MechModel.EMBLEMS.size() - 1
-	var out := [clampi(int(v[0]), 0, PAINTS.size() - 1), clampi(int(v[1]), -1, 99), clampi(int(v[2]), 0, e), 0, 0]
+	var out := [clampi(int(v[0]), 0, PAINTS.size() - 1), clampi(int(v[1]), -1, 99), clampi(int(v[2]), 0, e), 0, 0, -1, -1, 0]
 	if v.size() >= 5:
 		out[3] = clampi(int(v[3]), 0, e)
 		out[4] = clampi(int(v[4]), 0, e)
+	if v.size() >= 8:
+		out[5] = clampi(int(v[5]), -1, SWATCH.size() - 1)
+		out[6] = clampi(int(v[6]), -1, SWATCH.size() - 1)
+		out[7] = clampi(int(v[7]), 0, GLOWS.size() - 1)
 	return out
 
 
@@ -1413,19 +1437,10 @@ func _serial_txt(p: int, cn: String) -> String:
 
 ## Ligne de peinture sous la fenêtre du mecha : couleurs, numéro, emblème.
 func _paint_row(p: int, fr: Rect2) -> void:
-	var pt: Array = paints[p]
-	var labels := [PAINTS[int(pt[0])][0], "N." + _serial_txt(p, MechData.CLASSES[sel[p][1]]),
-		"T:" + MechModel.EMBLEMS[int(pt[2])], "E:" + MechModel.EMBLEMS[int(pt[3])], "J:" + MechModel.EMBLEMS[int(pt[4])]]
-	for k in 5:
-		# ligne du haut : peinture, numéro ; ligne du bas : stickers torse / épaule / jambe
-		var row := 0 if k < 2 else 1
-		var n := 2 if row == 0 else 3
-		var col := k if row == 0 else k - 2
-		var w := fr.size.x / n
-		var b := Rect2(fr.position.x + col * w, fr.end.y - 21 + row * 11, w - 1.0, 10)
-		var over := _hit(b, "paint:%d:%d" % [p, k])
-		ui.draw_rect(b, MENU_ORANGE if over else Color(0.02, 0.02, 0.03, 0.85))
-		_txt(Vector2(b.position.x, b.position.y + 7.5), labels[k], 6, Color(0.05, 0.04, 0.03) if over else Color(0.85, 0.85, 0.88), HORIZONTAL_ALIGNMENT_CENTER, b.size.x)
+	var b := Rect2(fr.position.x + 2, fr.end.y - 13, fr.size.x - 4, 11)
+	var over := _hit(b, "atl_open:%d" % p)
+	ui.draw_rect(b, MENU_ORANGE if over or atelier_p == p else Color(0.02, 0.02, 0.03, 0.85))
+	_txt(Vector2(b.position.x, b.position.y + 8.5), "ATELIER : COULEURS, NEONS, STICKERS", 6, Color(0.05, 0.04, 0.03) if over or atelier_p == p else Color(0.9, 0.9, 0.92), HORIZONTAL_ALIGNMENT_CENTER, b.size.x)
 
 
 ## 2 contre 2 : seulement à 4 mechas.
@@ -1919,6 +1934,16 @@ func _mouse_click() -> void:
 		net.steam_invite_friend(fid)
 		friends_sent[fid] = true
 		sfx.play("ok")
+	elif a.begins_with("atl_open:"):
+		var ap := int(a.substr(9))
+		if ap >= 0 and ap < 5 and not ready_p[ap]:
+			atelier_p = ap
+			atelier_i = 0
+			sfx.play("ok")
+	elif a.begins_with("atl:"):
+		var ab := a.split(":")
+		atelier_i = int(ab[1])
+		_atelier_change(int(ab[2]))
 	elif a.begins_with("paint:"):
 		var pp := a.split(":")
 		var who := int(pp[1])
@@ -2426,6 +2451,27 @@ func _action(a: String, p: int) -> void:
 				who = 0 if not versus else maxi(p, 0)
 			if net_on:
 				who = net_me
+			if atelier_p >= 0:
+				if atelier_p != who and versus and not net_on:
+					return
+				if a == "up":
+					atelier_i = (atelier_i + ATELIER_ROWS.size() - 1) % ATELIER_ROWS.size()
+					sfx.play("menu")
+				elif a == "down":
+					atelier_i = (atelier_i + 1) % ATELIER_ROWS.size()
+					sfx.play("menu")
+				elif a in ["left", "right"]:
+					_atelier_change(-1 if a == "left" else 1)
+				elif a == "ok":
+					if ATELIER_ROWS[atelier_i] == "TERMINER":
+						atelier_p = -1
+						sfx.play("ok")
+					else:
+						_atelier_change(1)
+				elif a in ["back", "back_pad", "quit"]:
+					atelier_p = -1
+					sfx.play("menu")
+				return
 			if a in ["left", "right", "up", "down"]:
 				if not ready_p[who]:
 					# liste en deux colonnes : haut/bas dans la colonne,
@@ -2567,7 +2613,10 @@ func _draw_ui() -> void:
 		"controls": _draw_controls(size)
 		"defis": _draw_defis(size)
 		"garage": _draw_garage(size)
-		"select": _draw_select(size)
+		"select":
+			_draw_select(size)
+			if atelier_p >= 0:
+				_draw_atelier(size)
 		"online": _draw_online(size)
 		_: _draw_hud(size)
 	if friends_open and mode in ["select", "online"]:
@@ -4722,3 +4771,108 @@ func _draw_vote(size: Vector2) -> void:
 	if vote_done_t >= 0.0 and vote_win >= 0:
 		_txt(Vector2(0, size.y - 30), Arena.NAMES[vote_win], 16, Color(1, 0.8, 0.45), HORIZONTAL_ALIGNMENT_CENTER, size.x)
 	_nav_hint(size)
+
+
+
+# ---------------------------------------------------------------- atelier de peinture
+## Change la ligne choisie de l'atelier (sens : -1 ou +1).
+func _atelier_change(dir: int) -> void:
+	var who := atelier_p
+	if who < 0:
+		return
+	var pt: Array = paints[who]
+	while pt.size() < 8:
+		pt.append(-1 if pt.size() in [5, 6] else 0)
+	match ATELIER_ROWS[atelier_i]:
+		"PALETTE":
+			pt[0] = (int(pt[0]) + dir + PAINTS.size()) % PAINTS.size()
+			pt[5] = -1
+			pt[6] = -1
+		"COULEUR 1":
+			pt[5] = (int(pt[5]) + dir + SWATCH.size() + 1) % (SWATCH.size() + 1) - 1 if int(pt[5]) >= -1 else 0
+		"COULEUR 2":
+			pt[6] = (int(pt[6]) + dir + SWATCH.size() + 1) % (SWATCH.size() + 1) - 1 if int(pt[6]) >= -1 else 0
+		"NEONS":
+			pt[7] = (int(pt[7]) + dir + GLOWS.size()) % GLOWS.size()
+		"NUMERO":
+			var cur := int(pt[1]) if int(pt[1]) >= 0 else int(MechModel.SERIALS.get(MechData.CLASSES[sel[who][1]], "0"))
+			pt[1] = (cur + dir + 100) % 100
+		"STICKER TORSE", "STICKER EPAULE", "STICKER JAMBE":
+			var k := 2 + ["STICKER TORSE", "STICKER EPAULE", "STICKER JAMBE"].find(ATELIER_ROWS[atelier_i])
+			if dir > 0:
+				pt[k] = _next_sticker(int(pt[k]))
+			else:
+				var n := MechModel.EMBLEMS.size()
+				var c := int(pt[k])
+				for i in n:
+					c = (c + n - 1) % n
+					if sticker_unlocked(c):
+						break
+				pt[k] = c
+		"TERMINER":
+			atelier_p = -1
+			sfx.play("ok")
+			return
+	sfx.play("menu")
+	_save_settings()
+	_make_preview()
+	if net_on:
+		_send_pick()
+
+
+func _draw_atelier(size: Vector2) -> void:
+	var who := atelier_p
+	var pt: Array = paints[who]
+	var cn: String = MechData.CLASSES[sel[who][1]]
+	var d: Dictionary = MechData.make(MechData.frame_of(cn), cn)
+	var pal = PAINTS[int(pt[0]) % PAINTS.size()][1]
+	var col1: Color = SWATCH[int(pt[5])][1] if int(pt[5]) >= 0 else (pal[0] if pal is Array else d.color)
+	var col2: Color = SWATCH[int(pt[6])][1] if int(pt[6]) >= 0 else (pal[1] if pal is Array else d.color2)
+	var glow = GLOWS[int(pt[7])][1]
+	var gcol: Color = glow if glow is Color else d.glow
+	var rh := 15.0
+	var r := Rect2(size.x - 176, 56, 168, ATELIER_ROWS.size() * rh + 26)
+	_panel(r, "ATELIER J%d" % (who + 1))
+	for i in ATELIER_ROWS.size():
+		var row: String = ATELIER_ROWS[i]
+		var rr := Rect2(r.position.x + 4, r.position.y + 6 + i * rh, r.size.x - 8, rh - 2)
+		var on := i == atelier_i
+		ui.draw_rect(rr, MENU_ORANGE if on else Color(1, 1, 1, 0.03))
+		var tc := Color(0.05, 0.04, 0.03) if on else Color(0.9, 0.9, 0.92)
+		if row == "TERMINER":
+			_hit(rr, "atl:%d:1" % i)
+			_txt(Vector2(rr.position.x, rr.position.y + 10), row, 8, tc, HORIZONTAL_ALIGNMENT_CENTER, rr.size.x)
+			continue
+		_txt(Vector2(rr.position.x + 4, rr.position.y + 10), row, 7, tc)
+		var val := ""
+		var sw = null
+		match row:
+			"PALETTE": val = PAINTS[int(pt[0]) % PAINTS.size()][0]
+			"COULEUR 1":
+				val = SWATCH[int(pt[5])][0] if int(pt[5]) >= 0 else "PALETTE"
+				sw = col1
+			"COULEUR 2":
+				val = SWATCH[int(pt[6])][0] if int(pt[6]) >= 0 else "PALETTE"
+				sw = col2
+			"NEONS":
+				val = GLOWS[int(pt[7])][0]
+				sw = gcol
+			"NUMERO": val = _serial_txt(who, cn)
+			"STICKER TORSE": val = MechModel.EMBLEMS[int(pt[2])]
+			"STICKER EPAULE": val = MechModel.EMBLEMS[int(pt[3])]
+			"STICKER JAMBE": val = MechModel.EMBLEMS[int(pt[4])]
+		var vx := rr.position.x + 78
+		var bl := Rect2(vx, rr.position.y + 1, 10, rh - 4)
+		var br := Rect2(rr.end.x - 12, rr.position.y + 1, 10, rh - 4)
+		for side in 2:
+			var bb := bl if side == 0 else br
+			var ov := _hit(bb, "atl:%d:%d" % [i, -1 if side == 0 else 1])
+			ui.draw_rect(bb, Color(1, 1, 1) if ov else Color(0.15, 0.15, 0.17))
+			_txt(Vector2(bb.position.x, bb.position.y + 9), "<" if side == 0 else ">", 8, Color(0.05, 0.05, 0.06) if ov else Color(1, 0.6, 0.2), HORIZONTAL_ALIGNMENT_CENTER, bb.size.x)
+		var tx := vx + 12
+		if sw is Color:
+			ui.draw_rect(Rect2(tx, rr.position.y + 2, 9, rh - 6), sw)
+			ui.draw_rect(Rect2(tx, rr.position.y + 2, 9, rh - 6), Color(0, 0, 0), false, 1.0)
+			tx += 11
+		_txt(Vector2(tx, rr.position.y + 10), val, 7, tc, HORIZONTAL_ALIGNMENT_CENTER, br.position.x - tx)
+	_txt(Vector2(r.position.x, r.end.y - 6), "HAUT/BAS : LIGNE   GAUCHE/DROITE : CHANGER", 5, Color(0.6, 0.62, 0.68), HORIZONTAL_ALIGNMENT_CENTER, r.size.x)

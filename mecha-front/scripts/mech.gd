@@ -20,8 +20,8 @@ const PART_DMG := 1.5 # les pièces cassent avant que le mecha ne meure
 ## Classes à arme de corps à corps : le TIR frappe avec l'arme à deux mains
 ## (pas de projectile). [cadence, dégâts, allonge]
 const MELEE_WEAPON := {
-	"striker": [0.36, 50.0, 3.0], "ronin": [0.42, 47.0, 3.6], "vanguard": [0.55, 50.0, 3.8],
-	"brawler": [0.58, 61.0, 3.5], "titan": [0.68, 72.0, 4.3],
+	"striker": [0.36, 58.0, 3.0], "ronin": [0.42, 60.0, 3.6], "vanguard": [0.55, 58.0, 3.8],
+	"brawler": [0.58, 70.0, 3.5], "titan": [0.68, 83.0, 4.3],
 }
 
 var game
@@ -238,6 +238,8 @@ func setup(g, fam: String, klass: String, idx: int) -> void:
 			data.color2 = pt[0][1]
 		serial = pt[1]
 		emblem_kind = pt[2] if typeof(pt[2]) == TYPE_ARRAY else [int(pt[2]), 0, 0]
+		if pt.size() > 3 and pt[3] is Color:
+			data.glow = pt[3]
 	team = idx
 	max_hp = data.hp
 	hp = max_hp
@@ -1962,6 +1964,10 @@ func _melee_check(d: float, rng: float) -> void:
 	match melee_kind:
 		"kick": dmg = data.melee_dmg[0] * 0.45
 		"stab": dmg = float(MELEE_WEAPON[cls][1]) if MELEE_WEAPON.has(cls) and not lost.has("arm_r") else 40.0
+		"normal":
+			# l'arme de mêlée fait ses vrais dégâts : coups 1-2 normaux, 3e coup lourd
+			if MELEE_WEAPON.has(cls) and not lost.has("arm_r"):
+				dmg = float(MELEE_WEAPON[cls][1]) * [0.85, 0.85, 1.35][combo]
 	if frenzy_t > 0.0:
 		dmg *= 1.6
 	if riposte_t > 0.0:
@@ -2872,6 +2878,13 @@ func _shockwave(r: float, dmg: float) -> void:
 func _spawn(kind: String, pos: Vector3, v: Vector3, dmg: float) -> void:
 	if hot_mag:
 		dmg *= 1.25
+	# canon collé à un mur : la bouche dépasse de l'autre côté. Le projectile
+	# part alors du point où le mur coupe la ligne buste -> bouche.
+	var chest := global_position + Vector3.UP * 1.8
+	var q := PhysicsRayQueryParameters3D.create(chest, pos, 1)
+	var wh := get_world_3d().direct_space_state.intersect_ray(q)
+	if not wh.is_empty():
+		pos = (wh.position as Vector3) - (pos - chest).normalized() * 0.15
 	game.spawn_projectile(self, kind, pos, v, dmg)
 
 
@@ -3118,7 +3131,7 @@ func _flame(delta: float) -> void:
 	_add_heat(1.3)
 	if is_instance_valid(target):
 		var to := target.hurt_center() - src
-		if to.length() < 9.0 and to.normalized().dot((dir + Vector3.UP * 0.05).normalized()) > 0.75:
+		if to.length() < 9.0 and to.normalized().dot((dir + Vector3.UP * 0.05).normalized()) > 0.75 and reach_clear(target):
 			if target.take_hit(8.0 * power_mult(), dir * 2.0, 0.0, self, target.random_hit_point(), dir):
 				target.burn = maxf(target.burn, 2.5)
 

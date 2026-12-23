@@ -260,10 +260,15 @@ func _physics_process(delta: float) -> void:
 	# test du mecha sur plusieurs points (le rail va très vite)
 	# tous les mechas ennemis peuvent être touchés (mêlée générale à 3 ou 4)
 	var foes := _foes()
+	# un mur touché pendant ce pas arrête la balle : on ne teste les mechas
+	# que jusqu'au point d'impact sur le mur
+	var stop := to
+	if hit:
+		stop = hit.position
 	if not foes.is_empty():
-		var steps := maxi(1, int(from.distance_to(to) / 0.6))
+		var steps := maxi(1, int(from.distance_to(stop) / 0.6))
 		for i in range(1, steps + 1):
-			var p := from.lerp(to, float(i) / steps)
+			var p := from.lerp(stop, float(i) / steps)
 			for m: Mech in foes:
 				if m.capsule_hit(p, radius):
 					target = m
@@ -378,6 +383,11 @@ func _end(at: Vector3, direct := false) -> void:
 		for m in _foes():
 			var d: float = m.hurt_center().distance_to(at)
 			var dh: bool = direct and m == target
+			if not dh and d < splash:
+				# pas de dégâts d'explosion à travers un mur
+				var lq := PhysicsRayQueryParameters3D.create(at + (m.hurt_center() - at).normalized() * 0.3, m.hurt_center(), 1)
+				if not get_world_3d().direct_space_state.intersect_ray(lq).is_empty():
+					continue
 			if dh or d < splash:
 				var k := 1.0 if dh else clampf(1.0 - d / splash, 0.35, 1.0)
 				var push: Vector3 = m.global_position - at

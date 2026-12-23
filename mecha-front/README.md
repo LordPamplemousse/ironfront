@@ -171,6 +171,13 @@ godot --headless --fixed-fps 60 --script res://tests/determinism_test.gd
 
 Options après `--` : `seed=`, `fam0=`, `cls0=`, `fam1=`, `cls1=` (index dans `data/mechs.json`).
 
+## Version 1.52
+
+- **Atelier de peinture** (bouton ATELIER sous le mecha, au hangar) : palette, couleur 1 et couleur 2 au choix parmi 16 teintes, couleur des néons (8 choix), numéro, et les 3 stickers. Haut/bas pour la ligne, gauche/droite pour changer, ou à la souris. Tout est sauvegardé et visible en ligne.
+- **Les tirs ne traversent plus les murs** : une balle qui touche un mur s'arrête là, même très rapide ; les explosions ne blessent plus derrière un mur ; le lance-flammes non plus ; et un canon collé à un mur ne tire plus de l'autre côté.
+- **Équilibrage** : les mechas de corps à corps frappent avec les vrais dégâts de leur arme (3e coup plus lourd) et ont 10 % de blindage en plus. Scatter, Hunter, Reaper, Breacher et Hybrid font moins mal ; Gunner, Spectre, Warden, Lancer et Artillery un peu plus ; Heavy plus solide.
+- Partie en ligne : tout le monde doit avoir la 1.52.
+
 ## Version 1.51
 
 - **Mechas de corps à corps** (Titan, Blade, Brawler, Ronin, Striker) : l'attaque principale est sur la gâchette de tir, comme une arme principale. Maintenir = combo continu. La portée suit l'allonge de l'arme.
