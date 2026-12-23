@@ -11,15 +11,25 @@ const RESPAWN_TICKS := 180
 const P_COLORS := [Color(1.0, 0.6, 0.15), Color(0.3, 0.8, 1.0), Color(0.5, 1.0, 0.4), Color(1.0, 0.45, 0.85), Color(1.0, 0.92, 0.3)]
 const DIFF_NAMES := ["FACILE", "NORMALE", "DIFFICILE"]
 const DIFF_LEVEL := [0.15, 0.55, 0.95]
-const GAME_VERSION := "1.47"
+const GAME_VERSION := "1.48"
 const MENU := ["solo", "versus", "online", "diff", "volume", "music", "sfx", "sens", "full", "controls", "quit", "options", "back", "p2", "p3", "p4", "pixels"]
 ## Menu principal court ; les réglages sont dans un écran OPTIONS à part.
-const MAIN_IDS := ["solo", "range", "tuto", "versus", "online", "garage", "defis", "options", "controls", "quit"]
+const MAIN_IDS := ["play", "train", "garage", "system", "quit"]
+## Sous-menus du menu principal (le reste du jeu est rangé ici)
+const SUB_IDS := {
+	"play": ["solo", "versus", "online", "back"],
+	"train": ["range", "tuto", "defis", "back"],
+	"system": ["options", "controls", "back"],
+}
+const MENU_NAMES := {"play": "JOUER", "train": "ENTRAINEMENT", "system": "SYSTEME", "solo": "SOLO", "tuto": "TUTORIEL", "range": "STAND DE TIR", "garage": "HANGAR", "defis": "DEFIS", "versus": "ECRAN SCINDE", "online": "EN LIGNE", "options": "REGLAGES", "controls": "COMMANDES", "quit": "QUITTER", "back": "RETOUR"}
 ## ÉCRAN SCINDÉ : nombre de joueurs sur la même machine
 const SPLIT_IDS := ["p2", "p3", "p4", "back"]
 const OPT_IDS := ["volume", "music", "sfx", "sens", "pixels", "full", "back"]
 const SETTING_IDS := ["volume", "music", "sfx", "sens", "pixels", "full"]
 const MAIN_DESC := {
+	"play": "Solo, ecran scinde ou en ligne.",
+	"train": "Stand de tir, tutoriel et defis.",
+	"system": "Reglages et commandes.",
 	"solo": "Un joueur contre l'IA.",
 	"tuto": "Apprendre les bases en 2 minutes.",
 	"range": "S'entrainer sur des cibles, avec le compteur de degats.",
@@ -27,7 +37,7 @@ const MAIN_DESC := {
 	"defis": "Relever des defis pour gagner des stickers.",
 	"versus": "Deux joueurs sur le meme ecran (clavier ou manettes).",
 	"online": "Combat en ligne : reseau local (LAN), adresse IP ou Steam.",
-	"options": "Difficulte de l'IA, volume, musique, visee, plein ecran.",
+	"options": "Volume, musique, visee, pixels, plein ecran.",
 	"controls": "Voir et modifier les touches.",
 	"quit": "Quitter le jeu.",
 	"diff": "Niveau de l'IA en solo.",
@@ -37,7 +47,7 @@ const MAIN_DESC := {
 	"sens": "Sensibilite de la visee a la souris et au stick.",
 	"full": "Plein ecran ou fenetre (F11).",
 	"pixels": "Taille des pixels de la 3D : fin, moyen ou fort (PS1).",
-	"back": "Revenir au menu principal.",
+	"back": "Revenir au menu precedent.",
 }
 const VIRTUAL_H := 270.0 # l'interface est pensée en 480x270 puis agrandie (texte net)
 const SHRINK_NAMES := ["FIN", "MOYEN", "FORT"]
@@ -63,6 +73,7 @@ var ready_p := [false, false, false, false, false]
 var ai_pick := [0, 0]
 var ai_picks := [0, 1, 2, 3, 6] # classe des IA, par place
 var n_fighters := 2 # 2 à 5 mechas : chacun pour soi
+var title_sub := "" # sous-menu ouvert sur l'écran titre ("" = menu principal)
 var arena_id := 7 # arène choisie au hangar (Arena.NAMES) : CIRCUIT par défaut
 ## Peinture par joueur : [palette, numéro (-1 = celui de la classe), emblème]
 const PAINTS := [["ORIGINE", null],
@@ -904,7 +915,35 @@ func _reset_positions() -> void:
 	chain = [0, 0, 0, 0, 0]
 
 
+## Revient à l'écran titre, dans le sous-menu `sub`, sur l'entrée `id`.
+func _back_to(sub: String, id: String) -> void:
+	_set_mode("title")
+	title_sub = sub
+	var l: Array = SUB_IDS[sub] if sub != "" else MAIN_IDS
+	menu_i = maxi(0, l.find(id))
+	sfx.play("menu")
+
+
+## Quitte vers l'écran titre en rouvrant le sous-menu d'où l'on venait.
+func _go_title_to(sub: String, id: String) -> void:
+	_go_title()
+	title_sub = sub
+	menu_i = maxi(0, (SUB_IDS[sub] as Array).find(id))
+
+
+## Sous-menu d'où vient la partie en cours.
+func _origin_sub() -> Array:
+	if tuto:
+		return ["train", "tuto"]
+	if range_mode:
+		return ["train", "range"]
+	if net_on:
+		return ["play", "online"]
+	return ["play", "versus" if versus else "solo"]
+
+
 func _go_title() -> void:
+	title_sub = ""
 	tuto = false
 	if range_mode:
 		range_mode = false
@@ -1218,7 +1257,7 @@ func _tuto_tick(delta: float) -> void:
 	if tuto_done_t >= 0.0:
 		tuto_done_t += delta
 		if tuto_done_t > 4.0:
-			_go_title()
+			_go_title_to("train", "tuto")
 		return
 	tuto_t += delta
 	if tuto_t > 0.6 and _tuto_check(p):
@@ -2283,18 +2322,24 @@ func _action(a: String, p: int) -> void:
 			elif id in SETTING_IDS and a in ["left", "right", "ok"]:
 				_change_setting(id, -1 if a == "left" else 1)
 			elif mode == "split" and (a in ["back", "back_pad", "quit"] or (a == "ok" and id == "back")):
-				_set_mode("title")
-				menu_i = MAIN_IDS.find("versus")
-				sfx.play("menu")
+				_back_to("play", "versus")
 			elif mode == "split" and a == "ok":
 				sfx.play("ok")
 				versus = true
 				n_fighters = int(id.substr(1))
 				_go_select()
 			elif mode == "options" and (a in ["back", "back_pad", "quit"] or (a == "ok" and id == "back")):
-				_set_mode("title")
-				menu_i = MAIN_IDS.find("options")
+				_back_to("system", "options")
+			elif mode == "title" and title_sub != "" and (a in ["back", "back_pad", "quit"] or (a == "ok" and id == "back")):
+				_back_to("", title_sub)
+			elif mode == "title" and title_sub == "" and a in ["back", "back_pad"]:
+				menu_i = MAIN_IDS.find("quit")
 				sfx.play("menu")
+			elif a == "ok" and id in SUB_IDS:
+				sfx.play("ok")
+				title_sub = id
+				menu_i = 0
+				mode_t = 0.0
 			elif a == "ok":
 				sfx.play("ok")
 				match id:
@@ -2339,15 +2384,14 @@ func _action(a: String, p: int) -> void:
 				sfx.play("ok")
 		"defis":
 			if a in ["ok", "back", "back_pad", "quit"]:
-				_set_mode("title")
-				sfx.play("menu")
+				_back_to("train", "defis")
 		"controls":
 			if bind_wait.is_empty() and a in ["left", "right"]:
 				ctrl_tab = (ctrl_tab + (1 if a == "right" else 5)) % 6
 				sfx.play("menu")
 			elif a in ["ok", "back", "back_pad", "quit"]:
 				bind_wait = []
-				_set_mode("title")
+				_back_to("system", "controls")
 				sfx.play("menu")
 		"online":
 			_online_action(a)
@@ -2428,7 +2472,8 @@ func _action(a: String, p: int) -> void:
 				elif net_on:
 					_go_online()
 				else:
-					_go_title()
+					var o := _origin_sub()
+					_go_title_to(o[0], o[1])
 				sfx.play("menu")
 		"result":
 			if a == "ok" and net_on:
@@ -2440,7 +2485,8 @@ func _action(a: String, p: int) -> void:
 			elif a in ["back", "back_pad", "quit"] and net_on:
 				_go_online()
 			elif a in ["back", "back_pad", "quit"]:
-				_go_title()
+				var o := _origin_sub()
+				_go_title_to(o[0], o[1])
 
 
 # ================================================================ dessin de l'interface
@@ -2690,21 +2736,11 @@ func _draw_title(size: Vector2) -> void:
 	var flick := sin(mode_t * 13.0) > 0.97 or fmod(mode_t, 4.3) < 0.06
 	if not flick:
 		_logo(size, 58.0, 44)
-	_txt(Vector2(0, 72), "COMBAT DE MECHAS  -  PILOTES AUTORISES SEULEMENT", 7, Color(0.75, 0.5, 0.3), HORIZONTAL_ALIGNMENT_CENTER, size.x)
-	var names := {"solo": "SOLO", "tuto": "TUTORIEL", "range": "STAND DE TIR", "garage": "HANGAR", "defis": "DEFIS", "versus": "ECRAN SCINDE", "online": "MULTIJOUEUR", "options": "OPTIONS", "controls": "COMMANDES", "quit": "QUITTER"}
-	_menu_list(size, MAIN_IDS, names, 98.0)
-	# fiche pilote sous la description : état du poste
-	var ir := Rect2(size.x - 200, 168, 172, 52)
-	_panel(ir, "")
-	var jl := Input.get_connected_joypads()
-	var won := 0
-	for c in CHALLENGES:
-		if int(prog.get(c[0], 0)) >= int(c[3]):
-			won += 1
-	var rows := [["VERSION", GAME_VERSION], ["MANETTES", str(jl.size())], ["STICKERS", "%d / %d" % [won, CHALLENGES.size()]], ["ARENES", str(Arena.NAMES.size())]]
-	for ri in rows.size():
-		_txt(Vector2(ir.position.x + 8, ir.position.y + 11 + ri * 10), rows[ri][0], 7, Color(0.55, 0.55, 0.6))
-		_txt(Vector2(ir.position.x + 8, ir.position.y + 11 + ri * 10), rows[ri][1], 7, Color(1, 0.75, 0.4), HORIZONTAL_ALIGNMENT_RIGHT, ir.size.x - 16)
+	if title_sub != "":
+		_menu_list(size, SUB_IDS[title_sub], MENU_NAMES, 98.0, MENU_NAMES[title_sub])
+	else:
+		_menu_list(size, MAIN_IDS, MENU_NAMES, 98.0, "MENU")
+	_txt(Vector2(size.x - 120, size.y - 22), "V " + GAME_VERSION, 7, Color(0.5, 0.5, 0.55), HORIZONTAL_ALIGNMENT_RIGHT, 110)
 
 
 func _pause_ids() -> Array:
@@ -2746,7 +2782,9 @@ func _vis_menu() -> Array:
 		return OPT_IDS
 	if mode == "split":
 		return SPLIT_IDS
-	return OPT_IDS if mode == "options" else MAIN_IDS
+	if mode == "options":
+		return OPT_IDS
+	return SUB_IDS[title_sub] if title_sub != "" else MAIN_IDS
 
 
 ## Liste de gros boutons animée : le panneau s'ouvre comme un volet,
@@ -2834,7 +2872,7 @@ func _nav_hint(size: Vector2) -> void:
 		_pad_glyph(Vector2(x + 5, y + 5), it[0], ps, 5.0)
 		_txt(Vector2(x + 13, y + 8), it[1], 7, Color(0.8, 0.8, 0.84))
 		x += 70.0
-	_txt(Vector2(size.x - 220, y + 8), "SOURIS : CLIC   CLAVIER : FLECHES / ENTREE / ECHAP", 6, Color(0.55, 0.55, 0.6), HORIZONTAL_ALIGNMENT_RIGHT, 200)
+	_txt(Vector2(size.x - 220, y + 8), "SOURIS : CLIC, CLIC DROIT = RETOUR   CLAVIER : FLECHES / ENTREE / ECHAP", 6, Color(0.55, 0.55, 0.6), HORIZONTAL_ALIGNMENT_RIGHT, 200)
 
 
 func _ease_out_ui(t: float) -> float:
@@ -4080,7 +4118,7 @@ func _online_action(a: String) -> void:
 			net.close()
 			net.status = ""
 		else:
-			_go_title()
+			_go_title_to("play", "online")
 		sfx.play("menu")
 	match a:
 		"host_ip":
@@ -4289,6 +4327,7 @@ func _leave_garage() -> void:
 	_clear_world()
 	fighting = false
 	_set_mode("title")
+	title_sub = ""
 	menu_i = MAIN_IDS.find("garage")
 	sfx.play("menu")
 

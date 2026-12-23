@@ -171,6 +171,17 @@ godot --headless --fixed-fps 60 --script res://tests/determinism_test.gd
 
 Options après `--` : `seed=`, `fam0=`, `cls0=`, `fam1=`, `cls1=` (index dans `data/mechs.json`).
 
+## Version 1.48
+
+- **Menu principal réduit à l'essentiel** : JOUER, ENTRAINEMENT, HANGAR, SYSTEME, QUITTER.
+  - JOUER : solo, écran scindé, en ligne.
+  - ENTRAINEMENT : stand de tir, tutoriel, défis.
+  - SYSTEME : réglages, commandes.
+- Chaque écran revient dans son sous-menu (fin de partie, hangar, commandes, réglages, défis, en ligne), pas au menu principal.
+- Retour : B à la manette, Échap au clavier, clic droit à la souris. Au menu principal, Retour place la sélection sur QUITTER.
+- Écran titre allégé : plus de sous-titre ni de fiche d'état, seulement la version dans un coin.
+- Compatible en ligne avec la 1.47.
+
 ## Version 1.47
 
 - **3 nouvelles arènes pensées pour le mouvement** (dash, course murale, glissade) :
