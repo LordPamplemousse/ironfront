@@ -171,6 +171,15 @@ godot --headless --fixed-fps 60 --script res://tests/determinism_test.gd
 
 Options après `--` : `seed=`, `fam0=`, `cls0=`, `fam1=`, `cls1=` (index dans `data/mechs.json`).
 
+## Version 1.51
+
+- **Mechas de corps à corps** (Titan, Blade, Brawler, Ronin, Striker) : l'attaque principale est sur la gâchette de tir, comme une arme principale. Maintenir = combo continu. La portée suit l'allonge de l'arme.
+- **Mechas à distance** : plus de corps à corps (ni coup léger, ni coup lourd, ni projection). Si le bras armé est arraché, la lame de secours reste sur la gâchette.
+- **La parade renvoie les dégâts** : en garde, 50 % du coup reviennent à l'attaquant ; une parade parfaite lui renvoie 150 % et le sonne. Les tirs parés parfaitement repartent toujours vers le tireur.
+- **Parade avec l'arme** : les mechas de corps à corps barrent l'avant avec leur lame, qui s'illumine (blanc pendant la fenêtre parfaite, ambre ensuite), au lieu du bouclier lumineux.
+- **Vote de l'arène** : quand tout le monde est prêt, un écran montre les 10 arènes en miniature. Chaque joueur déplace son curseur et vote (12 s). L'arène la plus votée gagne ; égalité : tirage au sort. En solo l'IA vote aussi ; en ligne, chacun vote sur sa machine et l'hôte annonce le résultat. Le choix de l'arène a disparu du hangar.
+- Partie en ligne : tout le monde doit avoir la 1.51.
+
 ## Version 1.50
 
 - **Vraies gardes médiévales** pour les armes de corps à corps, mains ramenées devant le buste :

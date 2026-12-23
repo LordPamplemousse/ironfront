@@ -849,6 +849,20 @@ func perfect_parry(from: Mech, at: Vector3) -> void:
 		from.staggered(self)
 
 
+## La parade renvoie les dégâts à l'attaquant (au corps à corps).
+func _reflect(from: Mech, amount: float) -> void:
+	if from == null or from == self or not is_instance_valid(from) or from.dead or amount <= 0.0:
+		return
+	if from.global_position.distance_to(global_position) > 9.0:
+		return # les tirs parés repartent déjà vers le tireur
+	var at := from.hurt_center()
+	var away := from.global_position - global_position
+	away.y = 0
+	from.take_hit(amount, away.normalized() * 3.0, 0.0, self, at, away.normalized(), "reflect")
+	game.fx.streak(hurt_center() + facing() * 0.8, (at - hurt_center()).normalized(), (at - hurt_center()).length(), Color(1, 0.95, 0.7), 0.25, 0.15)
+	game.fx.flash(at, Color(1, 0.9, 0.6), 1.2)
+
+
 func staggered(by: Mech) -> void:
 	var away := global_position - by.global_position
 	away.y = 0
@@ -876,10 +890,11 @@ func take_hit(dmg: float, knock: Vector3, stun: float, from: Mech, at := Vector3
 		return false
 	var C: Dictionary = MechData.COMBAT
 	var broken := false
-	var ps := 0 if kind == "throw" else parry_state(from)
+	var ps := 0 if kind in ["throw", "reflect"] else parry_state(from)
 	match ps:
 		1:
 			perfect_parry(from, hurt_center() + facing() * 0.8)
+			_reflect(from, dmg * 1.5)
 			return false
 		2:
 			var gp := hurt_center() + facing() * 0.8
@@ -894,6 +909,7 @@ func take_hit(dmg: float, knock: Vector3, stun: float, from: Mech, at := Vector3
 				game.sfx.play("stagger", global_position)
 				game.part_event(self, "guard_break")
 			else:
+				_reflect(from, dmg * 0.5)
 				dmg *= C.guard_mult
 				knock *= 0.45 # on encaisse en glissant en arrière
 				stun = 0.0
@@ -1258,6 +1274,17 @@ func _physics_process(delta: float) -> void:
 		wallrun_t = 0.0
 	if input.jump_pressed:
 		jump_buffer = BUFFER
+	if MELEE_WEAPON.has(cls) and not lost.has("arm_r"):
+		# arme de corps à corps : la gâchette frappe (maintenue = combo continu)
+		if input.shoot_held:
+			input.melee_pressed = true
+		input.shoot_held = false
+	else:
+		# mecha à distance : pas de corps à corps (la lame de secours reste
+		# sur la gâchette si le bras armé est arraché)
+		input.melee_pressed = false
+		input.heavy_pressed = false
+		input.heavy_held = false
 	if input.melee_pressed:
 		melee_buf = 0.2
 	if input.heavy_pressed:
@@ -1848,7 +1875,10 @@ func _melee_range() -> float:
 	match melee_kind:
 		"kick": return 2.6
 		"stab": return float(MELEE_WEAPON[cls][2]) if MELEE_WEAPON.has(cls) and not lost.has("arm_r") else 3.0
-	return data.melee_range + (0.8 if frenzy_t > 0.0 else 0.0)
+	var base: float = data.melee_range
+	if MELEE_WEAPON.has(cls) and not lost.has("arm_r"):
+		base = maxf(base, float(MELEE_WEAPON[cls][2]))
+	return base + (0.8 if frenzy_t > 0.0 else 0.0)
 
 
 func _st_melee(delta: float, on_floor: bool) -> void:
@@ -3119,9 +3149,20 @@ var _pp_edge: ShaderMaterial
 ## Blanc éclatant pendant la fenêtre parfaite, ambre ensuite (garde).
 func _parry_visual() -> void:
 	var on := state == "parry" and not dead
-	if not on:
+	var blade_parry := on and MELEE_WEAPON.has(cls) and not lost.has("arm_r")
+	if not on or blade_parry:
 		if parry_plate and parry_plate.visible:
 			parry_plate.visible = false
+		if blade_parry and game:
+			# on pare avec l'arme : la lame en travers s'illumine
+			var perfect_b := state_t <= PARRY_PERFECT
+			var reach: float = float(MELEE_WEAPON[cls][2]) * 0.8
+			var base_p := arm_r.to_global(Vector3(0, -0.6, 0))
+			var tip := arm_r.to_global(Vector3(0, -reach, 0))
+			var col := Color(0.9, 0.97, 1.0) if perfect_b else Color(1.0, 0.6, 0.2)
+			game.fx.streak(tip, (tip - base_p).normalized(), base_p.distance_to(tip), col, 0.14 if perfect_b else 0.08, 0.05)
+			if randf() < 0.25:
+				game.fx.burst(base_p.lerp(tip, randf()), col, 1, 3.0, 0.08, 0.15)
 		return
 	if parry_plate == null:
 		parry_plate = Node3D.new()
@@ -3605,7 +3646,7 @@ func _process(delta: float) -> void:
 	arm_l.rotation.x = lerpf(arm_l.rotation.x, arm_l_x - sway.x * 0.9, k)
 	var hung_g: bool = has_meta("garage_home") and not (input is DemoInput and (input as DemoInput).active)
 	var striking: bool = state in ["melee", "heavy", "throw", "execute", "slam", "dashstrike"]
-	var in_guard: bool = not cutting and not striking and not hung_g and not dead and arm_r.has_meta("grip_melee") and not lost.has("arm_r") and GUARDS.has(cls) and state not in ["dash", "parry", "stun"]
+	var in_guard: bool = not cutting and not striking and not hung_g and not dead and arm_r.has_meta("grip_melee") and not lost.has("arm_r") and GUARDS.has(cls) and state not in ["dash", "stun"]
 	if not in_guard:
 		arm_r.rotation.x = lerpf(arm_r.rotation.x, arm_r_x - sway.x * 0.5, k)
 		arm_r.rotation.z = lerpf(arm_r.rotation.z, arm_r_z, k)
@@ -3613,6 +3654,8 @@ func _process(delta: float) -> void:
 	guard_bl = lerpf(guard_bl, 1.0 if in_guard else 0.0, clampf(k * 1.4, 0.0, 1.0))
 	if in_guard:
 		var gd: Array = REST_GUARD if (game and not game.fighting) else GUARDS[cls]
+		if state == "parry" or guarding:
+			gd = PARRY_GUARD
 		var d0: Vector3 = (gd[0] as Vector3).normalized()
 		# léger mouvement de respiration dans la garde
 		d0 = (d0 + Vector3(0, sin(hover_t * 1.35) * 0.03, 0)).normalized()
@@ -3645,7 +3688,8 @@ func _process(delta: float) -> void:
 	var gofs := Vector3.ZERO
 	if guard_bl > 0.01:
 		var sh: Vector3 = arm_r.get_meta("rest")
-		gofs = Vector3(-absf(sh.x) * 0.55 * signf(sh.x), -0.3, 0.5) * guard_bl
+		var parry_up := 1.0 if (state == "parry" or guarding) else 0.0
+		gofs = Vector3(-absf(sh.x) * 0.55 * signf(sh.x), -0.3 + parry_up * 0.25, 0.5 + parry_up * 0.35) * guard_bl
 	arm_r.position = arm_r.get_meta("rest") + gofs + Vector3(0, 0, -kick_back)
 	var arm_s := 1.45 if frenzy_t > 0.0 else 1.0
 	arm_l.scale = arm_l.scale.lerp(Vector3.ONE * arm_s, k)
@@ -3731,6 +3775,8 @@ const GUARDS := {
 	# lance basse, pointe vers l'adversaire (garde de la queue / Alber de lance)
 	"striker": [Vector3(-0.15, -0.12, 1.0), Vector3(0, -1, 0)],
 }
+## Parade : l'arme barre l'avant du mecha, lame en travers devant la poitrine
+const PARRY_GUARD := [Vector3(-0.95, 0.3, 0.35), Vector3(0, 0, 1)]
 ## Hors combat : arme au repos, pointe vers le sol devant (Alber)
 const REST_GUARD := [Vector3(-0.2, -0.8, 0.55), Vector3(0, 0, 1)]
 

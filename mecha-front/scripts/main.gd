@@ -11,7 +11,7 @@ const RESPAWN_TICKS := 180
 const P_COLORS := [Color(1.0, 0.6, 0.15), Color(0.3, 0.8, 1.0), Color(0.5, 1.0, 0.4), Color(1.0, 0.45, 0.85), Color(1.0, 0.92, 0.3)]
 const DIFF_NAMES := ["FACILE", "NORMALE", "DIFFICILE"]
 const DIFF_LEVEL := [0.15, 0.55, 0.95]
-const GAME_VERSION := "1.50"
+const GAME_VERSION := "1.51"
 const MENU := ["solo", "versus", "online", "diff", "volume", "music", "sfx", "sens", "full", "controls", "quit", "options", "back", "p2", "p3", "p4", "pixels"]
 ## Menu principal court ; les réglages sont dans un écran OPTIONS à part.
 const MAIN_IDS := ["play", "train", "garage", "system", "quit"]
@@ -1204,9 +1204,9 @@ func _tuto_steps() -> Array:
 		["DASH", "Esquive avec un dash : %s." % _bind_txt(5)],
 		["TIRER", "Vise le mecha cible et tire : %s." % _bind_txt(8)],
 		["RECHARGER", "Recharge : %s. Rappuie (ou TIR) quand le curseur\nest dans la zone claire : rechargement parfait, +25%% de degats." % _bind_txt(18)],
-		["COMBO", "Approche et frappe 3 fois : %s." % _bind_txt(7)],
+		["COMBO", "Approche et frappe 3 fois avec ton arme : %s (maintenir = combo)." % _bind_txt(8)],
 		["COUP LOURD", "Coup lourd : %s. Maintiens pour le charger :\nil brise la garde." % _bind_txt(16)],
-		["PARADE", "La cible attaque. Pare au moment du coup : %s.\nUne parade parfaite sonne l'attaquant." % _bind_txt(14)],
+		["PARADE", "La cible attaque. Pare au moment du coup : %s.\nLa parade renvoie les degats ; parfaite, elle sonne l'attaquant." % _bind_txt(14)],
 		["CHALEUR", "Dash, saut, parade font chauffer (barre en bas a gauche).\nEnchaine les dash jusqu'a la SURCHAUFFE."],
 		["DEMEMBREMENT", "Arrache une piece a la cible (bras, jambe, tete...).\nSans jambes, un coup lourd de pres l'EXECUTE."],
 	]
@@ -1221,14 +1221,14 @@ func _tuto_check(p: Mech) -> bool:
 			return tuto_c.jumped and p.is_on_floor()
 		2: return p.state == "dash"
 		3:
-			if p.cls == "vanguard":
-				return true # le Blade n'a pas d'arme à feu
+			if Mech.MELEE_WEAPON.has(p.cls):
+				return true # arme de corps à corps : pas d'arme à feu
 			if p.ammo < int(tuto_c.ammo):
 				tuto_c.fired += int(tuto_c.ammo) - p.ammo
 			tuto_c.ammo = p.ammo
 			return tuto_c.shot >= 40.0 or tuto_c.fired >= 6
 		4:
-			if p.cls == "vanguard":
+			if Mech.MELEE_WEAPON.has(p.cls):
 				return true
 			if p.reload_t > 0.0:
 				tuto_c.was_reloading = true
@@ -1236,8 +1236,8 @@ func _tuto_check(p: Mech) -> bool:
 				tuto_c.was_reloading = false
 				tuto_c.reloads += 1
 			return p.reload_fb > 0.5 or tuto_c.reloads >= 2
-		5: return tuto_c.melee >= 3
-		6: return tuto_c.heavy >= 1
+		5: return tuto_c.melee >= 3 or not Mech.MELEE_WEAPON.has(p.cls)
+		6: return tuto_c.heavy >= 1 or not Mech.MELEE_WEAPON.has(p.cls)
 		7: return stats[0].parries > tuto_base.parries
 		8: return p.overheat > 0.0
 		9: return stats[0].parts > tuto_base.parts or p.state == "execute"
@@ -1680,6 +1680,7 @@ func _process(delta: float) -> void:
 		net.scanning = mode == "online" and net.transport == ""
 	mode_t += rd
 	msg_t -= rd
+	_vote_tick(rd)
 	for i in 5:
 		events[i][1] -= rd
 		chain_t[i] -= delta
@@ -1937,6 +1938,10 @@ func _mouse_click() -> void:
 				_send_pick()
 	elif a.begins_with("gar:"):
 		_garage_pick(int(a.substr(4)))
+	elif a.begins_with("vote:") and mode == "vote" and vote_done_t < 0.0:
+		var vw2 := net_me if net_on else 0
+		vote_cur[vw2] = int(a.substr(5))
+		_cast_vote(vw2, int(vote_cur[vw2]))
 	elif a.begins_with("pick:"):
 		var pp := a.split(":")
 		var who := int(pp[1])
@@ -2118,7 +2123,7 @@ func _focus_mode() -> bool:
 		return true
 	if paused:
 		return pause_page == "controls"
-	if mode in ["title", "options", "split"]:
+	if mode in ["title", "options", "split", "vote"]:
 		return false
 	if mode == "select":
 		return not versus
@@ -2371,6 +2376,26 @@ func _action(a: String, p: int) -> void:
 						menu_i = 0
 					"quit":
 						get_tree().quit()
+		"vote":
+			var vw := p
+			if not versus or vw < 0:
+				vw = 0 if not versus else maxi(p, 0)
+			if net_on:
+				vw = net_me
+			if vote_done_t >= 0.0:
+				return
+			var na := Arena.NAMES.size()
+			if a in ["left", "right", "up", "down"]:
+				var step: int = {"left": -1, "right": 1, "up": -5, "down": 5}[a]
+				vote_cur[vw] = (int(vote_cur[vw]) + int(step) + na * 2) % na
+				sfx.play("menu")
+			elif a == "ok":
+				_cast_vote(vw, int(vote_cur[vw]))
+			elif a in ["back", "back_pad", "quit"]:
+				if int(votes[vw]) >= 0:
+					_cast_vote(vw, -1)
+				elif not net_on:
+					_go_select()
 		"garage":
 			if a in ["left", "up"]:
 				_garage_pick(garage_i - 1)
@@ -2437,7 +2462,7 @@ func _action(a: String, p: int) -> void:
 					if range_mode:
 						_start_range()
 					else:
-						_start_match()
+						_go_vote()
 			elif a == "steam_invite":
 				_open_invite()
 			elif a == "friends_close":
@@ -2463,7 +2488,10 @@ func _action(a: String, p: int) -> void:
 			elif a == "ok_all":
 				ready_p = [true, true, true, true]
 				sfx.play("ok")
-				_start_match()
+				if range_mode:
+					_start_range()
+				else:
+					_go_vote()
 			elif a in ["back", "back_pad", "quit"]:
 				if ready_p[who]:
 					ready_p[who] = false
@@ -2533,6 +2561,7 @@ func _draw_ui() -> void:
 	ui.draw_set_transform(hud_px, 0.0, Vector2(k, k))
 	match mode:
 		"title": _draw_title(size)
+		"vote": _draw_vote(size)
 		"options": _draw_options(size)
 		"split": _draw_split(size)
 		"controls": _draw_controls(size)
@@ -3323,18 +3352,7 @@ func _fighter_count(size: Vector2) -> void:
 
 ## Choix de l'arène (en ligne : l'hôte choisit, les autres voient).
 func _match_opts(size: Vector2) -> void:
-	var r := Rect2(6, size.y - 20, 144, 13)
-	ui.draw_rect(r.grow(1), Color(0.36, 0.34, 0.37))
-	ui.draw_rect(r, Color(0.02, 0.02, 0.03, 0.92))
-	_txt(Vector2(r.position.x, r.position.y + 10), "ARENE : " + Arena.NAMES[arena_id], 8, Color(1, 0.8, 0.45), HORIZONTAL_ALIGNMENT_CENTER, r.size.x)
-	if not net_on or net.is_host:
-		for side in 2:
-			var b := Rect2(r.position.x + 1 if side == 0 else r.end.x - 12, r.position.y + 1, 11, 11)
-			var over := _hit(b, "act:ar_down" if side == 0 else "act:ar_up")
-			ui.draw_rect(b, MENU_ORANGE if over else Color(0.2, 0.2, 0.22))
-			_txt(Vector2(b.position.x, b.position.y + 9), "<" if side == 0 else ">", 9, Color.WHITE, HORIZONTAL_ALIGNMENT_CENTER, b.size.x)
-	if fighters() <= 2:
-		_txt(Vector2(r.position.x, r.position.y - 3), Arena.DESCS[arena_id], 6, Color(0.7, 0.7, 0.72), HORIZONTAL_ALIGNMENT_CENTER, r.size.x)
+	# l'arène se vote juste avant le combat (écran de vote)
 	# objectif et durée : une ligne en bas à droite
 	var can_set := not net_on or net.is_host
 	var gy := size.y - 20 if fighters() != 4 else size.y - 35
@@ -3909,7 +3927,7 @@ func _cockpit(m: Mech, e: Mech, v: Dictionary, cam: Camera3D, x0: float, w: floa
 	_txt(Vector2(px, py), "BRAS DROIT", 6, dim)
 	_txt(Vector2(px, py + 8), arm_name, 7, hc)
 	if m.lost.has("arm_r") or Mech.MELEE_WEAPON.has(m.cls):
-		_txt(Vector2(px, py + 21), "TIR = LAME" if m.lost.has("arm_r") else ("TIR = ESTOC" if m.cls == "striker" else "TIR = FRAPPE"), 10, hc)
+		_txt(Vector2(px, py + 21), "TIR = LAME" if m.lost.has("arm_r") else "TIR = COMBO", 10, hc)
 	elif m.reload_t > 0.0:
 		var rk: float = m.reload_progress()
 		var rtxt := "BROUILLE" if m.jam_t > 0.0 else ("ENRAYE" if m.reload_fb < 0.0 else "RECHARGE")
@@ -4031,6 +4049,26 @@ func _send_pick() -> void:
 
 func _on_net_message(msg: Array) -> void:
 	match str(msg[0]):
+		"vote_open":
+			if mode == "select":
+				_go_vote()
+		"vote":
+			if net.is_host and mode == "vote" and msg.size() > 2:
+				var vp := int(msg[1])
+				if vp >= 0 and vp < 5:
+					votes[vp] = clampi(int(msg[2]), -1, Arena.NAMES.size() - 1)
+					net.send(["votes", votes])
+		"votes":
+			if mode == "vote" and msg.size() > 1 and msg[1] is Array:
+				for i in mini(5, (msg[1] as Array).size()):
+					if i != net_me:
+						votes[i] = int(msg[1][i])
+		"vote_end":
+			if mode == "vote" and msg.size() > 1:
+				arena_id = clampi(int(msg[1]), 0, Arena.NAMES.size() - 1)
+				vote_win = arena_id
+				vote_done_t = 0.0
+				sfx.play("ok")
 		"pick":
 			var o := int(msg[1])
 			if o < 0 or o > 4 or o == net_me:
@@ -4093,6 +4131,12 @@ func _net_try_start() -> void:
 	for k in net.n_players:
 		if not ready_p[k]:
 			return
+	net.send(["vote_open"])
+	_go_vote()
+
+
+## L'hôte lance le match en ligne (après le vote de l'arène).
+func _net_launch() -> void:
 	var seed := randi() % 1000000000
 	net_delay = net.suggested_delay()
 	var cl := []
@@ -4499,10 +4543,11 @@ func _draw_garage(size: Vector2) -> void:
 	_txt(Vector2(x + 6, yy + 9), str(d.arms), 7, val)
 	if Mech.MELEE_WEAPON.has(MechData.CLASSES[garage_i]):
 		var mw: Array = Mech.MELEE_WEAPON[MechData.CLASSES[garage_i]]
-		_txt(Vector2(x + 6, yy + 18), "TIR = FRAPPE   %d DEG   ALLONGE %.1f m" % [int(mw[1]), float(mw[2])], 6, Color(0.8, 0.8, 0.85))
+		_txt(Vector2(x + 6, yy + 18), "TIR = COMBO   ALLONGE %.1f m" % float(mw[2]), 6, Color(0.8, 0.8, 0.85))
 	elif int(d.get("mag", 0)) > 0 and float(d.get("shot_dmg", 0.0)) > 0.0:
 		_txt(Vector2(x + 6, yy + 18), "%d DEG / TIR   CHARGEUR %d   RECHARGE %.1f s" % [int(d.shot_dmg), int(d.mag), float(d.reload)], 6, Color(0.8, 0.8, 0.85))
-	_txt(Vector2(x + 6, yy + 30), "CORPS A CORPS", 6, dim)
+	var melee_cls := Mech.MELEE_WEAPON.has(MechData.CLASSES[garage_i])
+	_txt(Vector2(x + 6, yy + 30), "CORPS A CORPS" if melee_cls else "PAS DE CORPS A CORPS", 6, dim)
 	var md = d.melee_dmg
 	var combo_txt := ""
 	if md is Array:
@@ -4512,7 +4557,8 @@ func _draw_garage(size: Vector2) -> void:
 		combo_txt = "-".join(parts)
 	else:
 		combo_txt = str(int(md))
-	_txt(Vector2(x + 6, yy + 39), "COMBO %s   LOURD %d" % [combo_txt, int(d.heavy_dmg)], 7, val)
+	if melee_cls:
+		_txt(Vector2(x + 6, yy + 39), "COMBO %s   LOURD %d" % [combo_txt, int(d.heavy_dmg)], 7, val)
 	if str(d.get("secondary_name", "")) != "":
 		_txt(Vector2(x + 6, yy + 51), "ARME 2", 6, dim)
 		_txt(Vector2(x + 6, yy + 60), "%s   (%.0f s)" % [d.secondary_name, float(d.get("secondary_cd", 0.0))], 7, val)
@@ -4533,3 +4579,146 @@ func _draw_garage(size: Vector2) -> void:
 			_button(br, "VOIR LES ATTAQUES", "act:gar_demo", MENU_ORANGE)
 	_button(Rect2(size.x * 0.5 - 158, size.y - 40, 72, 16), "< PRECEDENT", "gar:%d" % ((garage_i + n - 1) % n))
 	_button(Rect2(size.x * 0.5 + 86, size.y - 40, 72, 16), "SUIVANT >", "gar:%d" % ((garage_i + 1) % n))
+
+
+
+# ---------------------------------------------------------------- vote de l'arène
+## Avant chaque combat, chacun vote pour une arène (miniatures). L'arène la
+## plus votée gagne ; égalité : tirage au sort entre les ex aequo.
+
+const VOTE_TIME := 12.0
+var votes := [-1, -1, -1, -1, -1]
+var vote_cur := [0, 0, 0, 0, 0]
+var vote_t := 0.0
+var vote_done_t := -1.0
+var vote_win := -1
+var vote_thumbs := []
+
+
+func _go_vote() -> void:
+	_set_mode("vote")
+	votes = [-1, -1, -1, -1, -1]
+	vote_cur = [arena_id, arena_id, arena_id, arena_id, arena_id]
+	vote_t = VOTE_TIME
+	vote_done_t = -1.0
+	vote_win = -1
+	if vote_thumbs.is_empty():
+		for i in Arena.NAMES.size():
+			var pth := "res://ui/maps/arena_%d.png" % i
+			vote_thumbs.append(load(pth) if ResourceLoader.exists(pth) else null)
+	# les IA votent tout de suite
+	if not net_on:
+		for pp in fighters():
+			if not _is_human(pp):
+				votes[pp] = randi() % Arena.NAMES.size()
+
+
+func _vote_humans() -> Array:
+	var out := []
+	if net_on:
+		for k in net.n_players:
+			out.append(k)
+	else:
+		for pp in fighters():
+			if _is_human(pp):
+				out.append(pp)
+	return out
+
+
+func _cast_vote(who: int, id: int) -> void:
+	votes[who] = id
+	sfx.play("ok" if id >= 0 else "menu")
+	if net_on and not net.is_host:
+		net.send(["vote", who, id])
+	elif net_on:
+		net.send(["votes", votes])
+
+
+func _vote_tick(delta: float) -> void:
+	if mode != "vote":
+		return
+	if vote_done_t >= 0.0:
+		vote_done_t += delta
+		if vote_done_t > 1.6:
+			vote_done_t = -100.0
+			if not net_on:
+				_start_match()
+			elif net.is_host:
+				_net_launch()
+		return
+	vote_t -= delta
+	if net_on and not net.is_host:
+		return
+	var all_in := true
+	for pp in _vote_humans():
+		if int(votes[pp]) < 0:
+			all_in = false
+	if all_in or vote_t <= 0.0:
+		_resolve_vote()
+
+
+func _resolve_vote() -> void:
+	var counts := {}
+	for v in votes:
+		if int(v) >= 0:
+			counts[int(v)] = int(counts.get(int(v), 0)) + 1
+	var best := -1
+	var tied := []
+	for k in counts:
+		if int(counts[k]) > best:
+			best = int(counts[k])
+			tied = [k]
+		elif int(counts[k]) == best:
+			tied.append(k)
+	if not tied.is_empty():
+		arena_id = int(tied[randi() % tied.size()])
+	vote_win = arena_id
+	vote_done_t = 0.0
+	sfx.play("ok")
+	if net_on:
+		net.send(["vote_end", arena_id])
+
+
+func _draw_vote(size: Vector2) -> void:
+	ui.draw_rect(Rect2(0, 0, size.x, size.y), Color(0.01, 0.015, 0.04, 0.96))
+	_txt(Vector2(0, 24), "VOTE DE L'ARENE", 18, MENU_ORANGE, HORIZONTAL_ALIGNMENT_CENTER, size.x)
+	if vote_done_t < 0.0:
+		_txt(Vector2(0, 36), "%d s" % ceili(maxf(vote_t, 0.0)), 8, Color(0.8, 0.85, 0.95), HORIZONTAL_ALIGNMENT_CENTER, size.x)
+	var na := Arena.NAMES.size()
+	var cols := 5
+	var gap := 6.0
+	var tw := (size.x - 24.0 - gap * (cols - 1)) / cols
+	var th := tw * 9.0 / 16.0
+	var y0 := 46.0
+	var humans := _vote_humans()
+	for i in na:
+		var r := Rect2(12 + (i % cols) * (tw + gap), y0 + (i / cols) * (th + 26.0), tw, th)
+		var won := vote_win == i and vote_done_t >= 0.0
+		var lost := vote_done_t >= 0.0 and not won
+		_hit(r, "vote:%d" % i)
+		var tex = vote_thumbs[i] if i < vote_thumbs.size() else null
+		if tex:
+			ui.draw_texture_rect(tex, r, false, Color(1, 1, 1, 0.35 if lost else 1.0))
+		else:
+			ui.draw_rect(r, Color(0.1, 0.12, 0.2))
+		ui.draw_rect(r, Color(1, 0.75, 0.3) if won else Color(0.3, 0.4, 0.6, 0.8), false, 2.0 if won else 1.0)
+		_txt(Vector2(r.position.x, r.end.y + 9), Arena.NAMES[i], 7, Color(1, 0.8, 0.45) if won else Color(0.85, 0.87, 0.92), HORIZONTAL_ALIGNMENT_CENTER, r.size.x)
+		# votes : une pastille par joueur, à sa couleur
+		var nv := 0
+		for pp in 5:
+			if int(votes[pp]) == i:
+				ui.draw_rect(Rect2(r.position.x + 3 + nv * 9, r.position.y + 3, 7, 7), P_COLORS[pp])
+				nv += 1
+		# curseurs des joueurs humains
+		if vote_done_t < 0.0:
+			for hi in humans.size():
+				var pp: int = humans[hi]
+				if net_on and pp != net_me:
+					continue
+				if int(vote_cur[pp]) == i:
+					var g := 2.0 + hi * 2.0
+					ui.draw_rect(r.grow(g), P_COLORS[pp], false, 1.5)
+					_txt(Vector2(r.end.x - 16, r.position.y + 9), "J%d" % (pp + 1), 7, P_COLORS[pp])
+	if vote_done_t >= 0.0 and vote_win >= 0:
+		_txt(Vector2(0, size.y - 30), Arena.NAMES[vote_win], 16, Color(1, 0.8, 0.45), HORIZONTAL_ALIGNMENT_CENTER, size.x)
+	_nav_hint(size)
