@@ -171,6 +171,17 @@ godot --headless --fixed-fps 60 --script res://tests/determinism_test.gd
 
 Options après `--` : `seed=`, `fam0=`, `cls0=`, `fam1=`, `cls1=` (index dans `data/mechs.json`).
 
+## Version 1.50
+
+- **Vraies gardes médiévales** pour les armes de corps à corps, mains ramenées devant le buste :
+  - Blade (espadon) : garde de la charrue (Pflug), poignée basse, pointe montante vers le visage adverse ;
+  - Ronin (nodachi) : garde haute (Vom Tag), lame dressée près de l'épaule ;
+  - Titan (épée-tronçonneuse) : garde de colère (Zornhut), lame reposant derrière l'épaule ;
+  - Brawler (marteau-pilon) : en travers du corps, tête haute, prêt à s'abattre ;
+  - Striker (lance) : lance basse, pointe vers l'adversaire.
+- Hors combat, l'arme se repose pointe vers le sol (Alber). Après chaque coupe, la lame revient dans la garde de la classe.
+- Compatible en ligne avec la 1.47, la 1.48 et la 1.49.
+
 ## Version 1.49
 
 - **Menus allégés** : plus de fiche de description à droite, plus de bandes jaunes et noires en haut et en bas.

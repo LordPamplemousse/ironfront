@@ -37,6 +37,7 @@ var on_floor_now := false
 var on_wall_now := false
 var wall_normal := Vector3.ZERO
 var floor_normal := Vector3.UP
+var guard_bl := 0.0 # 1 = mains ramenées devant le buste (garde d'arme de corps à corps)
 var input: PlayerInput
 var target: Mech
 
@@ -3602,9 +3603,27 @@ func _process(delta: float) -> void:
 		arm_r_z = -0.05
 	# les bras ballottent avec l'inertie
 	arm_l.rotation.x = lerpf(arm_l.rotation.x, arm_l_x - sway.x * 0.9, k)
-	arm_r.rotation.x = lerpf(arm_r.rotation.x, arm_r_x - sway.x * 0.5, k)
+	var hung_g: bool = has_meta("garage_home") and not (input is DemoInput and (input as DemoInput).active)
+	var striking: bool = state in ["melee", "heavy", "throw", "execute", "slam", "dashstrike"]
+	var in_guard: bool = not cutting and not striking and not hung_g and not dead and arm_r.has_meta("grip_melee") and not lost.has("arm_r") and GUARDS.has(cls) and state not in ["dash", "parry", "stun"]
+	if not in_guard:
+		arm_r.rotation.x = lerpf(arm_r.rotation.x, arm_r_x - sway.x * 0.5, k)
+		arm_r.rotation.z = lerpf(arm_r.rotation.z, arm_r_z, k)
 	arm_l.rotation.z = lerpf(arm_l.rotation.z, arm_l_z, k)
-	arm_r.rotation.z = lerpf(arm_r.rotation.z, arm_r_z, k)
+	guard_bl = lerpf(guard_bl, 1.0 if in_guard else 0.0, clampf(k * 1.4, 0.0, 1.0))
+	if in_guard:
+		var gd: Array = REST_GUARD if (game and not game.fighting) else GUARDS[cls]
+		var d0: Vector3 = (gd[0] as Vector3).normalized()
+		# léger mouvement de respiration dans la garde
+		d0 = (d0 + Vector3(0, sin(hover_t * 1.35) * 0.03, 0)).normalized()
+		var e0: Vector3 = gd[1]
+		e0 = (e0 - d0 * e0.dot(d0))
+		if e0.length() < 0.05:
+			e0 = Vector3(0, 0, 1) - d0 * d0.z
+		var yb0 := -d0
+		var zb0 := e0.normalized()
+		var tb := Basis(yb0.cross(zb0).normalized(), yb0, zb0).orthonormalized()
+		arm_r.basis = Basis(arm_r.basis.get_rotation_quaternion().slerp(tb.get_rotation_quaternion(), clampf(k * 1.4, 0.0, 1.0)))
 	if cutting:
 		# direction de la lame dans le repère du buste (qui a déjà vrillé)
 		var d := cut_dir.rotated(Vector3.UP, -torso.rotation.y).normalized()
@@ -3622,7 +3641,12 @@ func _process(delta: float) -> void:
 	if not arm_r.has_meta("rest"):
 		arm_r.set_meta("rest", arm_r.position)
 	var kick_back: float = recoil * recoil * clampf(data.recoil / 7.0, 0.5, 1.6) * 0.55
-	arm_r.position = arm_r.get_meta("rest") + Vector3(0, 0, -kick_back)
+	# en garde, les mains viennent devant le buste (poignée au centre, comme à l'épée)
+	var gofs := Vector3.ZERO
+	if guard_bl > 0.01:
+		var sh: Vector3 = arm_r.get_meta("rest")
+		gofs = Vector3(-absf(sh.x) * 0.55 * signf(sh.x), -0.3, 0.5) * guard_bl
+	arm_r.position = arm_r.get_meta("rest") + gofs + Vector3(0, 0, -kick_back)
 	var arm_s := 1.45 if frenzy_t > 0.0 else 1.0
 	arm_l.scale = arm_l.scale.lerp(Vector3.ONE * arm_s, k)
 	# Lancer : le fusil de précision se tient à deux mains. Le bras droit ramène
@@ -3631,7 +3655,7 @@ func _process(delta: float) -> void:
 	var in_strike: bool = state in ["melee", "heavy", "throw", "execute", "slam"]
 	var hung_now: bool = has_meta("garage_home") and not (input is DemoInput and (input as DemoInput).active)
 	if arm_r.has_meta("grip") and not hung_now and not dead and not lost.has("arm_l") and not lost.has("arm_r") and (not in_strike or arm_r.has_meta("grip_melee")):
-		if not in_strike and not cutting:
+		if not in_strike and not cutting and not (arm_r.has_meta("grip_melee") and GUARDS.has(cls)):
 			arm_r.rotation.z = lerpf(arm_r.rotation.z, -0.4, k)
 		var grip: Vector3 = arm_l.get_parent().to_local(arm_r.to_global(arm_r.get_meta("grip")))
 		var to_grip := grip - arm_l.position
@@ -3692,6 +3716,28 @@ const CUTS := [
 	[Vector3(0.3, 0.05, 1.0), Vector3(0.0, 0.0, 1.0), Vector3(-0.05, -0.05, 1.0)],
 ]
 const GUARD := Vector3(0.2, 0.35, 1.0) # garde haute, pointe vers l'adversaire
+## Gardes des armes de corps à corps, inspirées de l'escrime médiévale
+## (repère du châssis : +X côté de l'arme, +Y haut, +Z devant) :
+## [direction de la lame, sens du tranchant]
+const GUARDS := {
+	# Pflug (la charrue) : poignée basse, pointe montante vers le visage adverse
+	"vanguard": [Vector3(-0.3, 0.35, 0.9), Vector3(0, 1, 0)],
+	# Vom Tag haut, comme le hasso japonais : lame dressée près de l'épaule
+	"ronin": [Vector3(0.1, 0.95, -0.2), Vector3(0, 0, 1)],
+	# Zornhut / lame sur l'épaule : l'épée-tronçonneuse repose derrière l'épaule
+	"titan": [Vector3(0.15, 0.5, -0.85), Vector3(0, 1, 0)],
+	# marteau tenu en travers du corps, tête haute, prêt à s'abattre
+	"brawler": [Vector3(-0.45, 0.7, 0.55), Vector3(0, 0, 1)],
+	# lance basse, pointe vers l'adversaire (garde de la queue / Alber de lance)
+	"striker": [Vector3(-0.15, -0.12, 1.0), Vector3(0, -1, 0)],
+}
+## Hors combat : arme au repos, pointe vers le sol devant (Alber)
+const REST_GUARD := [Vector3(-0.2, -0.8, 0.55), Vector3(0, 0, 1)]
+
+
+## Direction de garde de l'arme de corps à corps (repère du châssis).
+func guard_dir() -> Vector3:
+	return (GUARDS.get(cls, [GUARD, Vector3(0, 1, 0)])[0] as Vector3).normalized()
 
 
 ## Direction de la lame et sens du tranchant pendant la coupe (temps t).
@@ -3705,7 +3751,7 @@ func _cut_pose(t: float) -> Array:
 	var W: Vector3 = (c[0] as Vector3).normalized()
 	var I: Vector3 = (c[1] as Vector3).normalized()
 	var F: Vector3 = (c[2] as Vector3).normalized()
-	var G := GUARD.normalized()
+	var G := guard_dir()
 	var tan := (F - W).normalized()
 	if t < wnd:
 		var x := clampf(t / wnd, 0.0, 1.0)
