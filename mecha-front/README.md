@@ -171,6 +171,17 @@ godot --headless --fixed-fps 60 --script res://tests/determinism_test.gd
 
 Options après `--` : `seed=`, `fam0=`, `cls0=`, `fam1=`, `cls1=` (index dans `data/mechs.json`).
 
+## Version 1.46
+
+- **Animations refaites** :
+  - repos : le châssis respire sur ses patins, transfère son poids d'une jambe à l'autre, le buste balaie lentement le terrain ;
+  - patinage : vraies poussées alternées (la jambe qui pousse part en arrière et vers l'extérieur, l'autre porte le poids), bascule et contre-rotation du buste, bras libre en balancier ; à pleine vitesse, position groupée de patineur de vitesse ;
+  - dash : le châssis se ramasse puis part couché dans le sens du dash, genoux repliés, avec de longues flammes de propulseur ;
+  - glissade : une jambe tendue devant, l'autre repliée, buste couché et vrillé, bras écarté pour l'équilibre ;
+  - saut : groupé en montant, jambes qui se tendent pour l'atterrissage en descendant ; course sur les murs avec de vraies foulées.
+- **Ombres portées** : un soleil projette l'ombre des mechas et du décor (l'éclairage PS1 par sommet est conservé, les néons ne sont pas assombris).
+- **Arènes bleu néon** : lumière froide et reflets bleus, brouillard bleu nuit, arêtes néon sur les blocs, panneaux holographiques de glyphes qui défilent autour de l'arène, éclats numériques en lévitation qui tournent et « glitchent », pluie de données au loin.
+
 ## Version 1.45
 
 - **Vrais coups d'épée, façon escrime médiévale** (Titan, Blade, Ronin, Brawler, Striker) :

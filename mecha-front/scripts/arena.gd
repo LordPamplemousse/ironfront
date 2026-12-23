@@ -39,10 +39,20 @@ func _ready() -> void:
 	var env := WorldEnvironment.new()
 	var e := Environment.new()
 	e.background_mode = Environment.BG_COLOR
-	e.background_color = Color(0.05, 0.055, 0.07)
+	e.background_color = Color(0.015, 0.03, 0.075)
 	e.ambient_light_source = Environment.AMBIENT_SOURCE_DISABLED
+	e.reflected_light_source = Environment.REFLECTION_SOURCE_DISABLED
 	env.environment = e
 	add_child(env)
+	# Soleil : ne sert qu'aux ombres portées (l'éclairage PS1 est dans le shader)
+	var sun := DirectionalLight3D.new()
+	add_child(sun)
+	sun.look_at_from_position(Vector3.ZERO, -Vector3(0.45, 0.8, 0.35), Vector3.UP)
+	sun.shadow_enabled = true
+	sun.directional_shadow_mode = DirectionalLight3D.SHADOW_ORTHOGONAL
+	sun.directional_shadow_max_distance = 75.0
+	sun.shadow_bias = 0.08
+	sun.shadow_normal_bias = 1.2
 
 	_m.floor = PS1.material(Color(0.48, 0.47, 0.46), "floor", 0.0, 24.0)
 	_m.wall = PS1.material(Color(0.52, 0.51, 0.5), "concrete", 0.0, 3.0)
@@ -71,22 +81,22 @@ func _ready() -> void:
 
 	match layout:
 		1:
-			e.background_color = Color(0.03, 0.035, 0.05)
+			e.background_color = Color(0.015, 0.03, 0.075)
 			_bridge()
 		2:
-			e.background_color = Color(0.04, 0.04, 0.045)
+			e.background_color = Color(0.015, 0.03, 0.075)
 			_hangar()
 		3:
-			e.background_color = Color(0.05, 0.03, 0.07)
+			e.background_color = Color(0.015, 0.03, 0.075)
 			_roof()
 		4:
-			e.background_color = Color(0.04, 0.035, 0.04)
+			e.background_color = Color(0.015, 0.03, 0.075)
 			_pit()
 		5:
-			e.background_color = Color(0.035, 0.04, 0.05)
+			e.background_color = Color(0.015, 0.03, 0.075)
 			_interchange()
 		6:
-			e.background_color = Color(0.03, 0.035, 0.05)
+			e.background_color = Color(0.015, 0.03, 0.075)
 			_islands()
 		_:
 			_floor()
@@ -100,6 +110,7 @@ func _ready() -> void:
 			_skyline()
 			_ruins()
 			_dust()
+	_neon_digital()
 
 
 # ================================================================ carcasses
@@ -959,3 +970,129 @@ func _cap(p: Vector3, w: float) -> void:
 	var o := w * 0.5 - 0.25
 	for c in [Vector3(o, 0.4, o), Vector3(-o, 0.4, o), Vector3(o, 0.4, -o), Vector3(-o, 0.4, -o)]:
 		_deco(p + c, Vector3(0.35, 0.3, 0.35), _m.lamp)
+
+
+
+# ================================================================ néon numérique
+
+## Fragments numériques qui flottent (animés dans _process : visuel seul,
+## aucune collision, aucun effet sur le jeu).
+var _frags := []
+var _frag_t := 0.0
+
+
+## Ambiance bleu néon : arêtes lumineuses sur les blocs, panneaux holographiques
+## de glyphes autour de l'arène, éclats numériques en lévitation, pluie de données.
+func _neon_digital() -> void:
+	if boxes.is_empty():
+		return
+	var lo := Vector3(INF, INF, INF)
+	var hi := Vector3(-INF, -INF, -INF)
+	for b in boxes:
+		var o: Vector3 = (b[0] as Transform3D).origin
+		lo = lo.min(o)
+		hi = hi.max(o)
+	var c := (lo + hi) * 0.5
+	var rad := maxf(hi.x - lo.x, hi.z - lo.z) * 0.5 + 6.0
+	var floor_y := lo.y
+	var cyan := PS1.material(Color(0.15, 0.75, 1.0), "metal", 2.2)
+	var blue := PS1.material(Color(0.2, 0.35, 1.0), "metal", 2.2)
+	var pink := PS1.material(Color(0.95, 0.2, 0.85), "metal", 2.2)
+	var rng := RandomNumberGenerator.new()
+	rng.seed = 7331 + layout
+	# 1) arêtes néon sur le haut des blocs (et au pied des grands murs)
+	var n := 0
+	for b in boxes:
+		if n > 260:
+			break
+		var t: Transform3D = b[0]
+		var h: Vector3 = b[1]
+		if h.y < 0.6 or maxf(h.x, h.z) < 1.4 or maxf(h.x, h.z) > 70.0:
+			continue
+		var mat: Material = cyan if rng.randf() < 0.6 else (blue if rng.randf() < 0.6 else pink)
+		var top := h.y - 0.04
+		for sx in [-1.0, 1.0]:
+			_strip(t, Vector3(sx * (h.x - 0.03), top, 0), Vector3(0.07, 0.07, h.z * 2.0), mat)
+		for sz in [-1.0, 1.0]:
+			_strip(t, Vector3(0, top, sz * (h.z - 0.03)), Vector3(h.x * 2.0, 0.07, 0.07), mat)
+		n += 4
+		if h.y > 2.5:
+			for sz in [-1.0, 1.0]:
+				_strip(t, Vector3(0, -h.y + 0.25, sz * (h.z + 0.01)), Vector3(h.x * 2.0, 0.05, 0.05), mat)
+			n += 2
+	# 2) panneaux holographiques de glyphes, tout autour, à différentes hauteurs
+	var cols := [Color(0.2, 0.75, 1.0), Color(0.3, 0.45, 1.0), Color(0.9, 0.25, 0.85), Color(0.2, 1.0, 0.8)]
+	for i in 22:
+		var a := TAU * i / 22.0 + rng.randf_range(-0.1, 0.1)
+		var r := rad + rng.randf_range(4.0, 22.0)
+		var w := rng.randf_range(4.0, 10.0)
+		var hh := rng.randf_range(6.0, 18.0)
+		var p := c + Vector3(cos(a) * r, 0, sin(a) * r)
+		p.y = floor_y + rng.randf_range(4.0, 26.0)
+		var mi := MeshInstance3D.new()
+		var q := QuadMesh.new()
+		q.size = Vector2(w, hh)
+		mi.mesh = q
+		mi.material_override = PS1.holo_material(Color(cols[rng.randi() % cols.size()], 0.6), rng.randf() * 50.0, Vector2(roundf(w * 2.0), roundf(hh * 1.6)))
+		mi.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+		add_child(mi)
+		mi.position = p
+		mi.look_at(Vector3(c.x, p.y, c.z), Vector3.UP)
+		mi.rotate_object_local(Vector3.UP, PI)
+	# 3) éclats numériques en lévitation (cubes, plaques, prismes lumineux)
+	for i in 70:
+		var a := rng.randf() * TAU
+		var r := rng.randf_range(rad * 0.4, rad + 16.0)
+		var p := c + Vector3(cos(a) * r, floor_y + rng.randf_range(7.0, 30.0), sin(a) * r)
+		var col: Color = cols[rng.randi() % cols.size()]
+		var kind := "box" if rng.randf() < 0.7 else "prism"
+		var sz := Vector3(rng.randf_range(0.3, 1.6), rng.randf_range(0.3, 1.6), rng.randf_range(0.1, 1.2))
+		var mi := PS1.part(self, kind, sz, p, PS1.fx_material(Color(col, rng.randf_range(0.35, 0.8))))
+		mi.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+		mi.rotation = Vector3(rng.randf() * TAU, rng.randf() * TAU, rng.randf() * TAU)
+		_frags.append([mi, p, Vector3(rng.randf_range(-0.6, 0.6), rng.randf_range(-0.8, 0.8), rng.randf_range(-0.5, 0.5)), rng.randf() * TAU, rng.randf_range(0.4, 1.1)])
+	# 4) pluie de données : traits lumineux qui tombent lentement au loin
+	for k in 3:
+		var cp := CPUParticles3D.new()
+		var qm := QuadMesh.new()
+		qm.size = Vector2(0.06, 1.1)
+		cp.mesh = qm
+		cp.material_override = PS1.fx_material(Color([Color(0.2, 0.8, 1.0), Color(0.3, 0.45, 1.0), Color(0.9, 0.25, 0.85)][k], 0.55))
+		cp.amount = 140
+		cp.lifetime = 7.0
+		cp.preprocess = 7.0
+		cp.emission_shape = CPUParticles3D.EMISSION_SHAPE_BOX
+		cp.emission_box_extents = Vector3(rad + 20.0, 2.0, rad + 20.0)
+		cp.direction = Vector3.DOWN
+		cp.spread = 0.0
+		cp.gravity = Vector3.ZERO
+		cp.initial_velocity_min = 4.0
+		cp.initial_velocity_max = 9.0
+		cp.particle_flag_align_y = true
+		cp.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+		add_child(cp)
+		cp.position = c + Vector3(0, floor_y + 40.0, 0)
+
+
+func _strip(t: Transform3D, local: Vector3, size: Vector3, mat: Material) -> void:
+	var mi := PS1.part(self, "box", size, Vector3.ZERO, mat)
+	mi.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+	mi.transform = Transform3D(t.basis, t * local)
+
+
+func _process(delta: float) -> void:
+	if _frags.is_empty():
+		return
+	_frag_t += delta
+	for f in _frags:
+		var mi: MeshInstance3D = f[0]
+		var base: Vector3 = f[1]
+		var spin: Vector3 = f[2]
+		var ph: float = f[3]
+		var bob: float = f[4]
+		mi.rotation += spin * delta
+		var p := base + Vector3(0, sin(_frag_t * 0.6 + ph) * bob, 0)
+		# glitch : de temps en temps l'éclat saute d'un cran puis revient
+		if randf() < 0.004:
+			p += Vector3(randf_range(-0.6, 0.6), randf_range(-0.4, 0.4), randf_range(-0.6, 0.6))
+		mi.position = p

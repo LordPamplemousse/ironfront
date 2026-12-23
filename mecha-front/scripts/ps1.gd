@@ -5,7 +5,7 @@ class_name PS1
 
 const SHADER_CODE := """
 shader_type spatial;
-render_mode unshaded, cull_back, depth_draw_opaque;
+render_mode cull_back, depth_draw_opaque, specular_disabled, ambient_light_disabled;
 
 uniform vec4 albedo : source_color = vec4(1.0);
 uniform sampler2D tex : source_color, filter_nearest, repeat_enable;
@@ -17,9 +17,11 @@ uniform vec2 snap_res = vec2(240.0, 135.0);
 // constante, plus d'étirement sur les grands blocs) et déformation affine dosée.
 uniform float world_uv = 0.0;
 uniform float affine = 1.0;
-uniform vec3 fog_color : source_color = vec3(0.05, 0.055, 0.07);
+uniform vec3 fog_color : source_color = vec3(0.025, 0.05, 0.11);
 uniform float fog_near = 18.0;
 uniform float fog_far = 130.0;
+// part de lumière qui reste dans l'ombre portée (les néons n'ont pas d'ombre)
+uniform float shadow_floor = 0.42;
 
 varying vec3 affine_uv;
 varying vec2 persp_uv;
@@ -29,9 +31,12 @@ varying float fog_k;
 void vertex() {
 	vec4 clip = PROJECTION_MATRIX * MODELVIEW_MATRIX * vec4(VERTEX, 1.0);
 	// Vertex snapping : les sommets « tremblent » sur une grille basse résolution.
-	clip.xyz /= clip.w;
-	clip.xy = floor(clip.xy * snap_res + 0.5) / snap_res;
-	clip.xyz *= clip.w;
+	// (pas dans la carte d'ombres : projection orthographique du soleil)
+	if (PROJECTION_MATRIX[3][3] < 0.5) {
+		clip.xyz /= clip.w;
+		clip.xy = floor(clip.xy * snap_res + 0.5) / snap_res;
+		clip.xyz *= clip.w;
+	}
 	POSITION = clip;
 	vec3 n = normalize((MODEL_MATRIX * vec4(NORMAL, 0.0)).xyz);
 	vec2 base_uv = UV * uv_scale;
@@ -50,7 +55,8 @@ void vertex() {
 	vec3 sun = normalize(vec3(0.45, 0.8, 0.35));
 	float d = max(dot(n, sun), 0.0);
 	float rim = max(dot(n, normalize(vec3(-0.6, 0.2, -0.7))), 0.0);
-	light_col = vec3(0.32, 0.27, 0.36) + vec3(1.0, 0.86, 0.7) * d * 0.85 + vec3(0.25, 0.3, 0.55) * rim * 0.5;
+	float rim2 = max(dot(n, normalize(vec3(0.7, 0.1, -0.6))), 0.0);
+	light_col = vec3(0.2, 0.25, 0.4) + vec3(0.86, 0.9, 1.0) * d * 0.8 + vec3(0.2, 0.55, 1.0) * rim * 0.65 + vec3(0.6, 0.2, 0.9) * rim2 * 0.25;
 	light_col = mix(light_col, vec3(1.0), clamp(emission, 0.0, 1.0));
 	float dist = length((MODELVIEW_MATRIX * vec4(VERTEX, 1.0)).xyz);
 	fog_k = clamp((dist - fog_near) / (fog_far - fog_near), 0.0, 1.0);
@@ -78,6 +84,17 @@ void fragment() {
 	c = floor(clamp(c, 0.0, 1.0) * 31.0 + 0.5) / 31.0;
 	ALBEDO = c;
 }
+
+// L'éclairage reste calculé par sommet (Gouraud PS1) : le soleil n'apporte
+// que son ombre portée, les lampes ajoutent leur halo coloré.
+void light() {
+	if (LIGHT_IS_DIRECTIONAL) {
+		float sm = emission > 0.5 ? 1.0 : shadow_floor;
+		DIFFUSE_LIGHT = max(DIFFUSE_LIGHT, vec3(mix(sm, 1.0, ATTENUATION)));
+	} else {
+		DIFFUSE_LIGHT += LIGHT_COLOR * ATTENUATION * 0.08;
+	}
+}
 """
 
 const FX_SHADER_CODE := """
@@ -96,6 +113,45 @@ void fragment() {
 	ALBEDO = albedo.rgb * albedo.a;
 }
 """
+
+const HOLO_SHADER_CODE := """
+shader_type spatial;
+render_mode unshaded, blend_add, cull_disabled, depth_draw_never, shadows_disabled;
+uniform vec4 albedo : source_color = vec4(0.2, 0.8, 1.0, 1.0);
+uniform float seed = 0.0;
+uniform float speed = 1.5;
+uniform vec2 cells = vec2(14.0, 22.0);
+float h(vec2 p) { return fract(sin(dot(p, vec2(127.1, 311.7))) * 43758.5453); }
+void fragment() {
+	vec2 g = floor(UV * cells);
+	float row_t = floor(TIME * speed + h(vec2(g.y, seed)) * 8.0);
+	float on = step(0.58, h(g + vec2(row_t * 3.1, seed)));
+	// petites cases de glyphes, pas des pavés pleins
+	vec2 f = fract(UV * cells);
+	on *= step(0.15, f.x) * step(f.x, 0.85) * step(0.2, f.y) * step(f.y, 0.8);
+	float scan = 0.6 + 0.4 * sin(UV.y * 160.0 - TIME * 7.0);
+	float edge = max(max(step(UV.x, 0.025), step(0.975, UV.x)), max(step(UV.y, 0.015), step(0.985, UV.y)));
+	float band = smoothstep(0.0, 0.04, abs(fract(UV.y - TIME * 0.25) - 0.5)) ;
+	float flick = 0.8 + 0.2 * step(0.9, h(vec2(floor(TIME * 14.0), seed)));
+	vec3 c = albedo.rgb * (on * 0.5 * scan * (1.5 - band * 0.6) + edge * 0.85 + 0.04) * flick * albedo.a;
+	ALBEDO = c;
+}
+"""
+
+static var _holo_shader: Shader
+
+
+static func holo_material(col: Color, seed := 0.0, cells := Vector2(14, 22)) -> ShaderMaterial:
+	if _holo_shader == null:
+		_holo_shader = Shader.new()
+		_holo_shader.code = HOLO_SHADER_CODE
+	var m := ShaderMaterial.new()
+	m.shader = _holo_shader
+	m.set_shader_parameter("albedo", col)
+	m.set_shader_parameter("seed", seed)
+	m.set_shader_parameter("cells", cells)
+	return m
+
 
 static var _shader: Shader
 static var _fx_shader: Shader
@@ -226,7 +282,9 @@ static func part(parent: Node3D, kind: String, size: Vector3, pos: Vector3, mat:
 	mi.mesh = mesh
 	mi.position = pos
 	mi.rotation_degrees = rot
-	mi.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+	# seules les pièces pleines projettent une ombre (pas les effets ni les néons)
+	var solid := mat is ShaderMaterial and (mat as ShaderMaterial).shader == _shader and float((mat as ShaderMaterial).get_shader_parameter("emission")) < 0.5
+	mi.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_ON if solid else GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 	parent.add_child(mi)
 	return mi
 

@@ -3213,26 +3213,50 @@ func _process(delta: float) -> void:
 		if spd > 6.0 and randf() < 0.5:
 			game.fx.burst(global_position + Vector3.UP * 0.05 - h.normalized() * 0.6, Color(0.5, 0.45, 0.4), 2, 2.5, 0.3, 0.35, false)
 	var gait := clampf(spd / 6.0, 0.0, 1.0) if on_floor else 0.0
-	# Sustentation pure : pas de foulée. Les jambes restent groupées, un peu
-	# fléchies, et traînent vers l'arrière avec la vitesse ; le châssis flotte.
-	var swing := 0.0
-	var drift := sin(hover_t * 1.7) * 0.03
-	var body_y := sin(hover_t * 2.2) * 0.07 - 0.05 * gait
-	var leg_a_l := 0.12 + 0.3 * gait + drift
-	var leg_a_r := 0.12 + 0.3 * gait - drift
-	var knee_l_a := 0.4 + 0.3 * gait
-	var knee_r_a := 0.4 + 0.3 * gait
-	# Carre de patineur : en glissant, le mecha s'accroupit et plie les jambes
-	# vers où il file (en avant, en arrière ou sur le côté).
+	var vmax: float = maxf(data.speed * speed_mult(), 1.0)
+	# à pleine vitesse : position de patineur de vitesse (groupé, bas, penché)
+	var tuck := clampf((spd - vmax * 0.7) / (vmax * 0.35), 0.0, 1.0) if on_floor else 0.0
+	var idle_k := 1.0 - gait
+	# Repos : le châssis « respire » sur ses patins, transfère son poids d'une
+	# jambe à l'autre et le buste balaie lentement le terrain.
+	var breath := sin(hover_t * 1.35)
+	var shift := sin(hover_t * 0.55)
+	var body_y := breath * 0.055 * idle_k - 0.05 * gait
+	var leg_a_l := 0.1 + 0.03 * shift * idle_k
+	var leg_a_r := 0.1 - 0.03 * shift * idle_k
+	var knee_l_a := 0.35 + 0.1 * maxf(shift, 0.0) * idle_k
+	var knee_r_a := 0.35 + 0.1 * maxf(-shift, 0.0) * idle_k
+	var leg_z_l := 0.0
+	var leg_z_r := 0.0
+	var idle_roll := shift * 0.03 * idle_k
+	var idle_yaw := sin(hover_t * 0.37) * 0.08 * idle_k + sin(hover_t * 1.1) * 0.015 * idle_k
+	# Patinage : poussées alternées. La jambe qui pousse part en arrière et vers
+	# l'extérieur en se tendant, l'autre porte le poids, fléchie ; le châssis
+	# bascule sur la jambe d'appui et le buste contre-tourne.
+	var stroke_k := clampf((gait - 0.15) / 0.5, 0.0, 1.0) * (1.0 - tuck) if on_floor else 0.0
+	var st := sin(walk_phase * 0.5)
+	var pl := maxf(st, 0.0) * stroke_k # poussée jambe gauche
+	var pr := maxf(-st, 0.0) * stroke_k # poussée jambe droite
+	leg_a_l += -0.45 * pl + 0.2 * pr
+	leg_a_r += -0.45 * pr + 0.2 * pl
+	leg_z_l += -0.32 * pl
+	leg_z_r += 0.32 * pr
+	knee_l_a += -0.2 * pl + 0.45 * pr
+	knee_r_a += -0.2 * pr + 0.45 * pl
+	idle_roll += st * 0.09 * stroke_k
+	idle_yaw += -st * 0.12 * stroke_k
+	# Carre : en glissant, le mecha s'accroupit et plie les jambes vers où il
+	# file (en avant, en arrière ou sur le côté).
 	var carve_f := clampf(local.z / maxf(spd, 1.0), -1.0, 1.0) * gait
 	var carve_s := clampf(-local.x / maxf(spd, 1.0), -1.0, 1.0) * gait
-	body_y -= 0.32 * gait
-	leg_a_l += 0.45 * carve_f + 0.15 * absf(carve_s)
-	leg_a_r += 0.45 * carve_f - 0.1 * absf(carve_s)
-	knee_l_a += 0.55 * gait + 0.25 * maxf(carve_s, 0.0)
-	knee_r_a += 0.55 * gait + 0.25 * maxf(-carve_s, 0.0)
+	body_y -= 0.26 * gait + 0.28 * tuck
+	leg_a_l += 0.3 * carve_f * (1.0 - stroke_k * 0.5) + 0.15 * absf(carve_s) + 0.12 * tuck
+	leg_a_r += 0.3 * carve_f * (1.0 - stroke_k * 0.5) - 0.1 * absf(carve_s) + 0.12 * tuck
+	knee_l_a += 0.45 * gait + 0.25 * maxf(carve_s, 0.0) + 0.45 * tuck
+	knee_r_a += 0.45 * gait + 0.25 * maxf(-carve_s, 0.0) + 0.45 * tuck
+	lean_x += 0.22 * tuck
 	var side_tilt := carve_s * 0.45
-	var arm_l_x := -0.2 + sin(hover_t * 2.2 + 0.6) * 0.04
+	var arm_l_x := -0.2 + sin(hover_t * 1.35 + 0.6) * 0.04 * idle_k + st * 0.35 * stroke_k + 0.75 * tuck
 	var arm_r_x := -1.45 - recoil * 0.06 # le canon ne se relève (presque) pas : il recule
 	var arm_r_z := 0.0
 	var arm_l_z := 0.0
@@ -3282,30 +3306,74 @@ func _process(delta: float) -> void:
 	if reload_t <= 0.0 and cls != "lancer":
 		arm_l_x = lerpf(arm_l_x, -0.35, guard_k)
 		arm_l_z = lerpf(arm_l_z, -0.08, guard_k)
-	var torso_y := 0.08 * guard_k
+	var torso_y := 0.08 * guard_k + idle_yaw
 	# sustentation : le mecha s'incline dans le sens de la glisse, comme un patineur
-	var roll := clampf(-local.x * 0.012, -0.2, 0.2) if hovering else 0.0
+	var roll := (clampf(-local.x * 0.012, -0.2, 0.2) if hovering else 0.0) + idle_roll
 	if wallrun:
 		roll = -wallrun_side * 0.4 # le châssis penche, pieds contre le mur
-	if not on_floor:
-		leg_a_l = 0.5
-		leg_a_r = -0.2
-		knee_l_a = 1.1
-		knee_r_a = 0.6
+	if not on_floor and not wallrun:
+		var vy := clampf(velocity.y / 14.0, -1.0, 1.0)
+		var up := maxf(vy, 0.0)
+		var down := maxf(-vy, 0.0)
+		leg_a_l = 0.35 + 0.35 * up + 0.05 * down
+		leg_a_r = -0.05 + 0.45 * up - 0.1 * down
+		knee_l_a = 0.5 + 0.9 * up + 0.05 * down
+		knee_r_a = 0.35 + 1.1 * up + 0.1 * down
+		leg_z_l = -0.12 * down
+		leg_z_r = 0.12 * down
 		body_y = 0.0
+		lean_x += 0.12 * up - 0.06 * down
+		arm_l_z = -0.35 * down
+		arm_l_x = lerpf(arm_l_x, -0.6, down)
+	if wallrun and not on_floor:
+		# course sur le mur : foulées rapides, pieds plaqués contre la paroi
+		var wp := sin(walk_phase * 1.2)
+		leg_a_l = 0.25 + wp * 0.55
+		leg_a_r = 0.25 - wp * 0.55
+		knee_l_a = 0.7 + maxf(-wp, 0.0) * 0.6
+		knee_r_a = 0.7 + maxf(wp, 0.0) * 0.6
+		leg_z_l = -wallrun_side * 0.35
+		leg_z_r = -wallrun_side * 0.35
+		arm_l_z = wallrun_side * 0.5
+		body_y = -0.1
 	match state:
 		"slide":
-			body_y = -0.85
-			lean_x = -0.5
-			leg_a_l = 1.4
-			leg_a_r = 1.1
-			knee_l_a = 0.2
-			knee_r_a = 1.2
-			arm_l_x = 0.6
+			# glissade au sol : une jambe tendue devant, l'autre repliée dessous,
+			# buste couché en arrière et vrillé, bras libre écarté pour l'équilibre
+			var a := clampf(state_t / 0.1, 0.0, 1.0)
+			a = a * a * (3.0 - 2.0 * a)
+			var jit := sin(hover_t * 40.0) * 0.015
+			body_y = lerpf(body_y, -0.9, a)
+			lean_x = lerpf(lean_x, -0.42 + jit, a)
+			leg_a_l = lerpf(leg_a_l, 1.35, a)
+			knee_l_a = lerpf(knee_l_a, 0.08, a)
+			leg_a_r = lerpf(leg_a_r, 0.15, a)
+			knee_r_a = lerpf(knee_r_a, 1.75, a)
+			leg_z_r = 0.25 * a
+			torso_y = 0.35 * a
+			arm_l_x = lerpf(arm_l_x, -0.55, a)
+			arm_l_z = -0.75 * a
+			roll = clampf(-local.x * 0.02, -0.3, 0.3) + jit
 		"dash":
-			lean_x = 0.4 * signf(local.z)
-			roll = -local.x * 0.02
-			arm_l_x = 0.8
+			# impulsion : le châssis se ramasse une fraction de seconde puis part,
+			# couché dans le sens du dash, genoux repliés, jambes qui traînent
+			var b := clampf(state_t / 0.07, 0.0, 1.0)
+			var hsp := maxf(Vector2(local.x, local.z).length(), 1.0)
+			var df := clampf(local.z / hsp, -1.0, 1.0)
+			var ds := clampf(-local.x / hsp, -1.0, 1.0)
+			var crouch := sin(b * PI) * 0.25
+			body_y = -0.22 - crouch
+			lean_x = 0.55 * df * b - 0.1 * (1.0 - b)
+			roll = 0.5 * ds * b
+			leg_a_l = -0.45 * df * b + 0.25
+			leg_a_r = -0.7 * df * b + 0.35
+			knee_l_a = 0.8 + 0.4 * b
+			knee_r_a = 1.15 + 0.3 * b
+			leg_z_l = -0.45 * ds * b
+			leg_z_r = -0.45 * ds * b
+			torso_y = -0.25 * ds * b
+			arm_l_x = lerpf(arm_l_x, 0.95 * maxf(df, 0.0) - 0.4 * maxf(-df, 0.0), b)
+			arm_l_z = 0.35 * ds * b
 		"ram":
 			# épaule en avant, châssis ramassé
 			lean_x = 0.55
@@ -3470,9 +3538,11 @@ func _process(delta: float) -> void:
 		knee_r_a = 0.16
 		guard_k = 0.0
 		side_tilt = 0.0
+		leg_z_l = 0.0
+		leg_z_r = 0.0
 	var tilt := side_tilt if state == "move" else 0.0
-	leg_l.rotation.z = lerpf(leg_l.rotation.z, -0.04 * guard_k + tilt, k)
-	leg_r.rotation.z = lerpf(leg_r.rotation.z, 0.04 * guard_k + tilt, k)
+	leg_l.rotation.z = lerpf(leg_l.rotation.z, -0.04 * guard_k + tilt + leg_z_l, k)
+	leg_r.rotation.z = lerpf(leg_r.rotation.z, 0.04 * guard_k + tilt + leg_z_r, k)
 	torso.rotation.x = lerpf(torso.rotation.x, 0.04 * guard_k, k)
 	knee_l.rotation.x = lerpf(knee_l.rotation.x, knee_l_a + rk, k)
 	knee_r.rotation.x = lerpf(knee_r.rotation.x, knee_r_a + rk, k)
@@ -3582,7 +3652,7 @@ func _process(delta: float) -> void:
 	var q := PhysicsRayQueryParameters3D.create(global_position + Vector3.UP, global_position + Vector3.DOWN * 40.0, 1)
 	var r := get_world_3d().direct_space_state.intersect_ray(q)
 	if r:
-		shadow.visible = true
+		shadow.visible = false # ombre portée réelle (soleil) : plus de pastille
 		shadow.global_position = r.position + Vector3.UP * 0.04
 		var s := clampf(1.0 - (global_position.y - r.position.y) / 14.0, 0.3, 1.0)
 		shadow.scale = Vector3(s, 1, s)
@@ -3677,6 +3747,15 @@ func shout(t: String, dur := 1.3) -> void:
 func _speed_trails(delta: float, h: Vector3, spd: float) -> void:
 	if game == null or dead:
 		return
+	# dash : les patins et le dos crachent de longues flammes de propulseur
+	if state == "dash" and cloak_t <= 0.0 and h.length() > 1.0:
+		var back := -h.normalized()
+		for lg in [leg_l, leg_r]:
+			var fp: Vector3 = (lg as Node3D).global_position + Vector3.DOWN * 1.3
+			game.fx.streak(fp + back * 0.6, back, 2.2 + randf() * 1.2, Color(1, 1, 1), 0.08, 0.16)
+			game.fx.streak(fp + back * 1.0, back, 3.4 + randf() * 1.6, data.glow, 0.14, 0.32)
+		if is_instance_valid(reactor):
+			game.fx.streak(reactor.global_position + back * 0.8, back + Vector3.UP * 0.15, 2.6, data.glow, 0.12, 0.38)
 	var fast: bool = state in ["dash", "dashstrike", "ram"] or boosting or (state == "slide") or spd > data.speed * 1.3
 	if not fast:
 		return
