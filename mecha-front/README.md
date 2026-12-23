@@ -171,6 +171,14 @@ godot --headless --fixed-fps 60 --script res://tests/determinism_test.gd
 
 Options après `--` : `seed=`, `fam0=`, `cls0=`, `fam1=`, `cls1=` (index dans `data/mechs.json`).
 
+## Version 1.45
+
+- **Vrais coups d'épée, façon escrime médiévale** (Titan, Blade, Ronin, Brawler, Striker) :
+  - la lame suit un arc courbe calculé (armement → impact devant, à hauteur d'épaule → fin du geste), le tranchant tourné dans le sens de la coupe ;
+  - trois coupes qui s'enchaînent naturellement : coupe haute en diagonale depuis l'épaule (fin du geste où commence la suivante), revers horizontal, coupe de colère avec un grand armement derrière l'épaule ; le Striker garde l'estoc ;
+  - la lame accélère jusqu'à l'impact puis le poids de l'arme l'emporte et la freine ; le buste vrille avec la lame, le poids recule à l'armement puis le pas part en avant à l'impact ;
+  - le geste va jusqu'au bout et le mecha revient en garde (même après la fin de l'attaque), la traînée ne marque que la coupe elle-même.
+
 ## Version 1.44
 
 - **Vrais balayages latéraux** : l'arme part loin sur le côté du mecha (bras tendu, buste vrillé presque d'un quart de tour) et balaie tout l'avant jusqu'à l'autre côté, comme une épée qu'on fait tourner. Le coup final fait un demi-tour complet du buste.

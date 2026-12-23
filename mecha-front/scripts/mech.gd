@@ -116,6 +116,13 @@ var barrage_at := Vector3.ZERO
 var ram_dir := Vector3.ZERO
 var melee_track := false # le coup s'oriente vers l'adversaire (aimantation)
 var swing_n := 0 # visuel : alterne les trajectoires des frappes au TIR
+# Coupe d'épée (visuel) : temps écoulé, trajectoire, direction de départ.
+var cut_t := -1.0
+var cut_pat := 0
+var cut_from := Vector3(0, 0, 1)
+var cutting := false
+var cut_dir := Vector3(0, 0, 1)
+var cut_tan := Vector3(1, 0, 0)
 var slash_done := false # visuel : arc de la lame déjà tracé pour ce coup
 var pad_cd := 0.0 # tremplin : délai avant de pouvoir être relancé
 var trail_t := 0.0 # visuel : cadence des traînées de vitesse
@@ -1777,6 +1784,14 @@ func _start_melee(kind: String) -> void:
 	lunge = melee_track and dist_to_target() < reach + 2.0
 	slash_done = false
 	swing_n += 1
+	if arm_r.has_meta("grip_melee") and not lost.has("arm_r") and melee_kind in ["normal", "stab"]:
+		cut_pat = combo if melee_kind == "normal" else (swing_n + 2) % 3
+		if cls == "striker" and melee_kind == "stab":
+			cut_pat = 3
+		# direction actuelle de la lame, dans le repère du châssis
+		var cur: Vector3 = (arm_r.basis * Vector3.DOWN).normalized()
+		cut_from = cur.rotated(Vector3.UP, torso.rotation.y)
+		cut_t = 0.0
 	game.sfx.play("swing", global_position)
 
 
@@ -3139,6 +3154,10 @@ func _process(delta: float) -> void:
 		return
 	if game and not dead:
 		_leak(delta)
+	if cut_t >= 0.0:
+		cut_t += delta
+		if state in ["parry", "dash", "stun", "throw", "heavy", "execute"] or dead:
+			cut_t = -1.0
 	_overheat_visual(delta)
 	_parry_visual()
 	_aura_fx(delta)
@@ -3314,37 +3333,7 @@ func _process(delta: float) -> void:
 				lean_x = _arc4(t, wnd, hend, dur_m, 0.0, 0.15, -0.35, -0.3)
 				torso_y = TW * _arc4(t, wnd, hend, dur_m, 0.0, 0.4, -0.3, -0.35)
 			elif weapon2 or melee_kind == "stab":
-				# arme à deux mains (bras droit + main gauche sur la poignée)
-				match pat:
-					0: # coup droit horizontal : de la droite vers la gauche
-						arm_r_x = _arc4(t, wnd, hend, dur_m, -1.2, -1.55, -1.45, -1.35)
-						arm_r_z = _arc4(t, wnd, hend, dur_m, -0.4, -1.5, 1.0, 1.15)
-						torso_y = TW * _arc4(t, wnd, hend, dur_m, 0.0, -1.55, 1.45, 1.65)
-						lean_x = _arc4(t, wnd, hend, dur_m, 0.0, -0.08, 0.2, 0.22)
-						body_y += _arc4(t, wnd, hend, dur_m, 0.0, -0.1, -0.22, -0.24)
-					1: # revers horizontal : de gauche à droite
-						arm_r_x = _arc4(t, wnd, hend, dur_m, -1.2, -1.6, -1.45, -1.3)
-						arm_r_z = _arc4(t, wnd, hend, dur_m, -0.4, 1.0, -1.5, -1.6)
-						torso_y = TW * _arc4(t, wnd, hend, dur_m, 0.0, 1.45, -1.55, -1.75)
-						lean_x = _arc4(t, wnd, hend, dur_m, 0.0, -0.1, 0.22, 0.24)
-						body_y += _arc4(t, wnd, hend, dur_m, 0.0, -0.12, -0.2, -0.22)
-					2: # coup final : grand balayage horizontal, châssis accroupi
-						arm_r_x = _arc4(t, wnd, hend, dur_m, -1.2, -1.5, -1.4, -1.3)
-						arm_r_z = _arc4(t, wnd, hend, dur_m, -0.4, -1.6, 1.2, 1.35)
-						torso_y = TW * _arc4(t, wnd, hend, dur_m, 0.0, -1.8, 1.8, 2.05)
-						lean_x = _arc4(t, wnd, hend, dur_m, 0.0, -0.12, 0.26, 0.3)
-						body_y += _arc4(t, wnd, hend, dur_m, 0.0, -0.18, -0.42, -0.46)
-					_: # estoc : l'arme recule à la hanche puis part droit devant
-						arm_r_x = _arc4(t, wnd, hend, dur_m, -1.2, -0.85, -1.6, -1.55)
-						arm_r_z = _arc4(t, wnd, hend, dur_m, -0.4, -0.55, 0.05, 0.05)
-						torso_y = TW * _arc4(t, wnd, hend, dur_m, 0.0, -0.9, 0.55, 0.6)
-						lean_x = _arc4(t, wnd, hend, dur_m, 0.0, -0.22, 0.5, 0.5)
-						body_y += _arc4(t, wnd, hend, dur_m, 0.0, 0.0, -0.3, -0.32)
-				# appui : la jambe avant plonge, l'arrière pousse
-				leg_a_l = _arc4(t, wnd, hend, dur_m, 0.0, -0.12, 0.55, 0.55)
-				leg_a_r = _arc4(t, wnd, hend, dur_m, 0.0, 0.15, -0.45, -0.5)
-				knee_l_a = _arc4(t, wnd, hend, dur_m, 0.15, 0.4, 0.7, 0.75)
-				knee_r_a = _arc4(t, wnd, hend, dur_m, 0.15, 0.3, 0.45, 0.5)
+				pass # coupe d'épée : voir plus bas (cut_t)
 			else:
 				# armes à feu : crochet du poing gauche, coup de crosse, poing abattu
 				match pat:
@@ -3453,7 +3442,7 @@ func _process(delta: float) -> void:
 	if boosting:
 		lean_x += 0.2
 	model.rotation.y = yaw
-	if state == "melee":
+	if state == "melee" or cutting:
 		k = clampf(k * 2.6, 0.0, 1.0) # le geste n'est pas amorti : la frappe claque
 	model.rotation.x = lerpf(model.rotation.x, lean_x, k)
 	model.rotation.z = lerpf(model.rotation.z, lean_z + roll, k)
@@ -3487,6 +3476,36 @@ func _process(delta: float) -> void:
 	torso.rotation.x = lerpf(torso.rotation.x, 0.04 * guard_k, k)
 	knee_l.rotation.x = lerpf(knee_l.rotation.x, knee_l_a + rk, k)
 	knee_r.rotation.x = lerpf(knee_r.rotation.x, knee_r_a + rk, k)
+	# Coupe d'épée en cours : le buste, le bassin et les jambes suivent la lame
+	cutting = false
+	if cut_t >= 0.0 and not dead and state in ["melee", "move", "slide", "fall", "air"] and not lost.has("arm_r") and arm_r.has_meta("grip_melee"):
+		var cp := _cut_pose(cut_t)
+		if int(cp[2]) >= 4:
+			cut_t = -1.0
+		else:
+			cutting = true
+			cut_dir = cp[0]
+			cut_tan = cp[1]
+			var ph: int = cp[2]
+			var yaw_b := atan2(cut_dir.x, cut_dir.z)
+			var hat: float = 0.2 / data.melee_speed
+			var thrust := cut_pat == 3
+			# le buste vrille avec la lame (épaule de l'arme en arrière à l'armement)
+			torso_y = clampf(yaw_b * 0.6, -1.15, 1.25)
+			if thrust:
+				torso_y = 0.75 if ph == 0 else -0.35
+			# appuis : armement en arrière, pas en avant à l'impact, poids qui suit
+			var w0 := clampf(cut_t / (hat * 0.6), 0.0, 1.0)
+			var w1 := clampf((cut_t - hat * 0.6) / (hat * 0.4), 0.0, 1.0)
+			var back: float = 1.0 - w1 if ph <= 1 else 0.0
+			var fwd: float = w1 if ph <= 1 else (1.0 if ph == 2 else maxf(0.0, 1.0 - (cut_t - hat) / (0.48 / data.melee_speed)))
+			var heavy_k := 1.35 if cut_pat == 2 or cls == "titan" else 1.0
+			lean_x = -0.14 * w0 * back + (0.3 + (0.15 if thrust else 0.0)) * fwd * heavy_k
+			body_y += 0.06 * w0 * back - 0.3 * fwd * heavy_k
+			leg_a_r = -0.25 * w0 * back + 0.55 * fwd * (1.3 if thrust else 1.0)
+			leg_a_l = 0.15 * w0 * back - 0.4 * fwd
+			knee_r_a = 0.2 + 0.25 * w0 * back + 0.55 * fwd
+			knee_l_a = 0.2 + 0.35 * w0 * back + 0.35 * fwd
 	# Hors combat (hangar, menus) : armes baissées, bras le long du corps
 	if game and not game.fighting and not dead:
 		arm_r_x = -0.6 if cls == "lancer" else -0.22
@@ -3503,6 +3522,19 @@ func _process(delta: float) -> void:
 	arm_r.rotation.x = lerpf(arm_r.rotation.x, arm_r_x - sway.x * 0.5, k)
 	arm_l.rotation.z = lerpf(arm_l.rotation.z, arm_l_z, k)
 	arm_r.rotation.z = lerpf(arm_r.rotation.z, arm_r_z, k)
+	if cutting:
+		# direction de la lame dans le repère du buste (qui a déjà vrillé)
+		var d := cut_dir.rotated(Vector3.UP, -torso.rotation.y).normalized()
+		var tg := cut_tan.rotated(Vector3.UP, -torso.rotation.y)
+		tg = (tg - d * tg.dot(d))
+		if tg.length() < 0.05:
+			tg = Vector3(0, 1, 0) - d * d.y
+		tg = tg.normalized()
+		var yb := -d
+		var zb := tg # le tranchant (axe +Z de la lame) ouvre le chemin
+		var xb := yb.cross(zb).normalized()
+		var target_b := Basis(xb, yb, zb).orthonormalized()
+		arm_r.basis = Basis(arm_r.basis.get_rotation_quaternion().slerp(target_b.get_rotation_quaternion(), clampf(k * 2.2, 0.0, 1.0)))
 	# Recul dans l'axe : le bras-canon part en arrière d'un coup sec puis revient
 	if not arm_r.has_meta("rest"):
 		arm_r.set_meta("rest", arm_r.position)
@@ -3516,7 +3548,7 @@ func _process(delta: float) -> void:
 	var in_strike: bool = state in ["melee", "heavy", "throw", "execute", "slam"]
 	var hung_now: bool = has_meta("garage_home") and not (input is DemoInput and (input as DemoInput).active)
 	if arm_r.has_meta("grip") and not hung_now and not dead and not lost.has("arm_l") and not lost.has("arm_r") and (not in_strike or arm_r.has_meta("grip_melee")):
-		if not in_strike:
+		if not in_strike and not cutting:
 			arm_r.rotation.z = lerpf(arm_r.rotation.z, -0.4, k)
 		var grip: Vector3 = arm_l.get_parent().to_local(arm_r.to_global(arm_r.get_meta("grip")))
 		var to_grip := grip - arm_l.position
@@ -3561,6 +3593,57 @@ func _process(delta: float) -> void:
 ## Pose d'un coup en quatre temps : repos -> armement (v1, lent, ease in-out)
 ## -> impact (v2, très sec) -> poursuite (v3) -> retour au repos en fin de coup.
 const TW := -1.0 # sens de torsion du buste pendant les frappes
+
+## Coupes d'épée à deux mains, comme à l'escrime médiévale. Repère du châssis :
+## +X = côté de l'arme, +Y = haut, +Z = devant. Pour chaque coupe :
+## [armement, impact, fin du geste]. La lame suit un arc courbe de l'armement à
+## la fin en passant par l'impact (devant, à hauteur d'épaule).
+const CUTS := [
+	# 0 : coupe haute (oberhau) - de l'épaule, en diagonale vers la hanche opposée
+	[Vector3(0.55, 0.7, -0.45), Vector3(0.05, 0.1, 1.0), Vector3(-0.85, -0.35, 0.5)],
+	# 1 : coupe de revers horizontale (mittelhau) - de l'autre côté vers le côté de l'arme
+	[Vector3(-0.75, 0.3, 0.4), Vector3(0.0, 0.05, 1.0), Vector3(0.9, -0.05, 0.3)],
+	# 2 : coupe de colère (zornhau) - grand armement derrière l'épaule, coupe lourde
+	[Vector3(0.5, 0.8, -0.65), Vector3(0.0, 0.05, 1.0), Vector3(-0.85, -0.4, 0.4)],
+	# 3 : estoc - la lame reste pointée, tout le corps part en avant
+	[Vector3(0.3, 0.05, 1.0), Vector3(0.0, 0.0, 1.0), Vector3(-0.05, -0.05, 1.0)],
+]
+const GUARD := Vector3(0.2, 0.35, 1.0) # garde haute, pointe vers l'adversaire
+
+
+## Direction de la lame et sens du tranchant pendant la coupe (temps t).
+## Renvoie [direction, tangente, phase] ; phase : 0 armement, 1 coupe, 2 fin, 3 retour.
+func _cut_pose(t: float) -> Array:
+	var hat: float = 0.2 / data.melee_speed
+	var wnd := hat * 0.6
+	var fol: float = 0.16 / data.melee_speed
+	var rec: float = 0.32 / data.melee_speed
+	var c: Array = CUTS[cut_pat]
+	var W: Vector3 = (c[0] as Vector3).normalized()
+	var I: Vector3 = (c[1] as Vector3).normalized()
+	var F: Vector3 = (c[2] as Vector3).normalized()
+	var G := GUARD.normalized()
+	var tan := (F - W).normalized()
+	if t < wnd:
+		var x := clampf(t / wnd, 0.0, 1.0)
+		x = x * x * (3.0 - 2.0 * x)
+		return [cut_from.normalized().slerp(W, x), tan, 0]
+	var u := 0.0
+	if t < hat:
+		var x: float = (t - wnd) / maxf(hat - wnd, 0.001)
+		u = 0.5 * x * x # la lame accélère jusqu'à l'impact
+	elif t < hat + fol:
+		var x: float = (t - hat) / fol
+		u = 0.5 + 0.5 * (1.0 - (1.0 - x) * (1.0 - x)) # puis le poids l'emporte et freine
+	else:
+		var x: float = clampf((t - hat - fol) / rec, 0.0, 1.0)
+		x = x * x * (3.0 - 2.0 * x)
+		return [F.slerp(G, x), (G - F).normalized(), 3 if x < 1.0 else 4]
+	var a := W.slerp(I, u)
+	var b := I.slerp(F, u)
+	var d := a.slerp(b, u)
+	var ph := 1 if t < hat else 2
+	return [d, tan, ph]
 
 static func _arc4(t: float, wnd: float, hend: float, dur: float, v0: float, v1: float, v2: float, v3: float) -> float:
 	if t < wnd:
@@ -3695,6 +3778,9 @@ func _slash_fx() -> void:
 		_tip_on = false
 		return
 	var weapon2: bool = arm_r.has_meta("grip_melee") and not lost.has("arm_r")
+	if weapon2 and (cut_t < hat * 0.6 or cut_t > hat + 0.16 / data.melee_speed):
+		_tip_on = false # traînée seulement pendant la coupe, pas au retour en garde
+		return
 	var arm: Node3D = arm_r if (weapon2 or melee_kind == "stab" or (melee_kind == "normal" and combo == 1 and not weapon2)) else arm_l
 	if melee_kind == "kick" or not is_instance_valid(arm):
 		_tip_on = false
