@@ -11,7 +11,7 @@ const RESPAWN_TICKS := 180
 const P_COLORS := [Color(1.0, 0.6, 0.15), Color(0.3, 0.8, 1.0), Color(0.5, 1.0, 0.4), Color(1.0, 0.45, 0.85), Color(1.0, 0.92, 0.3)]
 const DIFF_NAMES := ["FACILE", "NORMALE", "DIFFICILE"]
 const DIFF_LEVEL := [0.15, 0.55, 0.95]
-const GAME_VERSION := "1.48"
+const GAME_VERSION := "1.49"
 const MENU := ["solo", "versus", "online", "diff", "volume", "music", "sfx", "sens", "full", "controls", "quit", "options", "back", "p2", "p3", "p4", "pixels"]
 ## Menu principal court ; les réglages sont dans un écran OPTIONS à part.
 const MAIN_IDS := ["play", "train", "garage", "system", "quit"]
@@ -1304,7 +1304,7 @@ func _set_arena(id: int) -> void:
 
 
 func _demo_world() -> void:
-	_set_arena(7)
+	_set_arena(10)
 	sfx.db_offset = -14.0
 	_set_views(1)
 	var cl: Array = MechData.CLASSES.duplicate()
@@ -2829,17 +2829,6 @@ func _menu_list(size: Vector2, ids: Array, names: Dictionary, y0: float, title :
 		var tc := Color(0.05, 0.04, 0.03) if sel_i else Color(0.9, 0.9, 0.9, slide)
 		_txt(Vector2(r.position.x + 3 - (1.0 - slide) * 30.0, r.position.y + 10), "%02d" % (i + 1), 7, Color(0.25, 0.12, 0.03) if sel_i else Color(0.5, 0.5, 0.55, slide))
 		_txt(Vector2(r.position.x + 18 - (1.0 - slide) * 30.0, r.position.y + 10.5), names[id], 11, tc)
-	# fiche à droite : ce que fait l'entrée choisie
-	var sel: String = ids[menu_i]
-	var desc: String = MAIN_DESC.get(sel, "")
-	if desc != "":
-		var ir := Rect2(size.x - 200, y0, 172, 58)
-		_panel(ir)
-		ui.draw_rect(Rect2(ir.position.x, ir.position.y, 3, ir.size.y), MENU_ORANGE)
-		_txt(Vector2(ir.position.x + 8, ir.position.y + 13), names[sel], 11, Color(1, 0.75, 0.4))
-		var lines := _wrap(desc, 36)
-		for li in lines.size():
-			_txt(Vector2(ir.position.x + 8, ir.position.y + 27 + li * 9), lines[li], 7, Color(0.85, 0.85, 0.88))
 	_nav_hint(size)
 	# ligne de balayage
 	var sy := pr.position.y + fmod(mode_t * 40.0, pr.size.y)
@@ -2872,7 +2861,7 @@ func _nav_hint(size: Vector2) -> void:
 		_pad_glyph(Vector2(x + 5, y + 5), it[0], ps, 5.0)
 		_txt(Vector2(x + 13, y + 8), it[1], 7, Color(0.8, 0.8, 0.84))
 		x += 70.0
-	_txt(Vector2(size.x - 220, y + 8), "SOURIS : CLIC, CLIC DROIT = RETOUR   CLAVIER : FLECHES / ENTREE / ECHAP", 6, Color(0.55, 0.55, 0.6), HORIZONTAL_ALIGNMENT_RIGHT, 200)
+	_txt(Vector2(size.x - 272, y + 8), "SOURIS : CLIC / CLIC DROIT   CLAVIER : FLECHES / ENTREE / ECHAP", 6, Color(0.55, 0.55, 0.6), HORIZONTAL_ALIGNMENT_RIGHT, 262)
 
 
 func _ease_out_ui(t: float) -> float:
@@ -2881,6 +2870,7 @@ func _ease_out_ui(t: float) -> float:
 
 ## Bandes de danger qui défilent en haut et en bas de l'écran (menus).
 func _hazard_bands(size: Vector2) -> void:
+	return
 	for e in 2:
 		var y := 0.0 if e == 0 else size.y - 6.0
 		ui.draw_rect(Rect2(0, y, size.x, 6), Color(0.08, 0.07, 0.06, 0.95))
@@ -4312,6 +4302,7 @@ var garage_t := 0.0
 
 func _go_garage() -> void:
 	_clear_world()
+	_set_arena(11)
 	_set_mode("garage")
 	_set_views(1)
 	garage_i = clampi(int(sel[0][1]), 0, MechData.CLASSES.size() - 1)
@@ -4327,6 +4318,7 @@ func _leave_garage() -> void:
 	_clear_world()
 	fighting = false
 	_set_mode("title")
+	_demo_world()
 	title_sub = ""
 	menu_i = MAIN_IDS.find("garage")
 	sfx.play("menu")
@@ -4343,48 +4335,9 @@ func _garage_build() -> void:
 	garage_node = Node3D.new()
 	world.add_child(garage_node)
 	var o := GARAGE_O
-	var conc := PS1.material(Color(0.32, 0.31, 0.3), "concrete")
-	var wall := PS1.material(Color(0.2, 0.2, 0.22), "joint")
-	var plate := PS1.material(Color(0.26, 0.25, 0.27), "plate")
-	var steel := PS1.material(Color(0.16, 0.16, 0.18), "plate")
-	var rust := PS1.material(Color(0.36, 0.2, 0.12), "plate")
-	var haz := PS1.material(Color(1.0, 0.6, 0.15), "hazard", 0.6)
-	var lamp := PS1.fx_material(Color(1.0, 0.85, 0.55))
-	var red := PS1.fx_material(Color(1.0, 0.2, 0.1))
-	# sol en dalles, murs, plafond
-	PS1.part(garage_node, "box", Vector3(70, 1, 44), o + Vector3(0, -0.5, -4), conc)
-	PS1.part(garage_node, "box", Vector3(70, 26, 1), o + Vector3(0, 13, -16), wall)
-	PS1.part(garage_node, "box", Vector3(1, 26, 44), o + Vector3(-30, 13, -4), wall)
-	PS1.part(garage_node, "box", Vector3(1, 26, 44), o + Vector3(30, 13, -4), wall)
-	PS1.part(garage_node, "box", Vector3(70, 1, 44), o + Vector3(0, 26, -4), steel)
-	# bandes de sécurité au sol
-	for z in [3.2, -3.4]:
-		PS1.part(garage_node, "box", Vector3(60, 0.04, 0.6), o + Vector3(0, 0.02, z), haz)
-	# piliers en H et poutres du plafond
-	for x in [-24, -12, 0, 12, 24]:
-		PS1.part(garage_node, "box", Vector3(1.2, 26, 1.2), o + Vector3(x, 13, -15), steel)
-		PS1.part(garage_node, "box", Vector3(0.3, 26, 2.2), o + Vector3(x, 13, -15), steel)
-		PS1.part(garage_node, "box", Vector3(1.0, 1.4, 40), o + Vector3(x, 24.5, -4), steel)
-	for z in [-12, -4, 4]:
-		PS1.part(garage_node, "box", Vector3(64, 1.0, 0.8), o + Vector3(0, 23.2, z), rust)
-	# lampes suspendues
-	for x in [-18, -6, 6, 18]:
-		for z in [-8, 2]:
-			PS1.part(garage_node, "box", Vector3(0.06, 4.5, 0.06), o + Vector3(x, 20.8, z), steel)
-			PS1.part(garage_node, "box", Vector3(1.6, 0.25, 0.8), o + Vector3(x, 18.5, z), steel)
-			PS1.part(garage_node, "box", Vector3(1.3, 0.08, 0.55), o + Vector3(x, 18.35, z), lamp)
-	# voyants rouges et numéros de baies sur le mur du fond
-	for x in [-24, -12, 0, 12, 24]:
-		PS1.part(garage_node, "box", Vector3(0.5, 0.5, 0.1), o + Vector3(x + 2.5, 9.0, -15.4), red)
-		PS1.part(garage_node, "box", Vector3(3.0, 0.4, 0.1), o + Vector3(x, 15.0, -15.4), haz)
-	# caisses et fûts
-	for c in [[-26, -10], [-25, -12.4], [26, -11], [22, 6], [-22, 7]]:
-		PS1.part(garage_node, "box", Vector3(2.2, 2.2, 2.2), o + Vector3(c[0], 1.1, c[1]), plate)
-	for c in [[-27, 4], [-27.6, 5.6], [27, 0]]:
-		PS1.part(garage_node, "cyl", Vector3(0.6, 1.8, 0), o + Vector3(c[0], 0.9, c[1]), rust)
 	var light := OmniLight3D.new()
-	light.light_color = Color(1.0, 0.85, 0.6)
-	light.light_energy = 3.4
+	light.light_color = Color(0.6, 0.8, 1.0)
+	light.light_energy = 2.4
 	light.omni_range = 40.0
 	garage_node.add_child(light)
 	light.global_position = o + Vector3(2, 14, 6)
@@ -4409,8 +4362,8 @@ func _garage_spawn() -> void:
 	garage_node.add_child(garage_dyn)
 	var o := GARAGE_O
 	var n := MechData.CLASSES.size()
-	var chain := PS1.material(Color(0.42, 0.4, 0.38), "plate")
-	var hook := PS1.material(Color(0.8, 0.5, 0.12), "hazard", 0.5)
+	var chain := PS1.material(Color(0.3, 0.32, 0.38), "plate")
+	var hook := PS1.material(Color(0.2, 0.7, 1.0), "metal", 1.6)
 	# 0 = mecha choisi (devant), 1-3 = voisins suspendus au fond, 4 = mannequin
 	# (5 mechas au plus : les tableaux par joueur en ont 5)
 	var slots := [
@@ -4441,7 +4394,7 @@ func _garage_spawn() -> void:
 		PS1.part(garage_dyn, "box", Vector3(0.4, 0.4, 3.2) if absf(side.z) > 0.5 else Vector3(3.2, 0.4, 0.4), base + Vector3.UP * 7.5, hook)
 	# mannequin d'essai sur une caisse, face au mecha choisi
 	var dpos := o + Vector3(6.2, GARAGE_LIFT, 0)
-	PS1.part(garage_dyn, "box", Vector3(3.2, GARAGE_LIFT, 3.2), o + Vector3(6.2, GARAGE_LIFT * 0.5, 0), PS1.material(Color(0.3, 0.28, 0.26), "plate"))
+	PS1.part(garage_dyn, "box", Vector3(3.2, GARAGE_LIFT, 3.2), o + Vector3(6.2, GARAGE_LIFT * 0.5, 0), PS1.material(Color(0.12, 0.13, 0.16), "plate"))
 	_garage_mech("heavy", dpos, Vector3(-1, 0, 0), 1, 4)
 	var dummy: Mech = mechs[4]
 	dummy.set_meta("garage_dummy", true)

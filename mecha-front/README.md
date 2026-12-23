@@ -171,6 +171,13 @@ godot --headless --fixed-fps 60 --script res://tests/determinism_test.gd
 
 Options après `--` : `seed=`, `fam0=`, `cls0=`, `fam1=`, `cls1=` (index dans `data/mechs.json`).
 
+## Version 1.49
+
+- **Menus allégés** : plus de fiche de description à droite, plus de bandes jaunes et noires en haut et en bas.
+- **Décor numérique de l'écran titre** : esplanade sombre quadrillée de néon, grand escalier central et escaliers latéraux dont les dernières marches se détachent et flottent dans le vide, blocs de données en lévitation ; deux mechas s'y affrontent.
+- **Hangar dans le même style** : sol quadrillé, escalier monumental derrière les mechas suspendus, portique néon où s'accrochent les chaînes.
+- Compatible en ligne avec la 1.47 et la 1.48.
+
 ## Version 1.48
 
 - **Menu principal réduit à l'essentiel** : JOUER, ENTRAINEMENT, HANGAR, SYSTEME, QUITTER.

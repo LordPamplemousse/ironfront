@@ -110,6 +110,12 @@ func _ready() -> void:
 		9:
 			e.background_color = Color(0.015, 0.03, 0.075)
 			_cascade()
+		10:
+			e.background_color = Color(0.01, 0.02, 0.05)
+			_menu_stage()
+		11:
+			e.background_color = Color(0.01, 0.02, 0.05)
+			_garage_stage()
 		_:
 			_floor()
 			_walls()
@@ -1343,3 +1349,81 @@ func _cascade() -> void:
 		for z in [-18.0, 18.0]:
 			_run_panel(Vector3(sx * 37.0, 9.0, z), 22.0, 10.0, 0.0)
 	_dust()
+
+
+
+# ================================================================ décors des menus
+# (hors de la liste des arènes jouables)
+
+## Grand escalier numérique : marches sombres à arêtes néon, qui se
+## détachent en haut et continuent en lévitation dans le vide.
+func _digital_stairs(o: Vector3, steps: int, w: float, rise: float, run: float, dir: Vector3, floating: int) -> void:
+	var side := dir.cross(Vector3.UP)
+	var ry := rad_to_deg(atan2(dir.x, dir.z))
+	var neon := PS1.material(Color(0.15, 0.75, 1.0), "metal", 2.2)
+	var pink := PS1.material(Color(0.95, 0.2, 0.85), "metal", 2.2)
+	for i in steps:
+		var h := rise * (i + 1)
+		var c := o + dir * (run * (i + 0.5)) + Vector3(0, h * 0.5, 0)
+		_rblock(c, Vector3(w, h, run), ry, _m.dark)
+		var top := o + dir * (run * i + 0.08) + Vector3(0, h + 0.03, 0)
+		PS1.part(self, "box", Vector3(w, 0.06, 0.12), top, neon if i % 4 != 3 else pink, Vector3(0, ry, 0))
+		for f in [-1.0, 1.0]:
+			PS1.part(self, "box", Vector3(0.1, 0.06, run), o + dir * (run * (i + 0.5)) + side * f * w * 0.5 + Vector3(0, h + 0.03, 0), neon, Vector3(0, ry, 0))
+	# marches qui se détachent et flottent, de plus en plus écartées
+	var last := o + dir * (run * steps) + Vector3(0, rise * steps, 0)
+	for k in floating:
+		var t := float(k + 1)
+		var c := last + dir * (run * t * 1.6) + Vector3(0, rise * t * 1.7, 0) + side * sin(t * 1.3) * 2.0
+		var ww := w * (1.0 - t * 0.07)
+		PS1.part(self, "box", Vector3(ww, rise, run * 0.9), c, _m.dark, Vector3(0, ry + sin(t) * 6.0, sin(t * 2.0) * 4.0))
+		PS1.part(self, "box", Vector3(ww, 0.06, 0.12), c + Vector3(0, rise * 0.5 + 0.03, 0) - dir * run * 0.4, neon, Vector3(0, ry, 0))
+
+
+## Sol numérique : dalle sombre quadrillée de lignes néon.
+func _digital_floor(o: Vector3, w: float, l: float) -> void:
+	_block(o + Vector3(0, -0.5, 0), Vector3(w, 1, l), _m.dark)
+	var line := PS1.material(Color(0.12, 0.4, 0.9), "metal", 1.6)
+	var x := -w * 0.5
+	while x <= w * 0.5:
+		PS1.part(self, "box", Vector3(0.06, 0.03, l), o + Vector3(x, 0.02, 0), line)
+		x += 6.0
+	var z := -l * 0.5
+	while z <= l * 0.5:
+		PS1.part(self, "box", Vector3(w, 0.03, 0.06), o + Vector3(0, 0.02, z), line)
+		z += 6.0
+
+
+## Fond de l'écran titre : esplanade numérique, grand escalier central et
+## escaliers latéraux qui montent dans le vide.
+func _menu_stage() -> void:
+	spawns = [Vector3(-8, 1, 12), Vector3(8, 1, 12)]
+	spawns4 = spawns + spawns
+	_digital_floor(Vector3.ZERO, 120, 120)
+	_digital_stairs(Vector3(0, 0, -12), 14, 26.0, 1.1, 2.6, Vector3(0, 0, -1), 9)
+	_digital_stairs(Vector3(-30, 0, 6), 10, 10.0, 1.2, 2.4, Vector3(-0.7, 0, -0.7).normalized(), 7)
+	_digital_stairs(Vector3(30, 0, 6), 10, 10.0, 1.2, 2.4, Vector3(0.7, 0, -0.7).normalized(), 7)
+	_digital_stairs(Vector3(0, 0, 40), 8, 18.0, 1.0, 2.4, Vector3(0, 0, 1), 6)
+	for s in [-1, 1]:
+		_collider(Vector3(0, 20, s * 58.0), Vector3(120, 40, 1))
+		_collider(Vector3(s * 58.0, 20, 0), Vector3(1, 40, 120))
+
+
+## Hangar numérique : esplanade quadrillée, escalier monumental derrière les
+## mechas suspendus, portique néon où s'accrochent les chaînes.
+func _garage_stage() -> void:
+	var o := Vector3(0, 160, 0)
+	spawns = [o + Vector3(0, 2, 0), o + Vector3(6, 2, 0)]
+	spawns4 = spawns + spawns
+	_digital_floor(o + Vector3(0, 0, -4), 80, 60)
+	_digital_stairs(o + Vector3(0, 0, -14), 12, 46.0, 1.3, 2.4, Vector3(0, 0, -1), 8)
+	for s in [-1.0, 1.0]:
+		_digital_stairs(o + Vector3(s * 30.0, 0, 4), 8, 8.0, 1.4, 2.2, Vector3(s, 0, 0), 5)
+	# portique : deux poutres sombres à liserés néon, sur pylônes
+	var neon := PS1.material(Color(0.15, 0.75, 1.0), "metal", 2.2)
+	for z in [0.0, -8.5]:
+		PS1.part(self, "box", Vector3(52, 0.9, 0.9), o + Vector3(0, 23.4, z), _m.dark)
+		PS1.part(self, "box", Vector3(52, 0.08, 0.95), o + Vector3(0, 22.92, z), neon)
+		for x in [-25.0, 25.0]:
+			PS1.part(self, "box", Vector3(1.0, 23.4, 1.0), o + Vector3(x, 11.7, z), _m.dark)
+			PS1.part(self, "box", Vector3(0.08, 23.0, 1.05), o + Vector3(x - 0.5, 11.7, z), neon)
