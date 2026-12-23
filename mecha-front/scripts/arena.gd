@@ -24,12 +24,15 @@ var pads := []
 var _m := {}
 
 ## Arènes : 0 Fonderie 7, 1 Pont suspendu, 2 Hangar 9, 3 Toit 404.
-const NAMES := ["FONDERIE 7", "PONT SUSPENDU", "HANGAR 9", "TOIT 404", "LA FOSSE", "ECHANGEUR", "ILOTS"]
+const NAMES := ["FONDERIE 7", "PONT SUSPENDU", "HANGAR 9", "TOIT 404", "LA FOSSE", "ECHANGEUR", "ILOTS", "CIRCUIT", "ANNEAU", "CASCADE"]
 const DESCS := ["Ruines de beton, tours et murs de course", "Au-dessus du vide : une chute = detruit",
 	"Allees etroites, passerelles : corps a corps", "Pluie, neons, bord du toit mortel",
 	"Anneau autour d'un puits : murs de course et tremplins vers le centre",
 	"Trois niveaux au-dessus du vide : tunnel, voies de tir, perchoirs",
-	"Iles suspendues reliees par des poutres : une poussee = une chute"]
+	"Iles suspendues reliees par des poutres : une poussee = une chute",
+	"Trois couloirs : murs de course en zigzag, place centrale, rampes de glisse",
+	"Boucle de murs de course autour d'une tour, terrasses et pentes de glisse",
+	"Deux plateaux, deux longues pentes de glisse, murs suspendus au-dessus de la fosse"]
 var layout := 0
 ## Une chute dans le vide détruit le mecha (pont, toit).
 var void_fall := false
@@ -98,6 +101,15 @@ func _ready() -> void:
 		6:
 			e.background_color = Color(0.015, 0.03, 0.075)
 			_islands()
+		7:
+			e.background_color = Color(0.015, 0.03, 0.075)
+			_circuit()
+		8:
+			e.background_color = Color(0.015, 0.03, 0.075)
+			_ring()
+		9:
+			e.background_color = Color(0.015, 0.03, 0.075)
+			_cascade()
 		_:
 			_floor()
 			_walls()
@@ -1039,18 +1051,62 @@ func _neon_digital() -> void:
 		mi.position = p
 		mi.look_at(Vector3(c.x, p.y, c.z), Vector3.UP)
 		mi.rotate_object_local(Vector3.UP, PI)
-	# 3) éclats numériques en lévitation (cubes, plaques, prismes lumineux)
-	for i in 70:
-		var a := rng.randf() * TAU
-		var r := rng.randf_range(rad * 0.4, rad + 16.0)
-		var p := c + Vector3(cos(a) * r, floor_y + rng.randf_range(7.0, 30.0), sin(a) * r)
+	# 3) fret numérique : gros blocs de données en lévitation (conteneurs
+	#    filaires, amas de voxels, piles de dalles), peu nombreux mais lisibles
+	var wire := func(parent: Node3D, sz: Vector3, mat: Material) -> void:
+		var e := 0.09
+		for sx in [-1.0, 1.0]:
+			for sy in [-1.0, 1.0]:
+				PS1.part(parent, "box", Vector3(sz.x, e, e), Vector3(0, sy * sz.y * 0.5, sx * sz.z * 0.5), mat)
+				PS1.part(parent, "box", Vector3(e, sz.y, e), Vector3(sx * sz.x * 0.5, 0, sy * sz.z * 0.5), mat)
+				PS1.part(parent, "box", Vector3(e, e, sz.z), Vector3(sx * sz.x * 0.5, sy * sz.y * 0.5, 0), mat)
+	for i in 26:
+		var a := TAU * i / 26.0 + rng.randf_range(-0.12, 0.12)
+		var r := rng.randf_range(rad * 0.75, rad + 20.0)
+		var p := c + Vector3(cos(a) * r, floor_y + rng.randf_range(12.0, 34.0), sin(a) * r)
 		var col: Color = cols[rng.randi() % cols.size()]
-		var kind := "box" if rng.randf() < 0.7 else "prism"
-		var sz := Vector3(rng.randf_range(0.3, 1.6), rng.randf_range(0.3, 1.6), rng.randf_range(0.1, 1.2))
-		var mi := PS1.part(self, kind, sz, p, PS1.fx_material(Color(col, rng.randf_range(0.35, 0.8))))
-		mi.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
-		mi.rotation = Vector3(rng.randf() * TAU, rng.randf() * TAU, rng.randf() * TAU)
-		_frags.append([mi, p, Vector3(rng.randf_range(-0.6, 0.6), rng.randf_range(-0.8, 0.8), rng.randf_range(-0.5, 0.5)), rng.randf() * TAU, rng.randf_range(0.4, 1.1)])
+		var root := Node3D.new()
+		add_child(root)
+		root.position = p
+		var glow := PS1.fx_material(Color(col, 0.85))
+		var face := PS1.fx_material(Color(col, 0.16))
+		var kind := rng.randi() % 3
+		if kind == 0:
+			# conteneur de données : arêtes lumineuses, faces translucides, glyphes
+			var sz := Vector3(rng.randf_range(3.0, 6.0), rng.randf_range(2.0, 3.5), rng.randf_range(2.0, 3.0))
+			wire.call(root, sz, glow)
+			PS1.part(root, "box", sz * 0.98, Vector3.ZERO, face)
+			var g := MeshInstance3D.new()
+			var q := QuadMesh.new()
+			q.size = Vector2(sz.x * 0.8, sz.y * 0.6)
+			g.mesh = q
+			g.material_override = PS1.holo_material(Color(col, 0.7), rng.randf() * 40.0, Vector2(roundf(sz.x * 3.0), roundf(sz.y * 2.0)))
+			root.add_child(g)
+			g.position = Vector3(0, 0, sz.z * 0.5 + 0.02)
+		elif kind == 1:
+			# amas de voxels : cube qui se désagrège en petits cubes
+			var n3 := 3
+			var cs := rng.randf_range(0.7, 1.1)
+			for x in n3:
+				for y in n3:
+					for z in n3:
+						if rng.randf() < 0.45:
+							continue
+						var o := (Vector3(x, y, z) - Vector3.ONE) * cs * 1.15
+						o += Vector3(rng.randf_range(-0.2, 0.2), rng.randf_range(-0.2, 0.2), rng.randf_range(-0.2, 0.2)) * cs
+						PS1.part(root, "box", Vector3.ONE * cs * (0.8 if rng.randf() < 0.7 else 0.5), o, glow if rng.randf() < 0.3 else face)
+			wire.call(root, Vector3.ONE * cs * 3.6, glow)
+		else:
+			# pile de dalles de données décalées
+			var w := rng.randf_range(3.0, 5.0)
+			for k in 4:
+				var o := Vector3(rng.randf_range(-0.6, 0.6), k * 0.75, rng.randf_range(-0.6, 0.6))
+				PS1.part(root, "box", Vector3(w, 0.18, w * 0.7), o, glow if k % 2 == 0 else face, Vector3(0, rng.randf_range(-20.0, 20.0), 0))
+		for ch in root.get_children():
+			if ch is GeometryInstance3D:
+				(ch as GeometryInstance3D).cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+		root.rotation = Vector3(rng.randf_range(-0.3, 0.3), rng.randf() * TAU, rng.randf_range(-0.3, 0.3))
+		_frags.append([root, p, Vector3(rng.randf_range(-0.12, 0.12), rng.randf_range(-0.25, 0.25), rng.randf_range(-0.1, 0.1)), rng.randf() * TAU, rng.randf_range(0.6, 1.6)])
 	# 4) pluie de données : traits lumineux qui tombent lentement au loin
 	for k in 3:
 		var cp := CPUParticles3D.new()
@@ -1085,7 +1141,7 @@ func _process(delta: float) -> void:
 		return
 	_frag_t += delta
 	for f in _frags:
-		var mi: MeshInstance3D = f[0]
+		var mi: Node3D = f[0]
 		var base: Vector3 = f[1]
 		var spin: Vector3 = f[2]
 		var ph: float = f[3]
@@ -1096,3 +1152,194 @@ func _process(delta: float) -> void:
 		if randf() < 0.004:
 			p += Vector3(randf_range(-0.6, 0.6), randf_range(-0.4, 0.4), randf_range(-0.6, 0.6))
 		mi.position = p
+
+
+
+# ================================================================ ARÈNES DE MOUVEMENT
+# Pensées pour enchaîner sans s'arrêter : murs de course parallèles à 9 m
+# (un saut mural traverse le couloir), pentes de glisse qui accélèrent,
+# plusieurs étages reliés par des murs, des tremplins et des pentes.
+# Repères : course ~24 m/s, course murale ~1,6 s (~35 m), saut mural ~9 m
+# de côté, saut + double saut ~5 m de haut.
+
+## Bord de l'arène : murs hauts (on peut y courir) + murs invisibles.
+func _bounds(w: float, l: float, h: float) -> void:
+	_block(Vector3(0, -0.5, 0), Vector3(w, 1, l), _m.floor)
+	for s in [-1, 1]:
+		_block(Vector3(0, h / 2.0, s * (l / 2.0 + 0.5)), Vector3(w + 2, h, 1), _m.wall)
+		_block(Vector3(s * (w / 2.0 + 0.5), h / 2.0, 0), Vector3(1, h, l + 2), _m.wall)
+		_collider(Vector3(0, 40, s * (l / 2.0 + 0.5)), Vector3(w + 2, 80, 1))
+		_collider(Vector3(s * (w / 2.0 + 0.5), 40, 0), Vector3(1, 80, l + 2))
+		_deco(Vector3(0, h + 0.4, s * (l / 2.0 + 0.5)), Vector3(w + 3, 0.8, 2.0), _m.dark)
+		_deco(Vector3(s * (w / 2.0 + 0.5), h + 0.4, 0), Vector3(2.0, 0.8, l + 3), _m.dark)
+
+
+## Mur de course posé au sol (axe X ou Z), avec ses bandes lumineuses.
+func _flow_wall(c: Vector3, length: float, h: float, along_z: bool) -> void:
+	var size := Vector3(1.0, h, length) if along_z else Vector3(length, h, 1.0)
+	_run_wall(Vector3(c.x, c.y, c.z), size)
+
+
+## Pente entre deux points (milieu du bord haut -> milieu du bord bas).
+func _slope(top: Vector3, bottom: Vector3, width: float, mat: Material) -> void:
+	var d := bottom - top
+	var flat := Vector2(d.x, d.z).length()
+	var ry := rad_to_deg(atan2(d.x, d.z))
+	var rx := rad_to_deg(atan2(-d.y, flat))
+	var mid := (top + bottom) * 0.5 - Vector3(0, 0.5, 0)
+	_ramp(mid, Vector3(width, 1.0, d.length() + 0.6), rx, ry, mat)
+	# flèches de glisse
+	var dir := d.normalized()
+	for k in 4:
+		var p := top.lerp(bottom, 0.2 + k * 0.2) + Vector3(0, 0.06, 0)
+		PS1.part(self, "box", Vector3(width * 0.35, 0.04, 0.5), p, _m.lamp2, Vector3(rx, ry, 0))
+	# joues latérales (rien ne flotte)
+	var side := dir.cross(Vector3.UP).normalized()
+	for f in [-1, 1]:
+		var hmax := absf(d.y)
+		var wp: Vector3 = (top + bottom) * 0.5 + side * f * (width * 0.5 + 0.3)
+		wp.y = minf(top.y, bottom.y) + hmax * 0.25
+		PS1.part(self, "box", Vector3(0.6, hmax * 0.5, d.length() * 0.95), wp, _m.dark, Vector3(0, ry, 0))
+
+
+## Bloc-immeuble avec toit praticable (couverts sur le toit).
+func _tower_block(c: Vector3, size: Vector3) -> void:
+	_block(c + Vector3(0, size.y / 2.0, 0), size, _m.wall)
+	var top := c.y + size.y
+	_deco(Vector3(c.x, top + 0.1, c.z), Vector3(size.x + 0.4, 0.2, size.z + 0.4), _m.dark)
+	_block(Vector3(c.x, top + 0.75, c.z + size.z * 0.25), Vector3(size.x * 0.5, 1.5, 1.0), _m.steel)
+
+
+## CIRCUIT : trois couloirs façon arène de vitesse.
+## - centre : place surélevée de 5 m, deux grandes pentes de glisse vers les
+##   départs, deux passerelles hautes qui la survolent ;
+## - côtés : couloirs de murs de course en zigzag (murs à 9 m d'écart,
+##   décalés) pour traverser toute l'arène sans toucher le sol ;
+## - immeubles entre les couloirs, reliés par les passerelles ; tremplins.
+func _circuit() -> void:
+	_skyline()
+	var W := 104.0
+	var L := 170.0
+	spawns = [Vector3(0, 1, 72), Vector3(0, 1, -72)]
+	spawns4 = [Vector3(-40, 1, 72), Vector3(40, 1, -72), Vector3(40, 1, 72), Vector3(-40, 1, -72)]
+	_bounds(W, L, 14.0)
+	# place centrale + pentes de glisse
+	_block(Vector3(0, 2.5, 0), Vector3(30, 5, 36), _m.metal)
+	for s in [-1, 1]:
+		_slope(Vector3(0, 5, s * 18), Vector3(0, 0, s * 44), 18.0, _m.floor)
+		# accès latéraux (on y remonte en courant, on en redescend en glissant)
+		for sz in [-1, 1]:
+			_slope(Vector3(s * 15, 5, sz * 11), Vector3(s * 27, 0, sz * 11), 8.0, _m.floor)
+	_block(Vector3(0, 8.0, 0), Vector3(3, 6, 3), _m.wall)
+	for s in [-1, 1]:
+		_block(Vector3(s * 8, 5.9, s * 8), Vector3(5, 1.8, 1.2), _m.rust)
+	# couverts bas entre la place et les départs
+	for s in [-1, 1]:
+		for x in [-10.0, 10.0]:
+			_block(Vector3(x, 0.9, s * 56.0), Vector3(5, 1.8, 1.2), _m.rust)
+		_block(Vector3(0, 1.2, s * 62.0), Vector3(2.5, 2.4, 2.5), _m.crate)
+	# immeubles et passerelles hautes
+	for sx in [-1, 1]:
+		for sz in [-1, 1]:
+			_tower_block(Vector3(sx * 22, 0, sz * 48), Vector3(10, 8, 14))
+		_tower_block(Vector3(sx * 22, 0, 0), Vector3(8, 12, 10))
+		for sz in [-1, 1]:
+			_pad(Vector3(sx * 13, 0.05, sz * 30), 1.5, Vector3(sx * 6.0, 30.0, sz * 14.0))
+	for sz in [-1, 1]:
+		_block(Vector3(0, 8.0, sz * 48), Vector3(34, 1, 6), _m.steel)
+		_deco(Vector3(0, 8.55, sz * 48), Vector3(34, 0.05, 0.4), _m.hazard)
+	# couloirs de murs de course en zigzag
+	for sx in [-1, 1]:
+		for z in [-62.0, -22.0, 18.0, 58.0]:
+			_flow_wall(Vector3(sx * 32.0, 0, z), 26.0, 11.0, true)
+		for z in [-42.0, -2.0, 38.0]:
+			_flow_wall(Vector3(sx * 41.0, 0, z), 26.0, 11.0, true)
+		# rebords en bout de couloir : on y prend son élan en glissant
+		for sz in [-1, 1]:
+			_block(Vector3(sx * 44, 2.0, sz * 78), Vector3(14, 4, 12), _m.metal)
+			_slope(Vector3(sx * 44, 4, sz * 72), Vector3(sx * 44, 0, sz * 60), 12.0, _m.floor)
+	_dust()
+
+
+## ANNEAU : une piste circulaire autour d'une tour.
+## - deux anneaux de murs de course décalés (rayons 22 et 31) : on fait le tour
+##   en enchaînant les murs ;
+## - quatre terrasses en périphérie, chacune avec une pente de glisse vers la piste ;
+## - la tour centrale (14 m) se prend par les tremplins.
+func _ring() -> void:
+	_skyline()
+	var R := 62.0
+	spawns = [Vector3(0, 1, 46), Vector3(0, 1, -46)]
+	spawns4 = [Vector3(0, 1, 46), Vector3(0, 1, -46), Vector3(46, 1, 0), Vector3(-46, 1, 0)]
+	_block(Vector3(0, -0.5, 0), Vector3(R * 2 + 8, 1, R * 2 + 8), _m.floor)
+	# enceinte à 16 pans (on peut y courir)
+	for i in 16:
+		var a := TAU * i / 16.0
+		var c := Vector3(sin(a) * R, 7.0, cos(a) * R)
+		_rblock(c, Vector3(1.2, 14.0, TAU * R / 16.0 + 1.0), rad_to_deg(a) + 90.0, _m.wall)
+	for s in [-1, 1]:
+		_collider(Vector3(0, 40, s * (R + 3)), Vector3(R * 2 + 10, 80, 1))
+		_collider(Vector3(s * (R + 3), 40, 0), Vector3(1, 80, R * 2 + 10))
+	# tour centrale
+	_block(Vector3(0, 7, 0), Vector3(12, 14, 12), _m.wall)
+	_deco(Vector3(0, 14.2, 0), Vector3(12.6, 0.4, 12.6), _m.dark)
+	for i in 4:
+		var a := TAU * i / 4.0 + PI / 4.0
+		_pad(Vector3(sin(a) * 10.5, 0.05, cos(a) * 10.5), 1.4, Vector3(-sin(a) * 4.0, 38.0, -cos(a) * 4.0))
+	# anneaux de murs de course
+	for i in 8:
+		var a := TAU * i / 8.0
+		_run_panel(Vector3(sin(a) * 22.0, 5.0, cos(a) * 22.0), 15.0, 10.0, rad_to_deg(a) + 90.0)
+	for i in 12:
+		var a := TAU * (i + 0.5) / 12.0
+		_run_panel(Vector3(sin(a) * 31.0, 5.0, cos(a) * 31.0), 15.0, 10.0, rad_to_deg(a) + 90.0)
+	# terrasses et pentes de glisse vers la piste
+	for i in 4:
+		var a := TAU * i / 4.0 + PI / 4.0
+		var d := Vector3(sin(a), 0, cos(a))
+		var c := d * 50.0
+		_rblock(c + Vector3(0, 2.5, 0), Vector3(16, 5, 14), rad_to_deg(a), _m.metal)
+		_slope(d * 43.0 + Vector3(0, 5, 0), d * 30.0, 10.0, _m.floor)
+		_block(c + Vector3(0, 6.0, 0) + d * 4.0, Vector3(4, 2, 4), _m.crate)
+	# couverts bas sur la piste
+	for i in 8:
+		var a := TAU * (i + 0.5) / 8.0
+		_rblock(Vector3(sin(a) * 26.5, 0.9, cos(a) * 26.5), Vector3(1.2, 1.8, 5.0), rad_to_deg(a), _m.rust)
+	_dust()
+
+
+## CASCADE : deux plateaux de 12 m face à face, reliés à la fosse centrale par
+## deux grandes pentes de glisse ; des murs suspendus au-dessus de la fosse
+## permettent de traverser en hauteur ; tremplins pour remonter.
+func _cascade() -> void:
+	_skyline()
+	var W := 96.0
+	var L := 180.0
+	spawns = [Vector3(0, 13, 74), Vector3(0, 13, -74)]
+	spawns4 = [Vector3(-26, 13, 74), Vector3(26, 13, -74), Vector3(26, 13, 74), Vector3(-26, 13, -74)]
+	_bounds(W, L, 22.0)
+	for s in [-1, 1]:
+		# plateau
+		_block(Vector3(0, 6, s * 72), Vector3(W, 12, 36), _m.metal)
+		_deco(Vector3(0, 12.05, s * 54.3), Vector3(W, 0.05, 0.5), _m.hazard)
+		# grande pente centrale + deux pentes étroites sur les côtés
+		_slope(Vector3(0, 12, s * 54), Vector3(0, 0, s * 18), 24.0, _m.floor)
+		for x in [-36.0, 36.0]:
+			_slope(Vector3(x, 12, s * 54), Vector3(x, 0, s * 30), 8.0, _m.floor)
+		# couverts sur le plateau
+		for x in [-16.0, 16.0]:
+			_block(Vector3(x, 13.0, s * 66), Vector3(6, 2, 1.2), _m.rust)
+		_block(Vector3(0, 13.5, s * 80), Vector3(3, 3, 3), _m.crate)
+		# tremplins pour remonter
+		for x in [-22.0, 22.0]:
+			_pad(Vector3(x, 0.05, s * 44.0), 1.5, Vector3(0, 36.0, s * 14.0))
+	# fosse : piliers de couvert
+	for p in [Vector3(-12, 0, -6), Vector3(12, 0, 6), Vector3(-26, 0, 8), Vector3(26, 0, -8)]:
+		_block(p + Vector3(0, 3, 0), Vector3(3, 6, 3), _m.wall)
+	# murs suspendus au-dessus de la fosse (on traverse en courant dessus)
+	for sx in [-1, 1]:
+		for z in [-36.0, 0.0, 36.0]:
+			_run_panel(Vector3(sx * 28.0, 9.0, z), 22.0, 10.0, 0.0)
+		for z in [-18.0, 18.0]:
+			_run_panel(Vector3(sx * 37.0, 9.0, z), 22.0, 10.0, 0.0)
+	_dust()

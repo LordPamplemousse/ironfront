@@ -36,6 +36,7 @@ var velocity := Vector3.ZERO
 var on_floor_now := false
 var on_wall_now := false
 var wall_normal := Vector3.ZERO
+var floor_normal := Vector3.UP
 var input: PlayerInput
 var target: Mech
 
@@ -654,6 +655,7 @@ func _resolve() -> void:
 			if nw.y > 0.6:
 				# sol (ou rampe) : on remonte à la verticale, sans glisser
 				on_floor_now = true
+				floor_normal = nw
 				global_position.y += depth / nw.y
 				velocity.y = maxf(velocity.y, 0.0)
 			elif nw.y < -0.6:
@@ -1700,9 +1702,18 @@ func _start_slide(wish: Vector3) -> void:
 func _st_slide(delta: float, on_floor: bool) -> void:
 	_apply_gravity(delta)
 	var h := Vector3(velocity.x, 0, velocity.z)
-	var spd := move_toward(h.length(), data.speed * 0.9 * speed_mult(), 14.0 * delta)
+	var spd := h.length()
 	var wish := wish_dir()
 	slide_dir = slide_dir.slerp(wish, 2.5 * delta).normalized() if wish.length() > 0.2 else slide_dir
+	# en descente, la pente accélère la glissade (et l'entretient) ; à plat elle s'use
+	var down := Vector3(floor_normal.x, 0, floor_normal.z)
+	var downhill := 0.0
+	if on_floor and down.length() > 0.12:
+		downhill = slide_dir.dot(down.normalized()) * down.length()
+	if downhill > 0.05:
+		spd = minf(spd + GRAVITY * 1.6 * downhill * delta, data.speed * speed_mult() * 2.6)
+	else:
+		spd = move_toward(spd, data.speed * 0.9 * speed_mult(), 14.0 * delta)
 	velocity.x = slide_dir.x * spd
 	velocity.z = slide_dir.z * spd
 	if randf() < 0.7:
@@ -1723,7 +1734,9 @@ func _st_slide(delta: float, on_floor: bool) -> void:
 		combo = 0
 		_start_melee("normal")
 		return
-	if state_t > SLIDE_TIME and not input.slide_held:
+	if downhill > 0.05 and input.slide_held:
+		pass # on glisse tant que la pente descend et qu'on maintient
+	elif state_t > SLIDE_TIME and not input.slide_held:
 		_set_state("move")
 	elif state_t > SLIDE_TIME * 1.8:
 		_set_state("move")

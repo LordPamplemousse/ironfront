@@ -171,6 +171,17 @@ godot --headless --fixed-fps 60 --script res://tests/determinism_test.gd
 
 Options après `--` : `seed=`, `fam0=`, `cls0=`, `fam1=`, `cls1=` (index dans `data/mechs.json`).
 
+## Version 1.47
+
+- **3 nouvelles arènes pensées pour le mouvement** (dash, course murale, glissade) :
+  - **CIRCUIT** (arène par défaut) : trois couloirs. Sur les côtés, des murs de course en zigzag à 9 m d'écart pour traverser toute l'arène sans toucher le sol ; au centre, une place surélevée avec deux grandes pentes de glisse ; immeubles et passerelles hautes, tremplins.
+  - **ANNEAU** : piste circulaire autour d'une tour, deux anneaux de murs de course décalés pour faire le tour en courant sur les murs, terrasses avec pentes de glisse, tremplins vers le sommet de la tour.
+  - **CASCADE** : deux plateaux de 12 m face à face, de longues pentes de glisse vers la fosse centrale, murs suspendus au-dessus de la fosse pour traverser en hauteur, tremplins pour remonter.
+- **Glisser en descente accélère** : sur une pente, la glissade prend de la vitesse et dure tant qu'on la maintient.
+- **Fret numérique** : les confettis lumineux sont remplacés par de gros blocs de données en lévitation (conteneurs filaires avec glyphes, amas de voxels qui se désagrègent, piles de dalles) qui tournent lentement et « glitchent ».
+- **IA** : elle prend les tremplins et saute aux propulseurs pour rejoindre un adversaire en hauteur.
+- Partie en ligne : tout le monde doit avoir la 1.47.
+
 ## Version 1.46
 
 - **Animations refaites** :

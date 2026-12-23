@@ -245,6 +245,31 @@ func poll(delta: float) -> void:
 	if not me.is_on_floor() and me.velocity.y < 0.0 and randf() < 0.02:
 		jump_pressed = true
 	jump_held = jump_pressed
+	# Adversaire en hauteur : on monte (tremplin le plus proche, sauts, propulseurs)
+	var dy := t.global_position.y - me.global_position.y
+	if dy > 2.5 and not parry_pressed:
+		var flat_t := Vector3(t.global_position.x - me.global_position.x, 0, t.global_position.z - me.global_position.z)
+		var ar = me.game.arena if me.game else null
+		var goal_p := Vector3.INF
+		if ar and flat_t.length() < 30.0:
+			var best := 1e9
+			for pd in ar.pads:
+				var pp: Vector3 = pd[0]
+				var dd := Vector3(pp.x - me.global_position.x, 0, pp.z - me.global_position.z).length()
+				if dd < best and dd < 40.0 and absf(pp.y - me.global_position.y) < 2.0:
+					best = dd
+					goal_p = pp
+		if goal_p != Vector3.INF:
+			var dir := Vector3(goal_p.x - me.global_position.x, 0, goal_p.z - me.global_position.z).normalized()
+			var fw: Vector3 = me.aim_flat()
+			var rt := fw.cross(Vector3.UP)
+			move = Vector2(dir.dot(rt), -dir.dot(fw)).limit_length(1.0)
+		if flat_t.length() < 12.0 or me.is_on_wall():
+			if me.is_on_floor():
+				jump_pressed = randf() < 0.3
+			elif me.velocity.y < 1.0:
+				jump_pressed = randf() < 0.15
+			jump_held = true
 	if parry_pressed:
 		parry_held = true
 	heavy_held = heavy_held or heavy_pressed

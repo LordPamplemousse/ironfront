@@ -11,7 +11,7 @@ const RESPAWN_TICKS := 180
 const P_COLORS := [Color(1.0, 0.6, 0.15), Color(0.3, 0.8, 1.0), Color(0.5, 1.0, 0.4), Color(1.0, 0.45, 0.85), Color(1.0, 0.92, 0.3)]
 const DIFF_NAMES := ["FACILE", "NORMALE", "DIFFICILE"]
 const DIFF_LEVEL := [0.15, 0.55, 0.95]
-const GAME_VERSION := "1.46"
+const GAME_VERSION := "1.47"
 const MENU := ["solo", "versus", "online", "diff", "volume", "music", "sfx", "sens", "full", "controls", "quit", "options", "back", "p2", "p3", "p4", "pixels"]
 ## Menu principal court ; les réglages sont dans un écran OPTIONS à part.
 const MAIN_IDS := ["solo", "range", "tuto", "versus", "online", "garage", "defis", "options", "controls", "quit"]
@@ -63,7 +63,7 @@ var ready_p := [false, false, false, false, false]
 var ai_pick := [0, 0]
 var ai_picks := [0, 1, 2, 3, 6] # classe des IA, par place
 var n_fighters := 2 # 2 à 5 mechas : chacun pour soi
-var arena_id := 0 # arène choisie au hangar (Arena.NAMES)
+var arena_id := 7 # arène choisie au hangar (Arena.NAMES) : CIRCUIT par défaut
 ## Peinture par joueur : [palette, numéro (-1 = celui de la classe), emblème]
 const PAINTS := [["ORIGINE", null],
 	["ACIER", [Color(0.5, 0.52, 0.55), Color(0.22, 0.23, 0.25)]],
@@ -1265,7 +1265,7 @@ func _set_arena(id: int) -> void:
 
 
 func _demo_world() -> void:
-	_set_arena(0)
+	_set_arena(7)
 	sfx.db_offset = -14.0
 	_set_views(1)
 	var cl: Array = MechData.CLASSES.duplicate()
