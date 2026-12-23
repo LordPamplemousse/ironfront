@@ -171,6 +171,14 @@ godot --headless --fixed-fps 60 --script res://tests/determinism_test.gd
 
 Options après `--` : `seed=`, `fam0=`, `cls0=`, `fam1=`, `cls1=` (index dans `data/mechs.json`).
 
+## Version 1.54
+
+- **Frappe au coup par coup** : avec une arme de mêlée, chaque appui sur la gâchette donne un seul coup. Rester appuyé ne frappe plus en boucle ; 3 appuis = combo.
+- **Tutoriel refait** : 11 à 13 étapes selon le mecha (lame ou arme à feu) : se déplacer, sauter, dash, glissade, course murale, frapper ou tirer et recharger, coups de poing, coup lourd, parade (qui renvoie les dégâts), chaleur, capacité spéciale, démembrement. Nouveau panneau : numéro d'étape, consigne courte, touches clavier et manette.
+- **Menus à la manette** : le stick droit ne déplace plus de pointeur ; tout se fait à la croix (ou au stick gauche).
+- **Croix corrigée** : au hangar, passer sur une classe la choisit et A valide ; Y ouvre l'atelier ; dans l'atelier, gauche/droite sur une couleur avance bien d'une teinte ; le hangar d'exposition n'a plus de cadre de sélection parasite.
+- Partie en ligne : tout le monde doit avoir la 1.54.
+
 ## Version 1.53
 
 - **Les mechas à distance retrouvent le corps à corps** (X, combo et coup lourd), mais leurs coups font **moitié moins mal** que ceux des mechas armés d'une lame. Le hangar l'indique : « CORPS A CORPS : POINGS (DEGATS x0.5) », avec les vrais dégâts affichés. Le tutoriel redemande le combo et le coup lourd à tout le monde.

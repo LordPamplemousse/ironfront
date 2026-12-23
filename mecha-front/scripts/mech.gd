@@ -21,6 +21,7 @@ const PART_DMG := 1.5 # les pièces cassent avant que le mecha ne meure
 ## (pas de projectile). [cadence, dégâts, allonge]
 ## Dégâts au corps à corps des mechas à distance (sans arme de mêlée)
 const RANGED_MELEE := 0.5
+var trig_prev := false # gâchette déjà enfoncée à l'image précédente (mêlée)
 const MELEE_WEAPON := {
 	"striker": [0.36, 58.0, 3.0], "ronin": [0.42, 60.0, 3.6], "vanguard": [0.55, 58.0, 3.8],
 	"brawler": [0.58, 70.0, 3.5], "titan": [0.68, 83.0, 4.3],
@@ -251,6 +252,7 @@ func setup(g, fam: String, klass: String, idx: int) -> void:
 
 
 func reset_round(pos: Vector3, face: Vector3) -> void:
+	trig_prev = false
 	global_position = pos
 	velocity = Vector3.ZERO
 	last_hit_by = null
@@ -1279,9 +1281,11 @@ func _physics_process(delta: float) -> void:
 	if input.jump_pressed:
 		jump_buffer = BUFFER
 	if MELEE_WEAPON.has(cls) and not lost.has("arm_r"):
-		# arme de corps à corps : la gâchette frappe (maintenue = combo continu)
-		if input.shoot_held:
+		# arme de corps à corps : chaque appui sur la gâchette = un coup
+		# (rester appuyé ne frappe pas en boucle ; 3 appuis = combo)
+		if input.shoot_held and not trig_prev:
 			input.melee_pressed = true
+		trig_prev = input.shoot_held
 		input.shoot_held = false
 	# mecha à distance : il garde ses coups (X et coup lourd), mais ils font
 	# moitié moins mal que ceux d'une vraie arme de mêlée (RANGED_MELEE)

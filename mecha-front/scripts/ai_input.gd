@@ -13,6 +13,7 @@ var jump_t := 1.0
 var dodge_cd := 0.0
 var want_move := Vector2.ZERO
 var want_shoot := false
+var ai_tap := false
 var rl_plan := -1.0
 var aim_err := Vector3.ZERO
 var parry_cd := 0.0
@@ -138,6 +139,10 @@ func poll(delta: float) -> void:
 			want_shoot = d < float(Mech.MELEE_WEAPON.get(me.cls, [0, 0, 3.0])[2]) + 1.5
 	move = want_move
 	shoot_held = want_shoot
+	# arme de mêlée : un appui = un coup, l'IA relâche la gâchette une image sur deux
+	if Mech.MELEE_WEAPON.has(me.cls) and not me.lost.has("arm_r") and want_shoot:
+		ai_tap = not ai_tap
+		shoot_held = ai_tap
 	# Canon à charge (Lancer) : une charge commencée est tenue jusqu'au tir
 	if me.cls == "lancer" and me.wcharge > 0.0:
 		shoot_held = true

@@ -11,7 +11,7 @@ const RESPAWN_TICKS := 180
 const P_COLORS := [Color(1.0, 0.6, 0.15), Color(0.3, 0.8, 1.0), Color(0.5, 1.0, 0.4), Color(1.0, 0.45, 0.85), Color(1.0, 0.92, 0.3)]
 const DIFF_NAMES := ["FACILE", "NORMALE", "DIFFICILE"]
 const DIFF_LEVEL := [0.15, 0.55, 0.95]
-const GAME_VERSION := "1.53"
+const GAME_VERSION := "1.54"
 const MENU := ["solo", "versus", "online", "diff", "volume", "music", "sfx", "sens", "full", "controls", "quit", "options", "back", "p2", "p3", "p4", "pixels"]
 ## Menu principal court ; les réglages sont dans un écran OPTIONS à part.
 const MAIN_IDS := ["play", "train", "garage", "system", "quit"]
@@ -1147,7 +1147,6 @@ func _draw_range(size: Vector2) -> void:
 
 # ================================================================ tutoriel
 
-const TUTO_PARRY_STEP := 7
 var tuto := false
 var tuto_step := 0
 var tuto_t := 0.0
@@ -1189,71 +1188,102 @@ func _tuto_place(m: Mech) -> void:
 
 
 func _tuto_snapshot() -> void:
-	tuto_c = {"melee": 0, "heavy": 0, "shot": 0.0, "jumped": false, "reloads": 0, "was_reloading": false, "fired": 0, "ammo": mechs[0].ammo}
+	tuto_c = {"melee": 0, "heavy": 0, "shot": 0.0, "jumped": false, "reloads": 0, "was_reloading": false, "fired": 0, "ammo": mechs[0].ammo, "dashes": 0, "was_dash": false, "slid": 0.0, "wall": 0.0, "spec": false}
 	var p: Mech = mechs[0]
 	tuto_base = {"pos": p.global_position, "parries": stats[0].parries, "parts": stats[0].parts}
 
 
 ## Touche (clavier) et bouton (manette 1) d'une action, pour les consignes.
 func _bind_txt(i: int) -> String:
-	var kb := ""
-	for k in PlayerInput.SCHEMES[0][i]:
-		kb = PlayerInput.key_label(k)
-		break
-	var pb := ""
-	for c in PlayerInput.PAD_BINDS[0].get(i, []):
-		pb = PlayerInput.pad_label(c)
-		break
+	var kb := _bind_key(i)
+	var pb := _bind_pad(i)
 	if pb == "":
 		return kb
-	return "%s  (manette : %s)" % [kb, pb] if kb != "" else pb
+	return "%s  /  %s" % [kb, pb] if kb != "" else pb
 
 
+func _bind_key(i: int) -> String:
+	for k in PlayerInput.SCHEMES[0][i]:
+		return PlayerInput.key_label(k)
+	return ""
+
+
+func _bind_pad(i: int) -> String:
+	for c in PlayerInput.PAD_BINDS[0].get(i, []):
+		return PlayerInput.pad_label(c)
+	return ""
+
+
+## Étapes du tutoriel : [id, titre, consigne, touche(s) à afficher].
+## Les étapes dépendent de la classe (arme de mêlée ou arme à feu).
 func _tuto_steps() -> Array:
-	var mv := "%s %s %s %s" % [_bind_txt(0).split(" ")[0], _bind_txt(2).split(" ")[0], _bind_txt(1).split(" ")[0], _bind_txt(3).split(" ")[0]]
-	return [
-		["SE DEPLACER", "Bouge avec %s (manette : stick gauche).\nLa souris (stick droit) oriente la visee." % mv],
-		["SAUTER", "Saute avec %s. Maintiens pour planer aux propulseurs." % _bind_txt(4)],
-		["DASH", "Esquive avec un dash : %s." % _bind_txt(5)],
-		["TIRER", "Vise le mecha cible et tire : %s." % _bind_txt(8)],
-		["RECHARGER", "Recharge : %s. Rappuie (ou TIR) quand le curseur\nest dans la zone claire : rechargement parfait, +25%% de degats." % _bind_txt(18)],
-		["COMBO", "Approche et frappe 3 fois avec ton arme : %s (maintenir = combo)." % _bind_txt(8)],
-		["COUP LOURD", "Coup lourd : %s. Maintiens pour le charger :\nil brise la garde." % _bind_txt(16)],
-		["PARADE", "La cible attaque. Pare au moment du coup : %s.\nLa parade renvoie les degats ; parfaite, elle sonne l'attaquant." % _bind_txt(14)],
-		["CHALEUR", "Dash, saut, parade font chauffer (barre en bas a gauche).\nEnchaine les dash jusqu'a la SURCHAUFFE."],
-		["DEMEMBREMENT", "Arrache une piece a la cible (bras, jambe, tete...).\nSans jambes, un coup lourd de pres l'EXECUTE."],
+	var melee := mechs.size() > 0 and Mech.MELEE_WEAPON.has(mechs[0].cls)
+	var mv := "%s%s%s%s" % [_bind_key(0), _bind_key(2), _bind_key(1), _bind_key(3)]
+	var out := [
+		["move", "SE DEPLACER", "Avance de quelques metres. La souris (ou le stick droit) tourne la vue.", "%s  /  STICK GAUCHE" % mv],
+		["jump", "SAUTER", "Saute, puis maintiens la touche pour planer aux propulseurs.", _bind_txt(4)],
+		["dash", "DASH", "Fais 2 dashs. Ils esquivent et rapprochent vite.", _bind_txt(5)],
+		["slide", "GLISSADE", "Glisse au sol en courant. En descente, tu accelères.", _bind_txt(6)],
+		["wall", "COURSE MURALE", "Saute contre un mur en avançant : tu cours dessus (etape passee au bout de 20 s).", _bind_txt(4)],
 	]
+	if melee:
+		out.append(["melee", "FRAPPER", "Chaque appui sur la gachette = un coup de lame. Frappe 3 fois.", _bind_txt(8)])
+	else:
+		out.append(["shoot", "TIRER", "Vise la cible et tire.", _bind_txt(8)])
+		out.append(["reload", "RECHARGER", "Recharge, puis rappuie quand le curseur est dans la zone claire : +25% de degats.", _bind_txt(18)])
+		out.append(["melee", "COUPS DE POING", "Au contact, frappe 3 fois. Sans lame, tes coups font moitie moins mal.", _bind_txt(7)])
+	out.append(["heavy", "COUP LOURD", "Maintiens pour charger : le coup lourd brise la garde.", _bind_txt(16)])
+	out.append(["parry", "PARADE", "La cible attaque : pare au moment du coup. La parade renvoie les degats ; parfaite, elle sonne.", _bind_txt(14)])
+	out.append(["heat", "CHALEUR", "Dash, saut et parade chauffent le reacteur. Enchaine les dashs jusqu'a la SURCHAUFFE.", _bind_txt(5)])
+	out.append(["special", "CAPACITE", "Declenche la capacite speciale de ton mecha.", _bind_txt(9)])
+	out.append(["parts", "DEMEMBREMENT", "Arrache une piece a la cible. Sans jambes, un coup lourd de pres l'EXECUTE.", ""])
+	return out
+
+
+func _tuto_id() -> String:
+	var st := _tuto_steps()
+	return str(st[mini(tuto_step, st.size() - 1)][0])
 
 
 func _tuto_check(p: Mech) -> bool:
-	match tuto_step:
-		0: return p.global_position.distance_to(tuto_base.pos) > 12.0
-		1:
+	match _tuto_id():
+		"move": return p.global_position.distance_to(tuto_base.pos) > 10.0
+		"jump":
 			if not p.is_on_floor() and p.velocity.y > 3.0:
 				tuto_c.jumped = true
 			return tuto_c.jumped and p.is_on_floor()
-		2: return p.state == "dash"
-		3:
-			if Mech.MELEE_WEAPON.has(p.cls):
-				return true # arme de corps à corps : pas d'arme à feu
+		"dash":
+			var d: bool = p.state == "dash"
+			if d and not tuto_c.was_dash:
+				tuto_c.dashes += 1
+			tuto_c.was_dash = d
+			return tuto_c.dashes >= 2
+		"slide":
+			if p.state == "slide":
+				tuto_c.slid += get_physics_process_delta_time()
+			return tuto_c.slid > 0.5
+		"wall":
+			if p.wallrun:
+				tuto_c.wall += get_physics_process_delta_time()
+			return tuto_c.wall > 0.3 or tuto_t > 20.0
+		"shoot":
 			if p.ammo < int(tuto_c.ammo):
 				tuto_c.fired += int(tuto_c.ammo) - p.ammo
 			tuto_c.ammo = p.ammo
 			return tuto_c.shot >= 40.0 or tuto_c.fired >= 6
-		4:
-			if Mech.MELEE_WEAPON.has(p.cls):
-				return true
+		"reload":
 			if p.reload_t > 0.0:
 				tuto_c.was_reloading = true
 			elif tuto_c.was_reloading:
 				tuto_c.was_reloading = false
 				tuto_c.reloads += 1
-			return p.reload_fb > 0.5 or tuto_c.reloads >= 2
-		5: return tuto_c.melee >= 3
-		6: return tuto_c.heavy >= 1
-		7: return stats[0].parries > tuto_base.parries
-		8: return p.overheat > 0.0
-		9: return stats[0].parts > tuto_base.parts or p.state == "execute"
+			return p.reload_fb > 0.5 or tuto_c.reloads >= 1
+		"melee": return tuto_c.melee >= 3
+		"heavy": return tuto_c.heavy >= 1
+		"parry": return stats[0].parries > tuto_base.parries
+		"heat": return p.overheat > 0.0
+		"special": return p.special_cd > 2.5
+		"parts": return stats[0].parts > tuto_base.parts or p.state == "execute"
 	return false
 
 
@@ -1265,7 +1295,7 @@ func _tuto_tick(delta: float) -> void:
 	# personne ne meurt pendant l'apprentissage (sauf la cible, remise sur pied)
 	if p.hp < p.max_hp * 0.4:
 		p.hp = p.max_hp
-	if tuto_step < 9 and dm.hp < dm.max_hp * 0.3:
+	if _tuto_id() != "parts" and dm.hp < dm.max_hp * 0.3:
 		dm.hp = dm.max_hp
 	if tuto_done_t >= 0.0:
 		tuto_done_t += delta
@@ -1285,23 +1315,30 @@ func _tuto_tick(delta: float) -> void:
 
 func _draw_tuto(size: Vector2) -> void:
 	var steps := _tuto_steps()
-	var w := minf(size.x - 40.0, 300.0)
-	var r := Rect2((size.x - w) * 0.5, 34, w, 40)
-	ui.draw_rect(r, Color(0.02, 0.02, 0.03, 0.85))
+	var w := minf(size.x * 0.54, 300.0)
+	var r := Rect2((size.x - w) * 0.5, 30, w, 50)
+	ui.draw_rect(r, Color(0.01, 0.02, 0.05, 0.88))
+	ui.draw_rect(r, Color(0.3, 0.55, 0.9, 0.6), false, 1.0)
 	ui.draw_rect(Rect2(r.position, Vector2(r.size.x, 2)), MENU_ORANGE)
 	if tuto_done_t >= 0.0:
-		_txt(Vector2(r.position.x, r.position.y + 17), "FORMATION TERMINEE", 12, Color(0.5, 1, 0.4), HORIZONTAL_ALIGNMENT_CENTER, r.size.x)
-		_txt(Vector2(r.position.x, r.position.y + 31), "Tu es pret pour le combat.", 8, Color(0.9, 0.9, 0.9), HORIZONTAL_ALIGNMENT_CENTER, r.size.x)
+		_txt(Vector2(r.position.x, r.position.y + 22), "FORMATION TERMINEE", 14, Color(0.5, 1, 0.4), HORIZONTAL_ALIGNMENT_CENTER, r.size.x)
+		_txt(Vector2(r.position.x, r.position.y + 38), "Tu es pret pour le combat.", 8, Color(0.9, 0.9, 0.9), HORIZONTAL_ALIGNMENT_CENTER, r.size.x)
 		return
 	var st: Array = steps[mini(tuto_step, steps.size() - 1)]
-	_txt(Vector2(r.position.x + 6, r.position.y + 12), "%d/%d  %s" % [tuto_step + 1, steps.size(), st[0]], 10, MENU_ORANGE)
-	var ly := r.position.y + 22.0
-	for line in str(st[1]).split("\n"):
-		_txt(Vector2(r.position.x + 6, ly), line, 7, Color(0.92, 0.92, 0.92))
-		ly += 8.0
+	# numéro d'étape dans une pastille, titre, consigne
+	var badge := Rect2(r.position.x + 6, r.position.y + 7, 22, 16)
+	ui.draw_rect(badge, MENU_ORANGE)
+	_txt(Vector2(badge.position.x, badge.position.y + 12), "%d" % (tuto_step + 1), 10, Color(0.05, 0.04, 0.03), HORIZONTAL_ALIGNMENT_CENTER, badge.size.x)
+	_txt(Vector2(r.position.x + 34, r.position.y + 19), str(st[1]), 12, MENU_ORANGE)
+	_txt(Vector2(r.end.x - 60, r.position.y + 17), "%d / %d" % [tuto_step + 1, steps.size()], 7, Color(0.6, 0.65, 0.75), HORIZONTAL_ALIGNMENT_RIGHT, 54)
+	_txt(Vector2(r.position.x + 8, r.position.y + 33), str(st[2]), 7, Color(0.92, 0.93, 0.96), HORIZONTAL_ALIGNMENT_LEFT, r.size.x - 16)
+	if str(st[3]) != "":
+		var kt := "TOUCHE : " + str(st[3])
+		_txt(Vector2(r.position.x + 8, r.position.y + 44), kt, 7, Color(1, 0.8, 0.4), HORIZONTAL_ALIGNMENT_LEFT, r.size.x - 16)
 	# progression
 	for k in steps.size():
-		ui.draw_rect(Rect2(r.position.x + 6 + k * (w - 12) / steps.size(), r.end.y - 3, (w - 12) / steps.size() - 1, 2), MENU_ORANGE if k < tuto_step else Color(0.3, 0.3, 0.32))
+		var seg := (w - 12) / steps.size()
+		ui.draw_rect(Rect2(r.position.x + 6 + k * seg, r.end.y + 3, seg - 2, 3), MENU_ORANGE if k < tuto_step else (Color(1, 0.85, 0.5) if k == tuto_step else Color(0.25, 0.27, 0.32)))
 
 
 ## Reconstruit l'arène si une autre est choisie (décor et collisions).
@@ -1440,7 +1477,7 @@ func _paint_row(p: int, fr: Rect2) -> void:
 	var b := Rect2(fr.position.x + 2, fr.end.y - 13, fr.size.x - 4, 11)
 	var over := _hit(b, "atl_open:%d" % p)
 	ui.draw_rect(b, MENU_ORANGE if over or atelier_p == p else Color(0.02, 0.02, 0.03, 0.85))
-	_txt(Vector2(b.position.x, b.position.y + 8.5), "ATELIER : COULEURS, NEONS, STICKERS", 6, Color(0.05, 0.04, 0.03) if over or atelier_p == p else Color(0.9, 0.9, 0.92), HORIZONTAL_ALIGNMENT_CENTER, b.size.x)
+	_txt(Vector2(b.position.x, b.position.y + 8.5), "ATELIER (Y) : COULEURS, NEONS, STICKERS", 6, Color(0.05, 0.04, 0.03) if over or atelier_p == p else Color(0.9, 0.9, 0.92), HORIZONTAL_ALIGNMENT_CENTER, b.size.x)
 
 
 ## 2 contre 2 : seulement à 4 mechas.
@@ -1665,6 +1702,11 @@ func _pad_ptr_allowed() -> bool:
 
 ## Stick droit de n'importe quelle manette : déplace le pointeur des menus.
 func _pad_pointer(delta: float) -> void:
+	# retiré : dans les menus, la manette se pilote à la croix et au stick
+	# gauche uniquement (le stick droit ne déplace plus de pointeur)
+	pad_ptr_t = 0.0
+	if true:
+		return
 	pad_ptr_t = maxf(0.0, pad_ptr_t - delta)
 	if not _pad_ptr_allowed():
 		pad_ptr_t = 0.0
@@ -2148,10 +2190,10 @@ func _focus_mode() -> bool:
 		return true
 	if paused:
 		return pause_page == "controls"
-	if mode in ["title", "options", "split", "vote"]:
+	if mode in ["title", "options", "split", "vote", "garage"]:
 		return false
 	if mode == "select":
-		return not versus
+		return not versus and atelier_p < 0
 	return true
 
 
@@ -2201,6 +2243,9 @@ func _focus_move(d: Vector2) -> void:
 		mouse_v = hits[best][0].get_center()
 		sfx.play("menu")
 		_mouse_hover()
+		# au hangar : passer sur une classe la choisit tout de suite (aperçu)
+		if str(hits[best][1]).begins_with("pick:"):
+			_mouse_click()
 
 
 ## Place le cadre sur le bouton le plus proche du point actuel.
@@ -2237,6 +2282,10 @@ func _pad_button(device: int, b: int) -> void:
 			return
 		if b == JOY_BUTTON_A and _focus_idx() >= 0:
 			pad_ptr_t = 0.0
+			# A sur la classe choisie au hangar : prêt
+			if mode == "select" and str(hits[_focus_idx()][1]).begins_with("pick:"):
+				_action("ok", _pad_player(device))
+				return
 			_mouse_click()
 			return
 	# pointeur actif sur un bouton : A clique dessus
@@ -2245,6 +2294,17 @@ func _pad_button(device: int, b: int) -> void:
 		_mouse_click()
 		return
 	var p := _pad_player(device)
+	# Y au hangar : ouvre / ferme l'atelier de peinture de ce joueur
+	if b == JOY_BUTTON_Y and mode == "select":
+		var who := net_me if net_on else (p if versus else 0)
+		if atelier_p == who:
+			atelier_p = -1
+			sfx.play("menu")
+		elif atelier_p < 0 and not ready_p[who]:
+			atelier_p = who
+			atelier_i = 0
+			sfx.play("ok")
+		return
 	match b:
 		JOY_BUTTON_DPAD_UP: _action("up", p)
 		JOY_BUTTON_DPAD_DOWN: _action("down", p)
@@ -3976,7 +4036,7 @@ func _cockpit(m: Mech, e: Mech, v: Dictionary, cam: Camera3D, x0: float, w: floa
 	_txt(Vector2(px, py), "BRAS DROIT", 6, dim)
 	_txt(Vector2(px, py + 8), arm_name, 7, hc)
 	if m.lost.has("arm_r") or Mech.MELEE_WEAPON.has(m.cls):
-		_txt(Vector2(px, py + 21), "TIR = LAME" if m.lost.has("arm_r") else "TIR = COMBO", 10, hc)
+		_txt(Vector2(px, py + 21), "TIR = LAME" if m.lost.has("arm_r") else "TIR = FRAPPE", 10, hc)
 	elif m.reload_t > 0.0:
 		var rk: float = m.reload_progress()
 		var rtxt := "BROUILLE" if m.jam_t > 0.0 else ("ENRAYE" if m.reload_fb < 0.0 else "RECHARGE")
@@ -4592,7 +4652,7 @@ func _draw_garage(size: Vector2) -> void:
 	_txt(Vector2(x + 6, yy + 9), str(d.arms), 7, val)
 	if Mech.MELEE_WEAPON.has(MechData.CLASSES[garage_i]):
 		var mw: Array = Mech.MELEE_WEAPON[MechData.CLASSES[garage_i]]
-		_txt(Vector2(x + 6, yy + 18), "TIR = COMBO   ALLONGE %.1f m" % float(mw[2]), 6, Color(0.8, 0.8, 0.85))
+		_txt(Vector2(x + 6, yy + 18), "TIR = FRAPPE   ALLONGE %.1f m" % float(mw[2]), 6, Color(0.8, 0.8, 0.85))
 	elif int(d.get("mag", 0)) > 0 and float(d.get("shot_dmg", 0.0)) > 0.0:
 		_txt(Vector2(x + 6, yy + 18), "%d DEG / TIR   CHARGEUR %d   RECHARGE %.1f s" % [int(d.shot_dmg), int(d.mag), float(d.reload)], 6, Color(0.8, 0.8, 0.85))
 	var melee_cls := Mech.MELEE_WEAPON.has(MechData.CLASSES[garage_i])
@@ -4795,9 +4855,9 @@ func _atelier_change(dir: int) -> void:
 			pt[5] = -1
 			pt[6] = -1
 		"COULEUR 1":
-			pt[5] = (int(pt[5]) + dir + SWATCH.size() + 1) % (SWATCH.size() + 1) - 1 if int(pt[5]) >= -1 else 0
+			pt[5] = (int(pt[5]) + 1 + dir + SWATCH.size() + 1) % (SWATCH.size() + 1) - 1
 		"COULEUR 2":
-			pt[6] = (int(pt[6]) + dir + SWATCH.size() + 1) % (SWATCH.size() + 1) - 1 if int(pt[6]) >= -1 else 0
+			pt[6] = (int(pt[6]) + 1 + dir + SWATCH.size() + 1) % (SWATCH.size() + 1) - 1
 		"NEONS":
 			pt[7] = (int(pt[7]) + dir + GLOWS.size()) % GLOWS.size()
 		"NUMERO":

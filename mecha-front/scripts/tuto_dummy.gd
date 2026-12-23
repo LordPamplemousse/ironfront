@@ -34,7 +34,7 @@ func poll(delta: float) -> void:
 	if me == null or not is_instance_valid(me.target):
 		return
 	aim_at = me.target.hurt_center()
-	if game.tuto_step == game.TUTO_PARRY_STEP:
+	if game._tuto_id() == "parry":
 		var d := me.dist_to_target()
 		if d > me.data.melee_range + 0.5:
 			move = Vector2(0, -0.6)
