@@ -11,7 +11,7 @@ const RESPAWN_TICKS := 180
 const P_COLORS := [Color(1.0, 0.6, 0.15), Color(0.3, 0.8, 1.0), Color(0.5, 1.0, 0.4), Color(1.0, 0.45, 0.85), Color(1.0, 0.92, 0.3)]
 const DIFF_NAMES := ["FACILE", "NORMALE", "DIFFICILE"]
 const DIFF_LEVEL := [0.15, 0.55, 0.95]
-const GAME_VERSION := "1.52"
+const GAME_VERSION := "1.53"
 const MENU := ["solo", "versus", "online", "diff", "volume", "music", "sfx", "sens", "full", "controls", "quit", "options", "back", "p2", "p3", "p4", "pixels"]
 ## Menu principal court ; les réglages sont dans un écran OPTIONS à part.
 const MAIN_IDS := ["play", "train", "garage", "system", "quit"]
@@ -1249,8 +1249,8 @@ func _tuto_check(p: Mech) -> bool:
 				tuto_c.was_reloading = false
 				tuto_c.reloads += 1
 			return p.reload_fb > 0.5 or tuto_c.reloads >= 2
-		5: return tuto_c.melee >= 3 or not Mech.MELEE_WEAPON.has(p.cls)
-		6: return tuto_c.heavy >= 1 or not Mech.MELEE_WEAPON.has(p.cls)
+		5: return tuto_c.melee >= 3
+		6: return tuto_c.heavy >= 1
 		7: return stats[0].parries > tuto_base.parries
 		8: return p.overheat > 0.0
 		9: return stats[0].parts > tuto_base.parts or p.state == "execute"
@@ -4596,8 +4596,15 @@ func _draw_garage(size: Vector2) -> void:
 	elif int(d.get("mag", 0)) > 0 and float(d.get("shot_dmg", 0.0)) > 0.0:
 		_txt(Vector2(x + 6, yy + 18), "%d DEG / TIR   CHARGEUR %d   RECHARGE %.1f s" % [int(d.shot_dmg), int(d.mag), float(d.reload)], 6, Color(0.8, 0.8, 0.85))
 	var melee_cls := Mech.MELEE_WEAPON.has(MechData.CLASSES[garage_i])
-	_txt(Vector2(x + 6, yy + 30), "CORPS A CORPS" if melee_cls else "PAS DE CORPS A CORPS", 6, dim)
+	_txt(Vector2(x + 6, yy + 30), "CORPS A CORPS : ARME" if melee_cls else "CORPS A CORPS : POINGS (DEGATS x0.5)", 6, dim)
 	var md = d.melee_dmg
+	var hv := float(d.heavy_dmg)
+	if melee_cls:
+		var wd := float(Mech.MELEE_WEAPON[MechData.CLASSES[garage_i]][1])
+		md = [wd * 0.85, wd * 0.85, wd * 1.35]
+	elif md is Array:
+		md = [float(md[0]) * Mech.RANGED_MELEE, float(md[1]) * Mech.RANGED_MELEE, float(md[2]) * Mech.RANGED_MELEE]
+		hv *= Mech.RANGED_MELEE
 	var combo_txt := ""
 	if md is Array:
 		var parts: PackedStringArray = []
@@ -4606,8 +4613,7 @@ func _draw_garage(size: Vector2) -> void:
 		combo_txt = "-".join(parts)
 	else:
 		combo_txt = str(int(md))
-	if melee_cls:
-		_txt(Vector2(x + 6, yy + 39), "COMBO %s   LOURD %d" % [combo_txt, int(d.heavy_dmg)], 7, val)
+	_txt(Vector2(x + 6, yy + 39), "COMBO %s   LOURD %d" % [combo_txt, int(hv)], 7, val)
 	if str(d.get("secondary_name", "")) != "":
 		_txt(Vector2(x + 6, yy + 51), "ARME 2", 6, dim)
 		_txt(Vector2(x + 6, yy + 60), "%s   (%.0f s)" % [d.secondary_name, float(d.get("secondary_cd", 0.0))], 7, val)

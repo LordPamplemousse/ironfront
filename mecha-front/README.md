@@ -171,6 +171,12 @@ godot --headless --fixed-fps 60 --script res://tests/determinism_test.gd
 
 Options après `--` : `seed=`, `fam0=`, `cls0=`, `fam1=`, `cls1=` (index dans `data/mechs.json`).
 
+## Version 1.53
+
+- **Les mechas à distance retrouvent le corps à corps** (X, combo et coup lourd), mais leurs coups font **moitié moins mal** que ceux des mechas armés d'une lame. Le hangar l'indique : « CORPS A CORPS : POINGS (DEGATS x0.5) », avec les vrais dégâts affichés. Le tutoriel redemande le combo et le coup lourd à tout le monde.
+- La fiche du hangar affiche aussi les vrais dégâts de combo des mechas à arme de mêlée.
+- Partie en ligne : tout le monde doit avoir la 1.53.
+
 ## Version 1.52
 
 - **Atelier de peinture** (bouton ATELIER sous le mecha, au hangar) : palette, couleur 1 et couleur 2 au choix parmi 16 teintes, couleur des néons (8 choix), numéro, et les 3 stickers. Haut/bas pour la ligne, gauche/droite pour changer, ou à la souris. Tout est sauvegardé et visible en ligne.

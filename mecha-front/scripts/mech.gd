@@ -19,6 +19,8 @@ const PART_DMG := 1.5 # les pièces cassent avant que le mecha ne meure
 
 ## Classes à arme de corps à corps : le TIR frappe avec l'arme à deux mains
 ## (pas de projectile). [cadence, dégâts, allonge]
+## Dégâts au corps à corps des mechas à distance (sans arme de mêlée)
+const RANGED_MELEE := 0.5
 const MELEE_WEAPON := {
 	"striker": [0.36, 58.0, 3.0], "ronin": [0.42, 60.0, 3.6], "vanguard": [0.55, 58.0, 3.8],
 	"brawler": [0.58, 70.0, 3.5], "titan": [0.68, 83.0, 4.3],
@@ -1281,12 +1283,8 @@ func _physics_process(delta: float) -> void:
 		if input.shoot_held:
 			input.melee_pressed = true
 		input.shoot_held = false
-	else:
-		# mecha à distance : pas de corps à corps (la lame de secours reste
-		# sur la gâchette si le bras armé est arraché)
-		input.melee_pressed = false
-		input.heavy_pressed = false
-		input.heavy_held = false
+	# mecha à distance : il garde ses coups (X et coup lourd), mais ils font
+	# moitié moins mal que ceux d'une vraie arme de mêlée (RANGED_MELEE)
 	if input.melee_pressed:
 		melee_buf = 0.2
 	if input.heavy_pressed:
@@ -1974,6 +1972,8 @@ func _melee_check(d: float, rng: float) -> void:
 		dmg *= 1.6 # riposte après une parade parfaite
 		riposte_t = 0.0
 	dmg *= power_mult()
+	if not MELEE_WEAPON.has(cls):
+		dmg *= RANGED_MELEE
 	var knock := to.normalized() * (12.0 if finisher else 9.0) + Vector3.UP * (3.5 if finisher else 2.5)
 	var stun := 0.55 if finisher else 0.3
 	if cls == "heavy" and finisher:
@@ -2195,6 +2195,8 @@ func _heavy_check(d: float) -> void:
 		return
 	var charged := heavy_charging
 	var dmg: float = data.heavy_dmg * (1.0 + heavy_charge * MechData.COMBAT.charge_mult)
+	if not MELEE_WEAPON.has(cls):
+		dmg *= RANGED_MELEE
 	if lost.has("arm_l") and not arm_blade:
 		dmg *= 0.6 # coup d'épaule
 	if frenzy_t > 0.0:
